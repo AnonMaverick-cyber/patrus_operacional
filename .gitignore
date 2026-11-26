@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*.local
+.npm-cache/
+.local/
+coverage/
+playwright-report/
+test-results/
+.venv/
+.idea/
+__pycache__/
+*.log
+*.tsbuildinfo
+runtime/
+backups/
+storage/

@@ -1,0 +1,61 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react';
+import { can, number, today } from '../api';
+import { usePortal } from '../App';
+import { Button, Field } from '../ui';
+import { AppointmentForm } from './Local';
+import { Head, Pager, Result, root, stamp, useFilters, useRead, type Row } from './common';
+import './appointment-calendar.css';
+import {AppointmentSuggestions} from './AppointmentSuggestions';
+
+const statuses:Record<string,string>={identified:'Cliente identificado',needed:'Necessita agendamento',requested:'Solicitação enviada',pending:'Aguardando confirmação',confirmed:'Confirmado',reschedule:'Reagendamento',cancelled:'Cancelado',delivered:'Entregue'};
+const modes:Record<string,string>={day:'Dia',week:'Semana',month:'Mês',list:'Lista',timeline:'Linha do tempo',risk:'Agendamentos em risco'};
+const shiftDay=(day:string,delta:number)=>new Date(Date.parse(day+'T12:00:00Z')+delta*86400000).toISOString().slice(0,10);
+function interval(day:string,mode:string){
+  let start=day,end=shiftDay(day,1);
+  if(mode==='week'){start=shiftDay(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));end=shiftDay(start,7);}
+  if(mode==='month'){start=day.slice(0,7)+'-01';const next=new Date(start+'T12:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);end=next.toISOString().slice(0,10);}
+  return {start,end};
+}
+const dayOf=(value?:string)=>value?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia'}).format(new Date(value)):'';
+const timeOf=(value?:string)=>value?new Date(value).toLocaleTimeString('pt-BR',{timeZone:'America/Bahia',hour:'2-digit',minute:'2-digit'}):'Sem horário';
+
+export function AppointmentCalendar(){
+  const {user}=usePortal(),{params,set,page}=useFilters();
+  const mode=Object.hasOwn(modes,params.get('view')||'')?params.get('view')!:'month';
+  const date=params.get('day')||today(),range=interval(/^\d{4}-\d\d-\d\d$/.test(date)?date:today(),mode);
+  const query=new URLSearchParams(params);query.delete('view');query.delete('day');query.set('pageSize','100');
+  if(['day','week','month','timeline'].includes(mode)){query.set('from',range.start+'T00:00:00-03:00');query.set('to',range.end+'T00:00:00-03:00');}
+  if(mode==='risk')query.set('riskOnly','true');else query.delete('riskOnly');
+  const q=useRead('appointments?'+query),[editing,setEditing]=useState<Row|null>(null);
+  const writable=can(user,'operational','schedule');
+  const move=(direction:number)=>{if(mode==='month'){const d=new Date(date.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);set('day',d.toISOString().slice(0,10));}else set('day',shiftDay(date,direction*(mode==='week'?7:1)));};
+  function card(row:Row){return <article key={row.id} className={'appointment-card '+row.status+(row.risk===true?' risk':'')}>
+    <div className="appointment-card-heading"><strong>{row.details?.customer||row.document_numbers?.slice(0,2).join(' · ')||'Agendamento'}</strong><span>{statuses[row.status]||row.status}</span></div>
+    <p><Clock3 size={13}/>{timeOf(row.window_start)} → {timeOf(row.window_end)}</p>
+    <small>{row.documents.length} documentos · {number(row.volumes)} volumes</small>
+    {row.details?.address&&<small>{row.details.address}</small>}
+    <p className={'appointment-risk '+(row.risk===true?'warning':'')} title={row.riskReason}>{row.risk===true?'Em risco':row.risk===false?'Viável nas premissas atuais':'Risco não determinado'}</p>
+    <details><summary>Premissas e localização da carga</summary><p>{row.riskReason}</p>{row.estimatedReady&&<p>Disponibilidade estimada: {stamp(row.estimatedReady)}</p>}<p>{(row.branches||[]).join(' · ')}</p><p>{(row.statuses||[]).join(' · ')}</p><p>{row.document_numbers.join(' · ')}</p></details>
+    <div className="ssa-actions">{writable&&<Button variant="ghost" onClick={()=>setEditing(row)}>Atualizar agendamento</Button>}{row.documents.length===1&&<Link to={root+'documentos/'+row.documents[0]}>Documento</Link>}</div>
+  </article>;}
+  return <><Head title="Central de agendamentos" sub="Janelas confirmadas, solicitações e riscos com origem e premissas explícitas.">{writable&&<Button onClick={()=>setEditing({documents:params.get('documentId')?[params.get('documentId')]:[]})}><Plus size={16}/>Novo agendamento</Button>}</Head>
+    <section className="panel appointment-controls"><nav className="ssa-tabs" aria-label="Visualização dos agendamentos">{Object.entries(modes).map(([key,label])=><button key={key} aria-current={mode===key?'page':undefined} onClick={()=>set('view',key)}>{label}</button>)}</nav><div className="ssa-toolbar">
+      <Button variant="ghost" aria-label="Período anterior" onClick={()=>move(-1)}><ChevronLeft size={18}/></Button><Field label="Data de referência"><input type="date" value={date} onChange={e=>{if(e.target.value)set('day',e.target.value);}}/></Field><Button variant="ghost" aria-label="Próximo período" onClick={()=>move(1)}><ChevronRight size={18}/></Button>
+      <Field label="Situação do agendamento"><select value={params.get('status')||''} onChange={e=>set('status',e.target.value)}><option value="">Todas</option>{Object.entries(statuses).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field><Link to={root+'documentos?filter=scheduling'}>Documentos que precisam de conferência do agendamento</Link>
+    </div></section>
+    <Result q={q}>{d=>{
+      const days=Array.from({length:Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)},(_,index)=>shiftDay(range.start,index));
+      const offset=(new Date(range.start+'T12:00:00Z').getUTCDay()+6)%7;
+      return <><div className="ssa-kpis">{[['needed','Necessitam agendamento'],['pending','Aguardam confirmação'],['confirmed','Confirmados'],['today','Hoje'],['tomorrow','Amanhã'],['reschedule','Reagendamentos']].map(([key,label])=><article className="panel ssa-kpi" key={key}><span>{label}</span><strong>{number(d.summary[key])}</strong></article>)}</div>
+        <p className="notice">{number(d.total)} agendamentos na consulta. {mode==='risk'?d.riskPopulation:'Contadores referentes ao intervalo e filtros selecionados.'} {['day','week','month','timeline'].includes(mode)&&'Agendamentos sem janela são consultados no modo Lista.'} {d.total>100&&'O calendário mostra uma página de até 100 registros; use a paginação para consultar todos.'}</p>
+        {['day','week','month'].includes(mode)?<section className={'appointment-calendar '+mode} aria-label="Calendário operacional">
+          {mode==='month'&&['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(label=><div className="appointment-weekday" key={label}>{label}</div>)}
+          {mode==='month'&&Array.from({length:offset},(_,index)=><div className="appointment-gap" key={'gap'+index}/>)}
+          {days.map(day=>{const rows=d.rows.filter((row:Row)=>row.window_start&&dayOf(row.window_start)<=day&&dayOf(row.window_end||row.window_start)>=day);return <div className={'appointment-day '+(day===today()?'today':'')} key={day}><h2><CalendarDays size={14}/>{new Date(day+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'})}<small>{rows.length} nesta página</small></h2>{rows.map(card)}{!rows.length&&<p className="appointment-empty">Sem registros nesta página.</p>}</div>;})}
+        </section>:<section className={'appointment-list '+(mode==='timeline'?'timeline':'')} aria-label={modes[mode]}>{d.rows.map((row:Row)=><div className="appointment-list-entry" key={row.id}><time>{row.window_start?stamp(row.window_start):'Sem janela definida'}</time>{card(row)}</div>)}{!d.rows.length&&<p className="notice">Nenhum agendamento para os filtros selecionados.</p>}</section>}
+        <Pager total={d.total} page={page} size={d.pageSize} set={n=>set('page',String(n))}/>
+      </>;
+    }}</Result>{writable&&<AppointmentSuggestions/>}{editing&&<AppointmentForm record={editing} close={()=>{setEditing(null);void q.refetch();}}/>}</>;
+}

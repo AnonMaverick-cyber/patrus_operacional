@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { randomBytes, createCipheriv, createHash } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { once } from 'node:events';
+import { DatabaseSync, backup as backupSqlite } from 'node:sqlite';
+import * as tar from 'tar';
+import { root, key, schema, run, snapshot, safeCleanup, client, rowsPage, storedFileName } from './backup-lib.mjs';
+async function archiveAppliedMigrations(db,migrations,stage){
+  const applied=await db.query(`SELECT migration_name,checksum FROM "${schema}"._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`);
+  for(const item of applied.rows){
+    if(!/^\d+_[a-z_]+$/.test(item.migration_name))throw new Error('Migration fora do escopo.');
+    const bytes=await fsp.readFile(path.join(migrations,item.migration_name,'migration.sql'));
+    if(createHash('sha256').update(bytes).digest('hex')!==item.checksum)throw new Error('Migration local diverge da versão aplicada no banco.');
+    await fsp.writeFile(path.join(stage,'migrations',item.migration_name+'.sql'),bytes,{mode:0o600});
+  }
+}
+const directory = path.resolve(root, process.env.BACKUP_DIRECTORY || '.local/backups');
+const stage = path.join(root, '.local', `backup-stage-${randomBytes(8).toString('hex')}`);
+await fsp.mkdir(stage, { recursive: true, mode: 0o700 });
+await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
+const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+const output = path.join(directory, `patrus-${stamp}.pbackup`);
+try {
+  const db = client();
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const { rows: [lock] } = await db.query(
+      "SELECT pg_try_advisory_xact_lock(hashtext('patrus-backup'), hashtext($1)) AS acquired",
+      [schema],
+    );
+    if (!lock.acquired) throw new Error('Já há um backup em andamento neste banco.');
+    await db.query("SET LOCAL lock_timeout = '5s'");
+    const tables = await db.query('SELECT tablename FROM pg_tables WHERE schemaname=$1', [schema]);
+    // Keep the dump and its attachment references consistent through staging.
+    await db.query(
+      'LOCK TABLE ' +
+        tables.rows.map((r) => `"${schema}"."${r.tablename}"`).join(',') +
+        ' IN SHARE MODE',
+    );
+    let format = 'pg-dump';
+    try {
+      await run('pg_dump', [
+        '--format=custom',
+        '--no-owner',
+        '--no-privileges',
+        `--schema=${schema}`,
+        `--file=${path.join(stage, 'database.dump')}`,
+      ]);
+    } catch (error) {
+      if (error.code !== 'ENOENT' || process.env.APP_ENV === 'production') throw error;
+      format = 'logical-local';
+      console.log(
+        'pg_dump indisponível. Utilizando exportação lógica local com migrations versionadas.',
+      );
+      await fsp.mkdir(path.join(stage, 'migrations'), { recursive: true });
+      const migrations = path.join(root, 'apps/api/prisma/migrations');
+      await archiveAppliedMigrations(db,migrations,stage);
+      const output = fs.createWriteStream(path.join(stage, 'database.ndjson'), { mode: 0o600 });
+      for (const table of tables.rows) {
+        if (!/^[a-z_]+$/.test(table.tablename))
+          throw new Error('Tabela fora do escopo da aplicação.');
+        for (let offset = 0; ; offset += 1000) {
+          const batch = await rowsPage(db,table.tablename,offset);
+          for (const entry of batch) {
+            if (!output.write(JSON.stringify({ table: table.tablename, row: entry.row }) + '\n'))
+              await once(output, 'drain');
+          }
+          if (batch.length < 1000) break;
+        }
+      }
+      output.end();
+      await once(output, 'finish');
+    }
+    const manifest = {
+      version: 1,
+      format,
+      createdAt: new Date().toISOString(),
+      schema,
+      ...(await snapshot(db)),
+      attachments: [],
+    };
+    await fsp.copyFile(path.join(root, '.env'), path.join(stage, 'environment.env'));
+    const attachments = await db.query(`SELECT path FROM "${schema}".attachments`);
+    if(tables.rows.some(t=>t.tablename==='ssa_attachments')){
+      const evidence=await db.query(`SELECT 'ssa-evidence/'||storage_key::text AS path FROM "${schema}".ssa_attachments`);
+      attachments.rows.push(...evidence.rows);
+    }
+    const storage = path.resolve(root, process.env.STORAGE_PATH || 'storage');
+    const imports = await fsp.readdir(path.join(storage, 'ssa-imports'), { withFileTypes: true }).catch(error => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const localFiles = imports.filter(item => item.isFile() && /^[a-f0-9-]{36}$/.test(item.name))
+      .map(item => 'ssa-imports/' + item.name);
+    if (path.relative(path.join(storage, 'apisul', 'snapshot.sqlite'), path.resolve(root, process.env.APISUL_SOURCE_DB || '.')) === '') {
+      localFiles.push('apisul/snapshot.sqlite');
+    }
+    await fsp.mkdir(path.join(stage, 'storage'), { recursive: true });
+    for (const file of [...attachments.rows.map(row => row.path), ...localFiles]) {
+      if (!storedFileName.test(file)) throw new Error('Identificador de arquivo inválido.');
+      const sourceFile = path.join(storage, file);
+      const target = path.join(stage, 'storage', file);
+      await fsp.mkdir(path.dirname(target),{recursive:true,mode:0o700});
+      if (file === 'apisul/snapshot.sqlite') {
+        const source = new DatabaseSync(sourceFile, { readOnly: true });
+        try {
+          await backupSqlite(source, target);
+        } finally {
+          source.close();
+        }
+      } else {
+        await fsp.copyFile(sourceFile, target);
+      }
+      const digest = createHash('sha256')
+        .update(await fsp.readFile(target))
+        .digest('hex');
+      manifest.attachments.push({ path: file, sha256: digest });
+    }
+    await fsp.writeFile(path.join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), {
+      mode: 0o600,
+    });
+    await db.query('COMMIT');
+  } catch (e) {
+    await db.query('ROLLBACK');
+    throw e;
+  } finally {
+    await db.end();
+  }
+  const iv = randomBytes(12),
+    cipher = createCipheriv('aes-256-gcm', key, iv);
+  const stream = fs.createWriteStream(output, { mode: 0o600, flags: 'wx' });
+  stream.write(Buffer.concat([Buffer.from('PATRUSB1'), iv]));
+  await pipeline(
+    tar.c({ cwd: stage, gzip: true, portable: true }, await fsp.readdir(stage)),
+    cipher,
+    stream,
+  );
+  await fsp.appendFile(output, cipher.getAuthTag());
+  console.log(
+    `Backup criptografado criado: ${output}\nExecute npm run backup:verify -- "${output}" para testar a restauração.`,
+  );
+  const retention = Math.max(1, Number(process.env.BACKUP_RETENTION_DAYS || 30));
+  const names=await fsp.readdir(directory);
+  const valid=new Set(names.filter(name=>/^patrus-[\dTZ-]+\.pbackup\.verified\.json$/.test(name))
+    .map(name=>name.slice(0,-'.verified.json'.length)));
+  const lastVerified=names.filter(name=>valid.has(name)).sort().at(-1);
+  for (const name of names)
+    if (/^patrus-[\dTZ-]+\.pbackup$/.test(name)) {
+      const absolute = path.resolve(directory, name);
+      if (!absolute.startsWith(directory + path.sep)) throw new Error('Caminho inválido.');
+      if (name!==lastVerified&&Date.now() - (await fsp.stat(absolute)).mtimeMs > retention * 86400000)
+        await fsp.unlink(absolute);
+    }
+} catch (e) {
+  await fsp.unlink(output).catch(() => {});
+  throw e;
+} finally {
+  await safeCleanup(stage);
+}

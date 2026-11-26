@@ -1,0 +1,28 @@
+.offline-tracking-map {margin:0 14px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden;}
+.offline-map-controls {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;padding:10px 12px;}
+.offline-map-choice {display:grid;min-width:0;gap:5px;font-size:12px;font-weight:600;}
+.offline-map-choice select {width:100%;min-width:0;font-size:12px;}
+.offline-map-count {align-self:center;margin-top:17px;color:var(--muted);font-size:11px;white-space:nowrap;}
+.offline-map-svg {width:100%;height:auto;display:block;background:var(--soft);}
+.offline-map-svg text {fill:var(--muted);font-size:13px;font-family:inherit;}
+.offline-map-ground {fill:var(--surface);stroke:var(--border);}
+.offline-map-grid {stroke:var(--border);stroke-dasharray:3 3;}
+.offline-map-point {cursor:pointer;outline:none;}
+.offline-map-point circle {fill:#16a34a;stroke:var(--surface);stroke-width:2;}
+.offline-map-point.stale circle {fill:#64748b;stroke-dasharray:3 2;}
+.offline-map-point path {fill:none;stroke:white;stroke-width:1.5;}
+.offline-map-point.selected circle,.offline-map-point:focus-visible circle {stroke:#e60035;stroke-width:3;}
+.offline-map-detail {display:grid;gap:8px;border-top:1px solid var(--border);padding:12px;font-size:12px;line-height:1.45;}
+.offline-map-vehicle {display:flex;align-items:center;gap:7px;font-size:14px;}
+.offline-map-vehicle svg {color:var(--muted);flex-shrink:0;}
+.offline-map-location, .offline-map-technical p {margin:0;color:var(--muted);overflow-wrap:anywhere;}
+.offline-map-timing {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:8px;background:var(--soft);border-radius:6px;}
+.offline-map-detail dt {color:var(--muted);font-size:11px;}
+.offline-map-detail dd {margin:2px 0 0;font-weight:600;overflow-wrap:anywhere;}
+.offline-map-timing small {display:block;color:var(--muted);font-size:11px;font-weight:400;}
+.offline-map-warning {display:flex;align-items:center;gap:5px;margin:0;color:var(--warning);}
+.offline-map-warning svg {flex-shrink:0;}
+.offline-map-technical summary {cursor:pointer;color:var(--muted);font-weight:600;}
+.offline-map-technical dl {display:grid;gap:6px;margin:8px 0;}
+.offline-map-technical p + p {margin-top:4px;}
+.offline-map-detail a {display:flex;align-items:center;gap:6px;justify-self:start;color:var(--red);font-weight:600;}

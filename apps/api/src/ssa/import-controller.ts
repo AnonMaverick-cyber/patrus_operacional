@@ -1,0 +1,170 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Req,
+  Param,
+  Body,
+  UploadedFile,
+  UseInterceptors,
+  ForbiddenException,
+  OnModuleInit,
+  OnModuleDestroy,
+  UseGuards,
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Res,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { mkdir } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import {Response} from 'express';
+import {db} from '../db';
+import { parse, uuid, ensure } from '../validation';
+import { towerAccess } from './security';
+import { importCustomers } from './workspaces';
+import {
+  batchDetail,
+  enqueue,
+  listImports,
+  processImport,
+  purgeImportFiles,
+  publishImport,
+  restoreImport,
+  uploadDirectory,
+} from './import-service';
+
+@Injectable()
+class UploadPermission implements CanActivate {
+  canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest();
+    towerAccess(req, 'import');
+    return true;
+  }
+}
+const upload = FileInterceptor('file', {
+  storage: diskStorage({
+    destination: (_req, _file, cb) =>
+      mkdir(uploadDirectory, { recursive: true, mode: 0o700 }, (e) => cb(e, uploadDirectory)),
+    filename: (_req, _file, cb) => cb(null, 'upload-' + randomUUID()),
+  }),
+  limits: {
+    files: 1,
+    fields: 7,
+    fileSize: Math.min(512, Number(process.env.SSA_IMPORT_MAX_MB) || 160) * 1024 ** 2,
+    fieldSize: 200,
+  },
+});
+const importInput=z.object({
+ mode:z.enum(['incremental','full','historical']).default('incremental'),
+ referenceAt:z.iso.datetime({offset:true}),
+ sheetName:z.string().trim().max(100).optional(),
+ confirmFullCoverage:z.enum(['true','false']).optional(),
+ coverageFrom:z.iso.date().optional(),
+ coverageTo:z.iso.date().optional(),
+ reprocess:z.enum(['true','false']).optional(),
+}).refine(p=>!p.coverageFrom&&!p.coverageTo||p.mode==='full'&&!!p.coverageFrom&&!!p.coverageTo&&p.coverageFrom<=p.coverageTo,
+ 'Informe as duas datas da cobertura em ordem, no modo completo.');
+
+@Controller('ssa/imports')
+export class SsaImportController implements OnModuleInit, OnModuleDestroy {
+  private timer?: ReturnType<typeof setInterval>;
+  private busy = false;
+  private lastCleanup=0;
+  async work() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      while (await processImport()) { /* Drain queued files without a polling delay. */ }
+      if(Date.now()-this.lastCleanup>3600000){
+        this.lastCleanup=Date.now();
+        await purgeImportFiles();
+      }
+    } catch {
+      console.error('Falha no worker de importação SSA. O lote poderá ser retomado.');
+    } finally {
+      this.busy = false;
+    }
+  }
+  onModuleInit() {
+    void this.work();
+    this.timer = setInterval(() => void this.work(), 2000);
+    this.timer.unref();
+  }
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+  @Post('customers')
+  @UseGuards(UploadPermission)
+  @UseInterceptors(upload)
+  async customers(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any){
+    towerAccess(req,'import');
+    ensure(file,'Selecione a planilha de lojas.');
+    try{
+      ensure(/\.xlsx$/i.test(file.originalname),'Envie a planilha XLSX com a aba CNPJ BOTICA.');
+      ensure(['true','false'].includes(body.confirm),'Confirme a modalidade da importação.');
+      return await importCustomers(req.actor,file.path,file.originalname,body.confirm==='true',body.previewHash);
+    }finally{await rm(file.path,{force:true});}
+  }
+  @Get() list(@Req() req: any) {
+    towerAccess(req, 'import');
+    return listImports(req.actor.branchId);
+  }
+  @Get(':id') detail(@Req() req: any, @Param('id') id: string) {
+    towerAccess(req, 'import');
+    return batchDetail(req.actor.branchId, parse(uuid, id));
+  }
+  @Get(':id/errors.csv') async errors(@Req() req:any,@Param('id') id:string,@Res() res:Response){
+    towerAccess(req,'import');const batchId=parse(uuid,id);await batchDetail(req.actor.branchId,batchId);
+    res.type('text/csv; charset=utf-8').attachment('inconsistencias.csv');res.write('\uFEFFLinha;Tipo;Motivo\r\n');
+    const escape=(v:unknown)=>'"'+String(v??'').replace(/^(\s*[=+@\-\t\r])/ ,"'$1").replaceAll('"','""')+'"';
+    for(let offset=0;;offset+=1000){
+      const rows=await db.$queryRaw<any[]>`SELECT row_no,kind,reason FROM data_import_errors WHERE batch_id=${batchId}::uuid ORDER BY row_no,kind LIMIT 1000 OFFSET ${offset}`;
+      for(const r of rows)if(!res.write([r.row_no,r.kind,r.reason].map(escape).join(';')+'\r\n'))await new Promise<void>(resolve=>res.once('drain',resolve));
+      if(rows.length<1000||res.destroyed)break;
+    }res.end();
+  }
+  @Post('preview')
+  @UseGuards(UploadPermission)
+  @UseInterceptors(upload)
+  async preview(@Req() req: any, @UploadedFile() file: Express.Multer.File, @Body() body: any) {
+    return this.receive(req,file,body,false);
+  }
+  @Post('upload')
+  @UseGuards(UploadPermission)
+  @UseInterceptors(upload)
+  async importAndUpdate(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any) {
+    return this.receive(req,file,body,true);
+  }
+  private async receive(req:any,file:Express.Multer.File,body:unknown,autoPublish:boolean){
+    ensure(file?.path,'Selecione um arquivo.');
+    try {
+      const input=parse(importInput,body);
+      ensure(input.mode!=='full'||input.confirmFullCoverage==='true','Confirme a cobertura completa declarada.');
+      const reference=new Date(input.referenceAt);
+      ensure(+reference<=Date.now()+60000,'Data de referência no futuro.');
+      const result=await enqueue(req.actor,file,reference,input.mode,input.sheetName,autoPublish,input.confirmFullCoverage==='true',
+        {coverageFrom:input.coverageFrom,coverageTo:input.coverageTo,reprocess:input.reprocess==='true'});
+      void this.work();
+      return result;
+    } finally {await rm(file.path,{force:true});}
+  }
+  @Post(':id/publish') publish(@Req() req: any, @Param('id') id: string) {
+    towerAccess(req, 'import');
+    return publishImport(req.actor, parse(uuid, id));
+  }
+  @Post(':id/restore') restore(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    towerAccess(req, 'reverse');
+    if (!['SUPERADMIN', 'ADMIN'].includes(req.actor.role))
+      throw new ForbiddenException('Restauração restrita à administração.');
+    return restoreImport(
+      req.actor,
+      parse(uuid, id),
+      parse(z.string().trim().min(5).max(500), body.reason),
+    );
+  }
+}

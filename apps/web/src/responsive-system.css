@@ -1,0 +1,454 @@
+/* Shared responsive foundations for the portal. Keep horizontal scrolling inside
+   data surfaces that need it; the application shell itself always fits the viewport. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  max-width: 100%;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.app,
+.app-main,
+main,
+.workspace,
+.portal-area,
+.panel,
+.page-heading,
+.page-heading > div,
+.ssa-toolbar,
+.ssa-form,
+.header,
+.header-left,
+.header-right {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-main,
+main {
+  min-height: 0;
+}
+
+main {
+  padding-inline: var(--page-gutter);
+}
+
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.page-heading > div:first-child {
+  flex: 1 1 260px;
+}
+
+.page-heading h1,
+.page-heading p,
+.panel h2,
+.panel h3 {
+  overflow-wrap: anywhere;
+}
+
+.ssa-actions,
+.heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field,
+.field input,
+.field select,
+.field textarea,
+.ssa-form > *,
+.ssa-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field input,
+.field select,
+.field textarea,
+.ssa-form input,
+.ssa-form select,
+.ssa-form textarea {
+  width: 100%;
+}
+
+.ssa-form,
+.tower-filters .ssa-toolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+
+.table-scroll,
+.op-table-scroll,
+.appointment-calendar.month,
+.priority-board {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.table-scroll,
+.op-table-scroll {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll table,
+.op-table-scroll table {
+  max-width: none;
+}
+
+.chart-grid,
+.workspace-chart-grid,
+.summary-grid,
+.bottom-metrics,
+.metric-grid,
+.tower-indicators,
+.tower-metrics {
+  min-width: 0;
+}
+
+.chart-grid > *,
+.workspace-chart-grid > *,
+.summary-grid > *,
+.bottom-metrics > *,
+.metric-grid > * {
+  min-width: 0;
+}
+
+.modal-overlay {
+  padding: clamp(8px, 2vw, 24px);
+}
+
+.modal {
+  width: min(100%, 920px);
+  max-width: 100%;
+  max-height: min(92dvh, 960px);
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.modal-body {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.login-panel,
+.login-form {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.login-form {
+  width: min(365px, 100%);
+}
+
+.tower-workspace {
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+}
+
+.tower-workspace .tower-indicators {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: stretch;
+}
+
+.tower-workspace .tower-indicator {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.tower-workspace .tower-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+}
+
+.tower-workspace .tower-table-heading,
+.tower-workspace .tower-query-total,
+.tower-workspace .tower-total-context {
+  min-width: 0;
+}
+
+.tower-workspace .tower-table-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tower-workspace .tower-status {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.tower-workspace .tower-date-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+
+.tower-date-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+
+.tower-date-filter input {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--patrus-red);
+}
+
+.tower-date-filter span,
+.tower-date-filter small,
+.tower-total-context span:last-child {
+  color: var(--muted);
+}
+
+.tower-total-context {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.op-table-scroll.density-ultra td {
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.op-table-scroll.density-ultra th {
+  padding: 6px;
+}
+
+.op-table-scroll.density-large td {
+  padding: 16px 12px;
+  font-size: 13px;
+}
+
+.op-table-scroll .tower-zero {
+  color: color-mix(in srgb, var(--muted) 65%, transparent);
+}
+
+.op-mobile-record {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.op-mobile-record > summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.op-mobile-title {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.op-mobile-title > strong {
+  overflow-wrap: anywhere;
+}
+
+.op-mobile-record dl {
+  margin: 8px 0 0;
+}
+
+.op-mobile-record dl > div {
+  min-width: 0;
+}
+
+.op-mobile-record dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.op-mobile-more {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.op-mobile-more > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@container (max-width: 900px) {
+  .tower-workspace .tower-table-heading {
+    align-items: flex-start;
+  }
+}
+
+@media (min-width: 1800px) {
+  main {
+    padding-inline: clamp(24px, 2vw, 48px);
+  }
+
+  .tower-workspace .op-table-scroll {
+    max-height: min(72dvh, 1000px);
+  }
+}
+
+@media (max-width: 950px) {
+  .chart-grid,
+  .reports-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  main {
+    padding: 16px 12px 24px;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+
+  .page-heading .ssa-actions,
+  .page-heading .heading-actions {
+    width: 100%;
+  }
+
+  .page-heading .ssa-actions .button,
+  .page-heading .heading-actions .button {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+
+  .tower-filters .ssa-toolbar,
+  .ssa-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tower-workspace .tower-indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tower-workspace .tower-indicator {
+    min-height: 62px;
+    padding: 9px;
+    gap: 8px;
+  }
+
+  .tower-workspace .tower-indicator span {
+    overflow-wrap: anywhere;
+  }
+
+  .tower-workspace .tower-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tower-workspace .tower-table-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tower-workspace .tower-table-heading > .button {
+    align-self: flex-start;
+    min-height: 42px;
+  }
+
+  .tower-workspace .tower-total-context {
+    display: grid;
+  }
+
+  .modal-overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    min-height: 0;
+    border-radius: 0;
+  }
+
+  .op-drawer .modal {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 0;
+  }
+
+  .op-mobile-records {
+    padding: 8px;
+  }
+
+  .op-mobile-record {
+    padding: 12px;
+  }
+
+  .op-mobile-record dl > div {
+    align-items: flex-start;
+  }
+
+  .op-mobile-record dd {
+    max-width: 62%;
+  }
+
+  .tower-custom-footer > * {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 360px) {
+  .tower-workspace .tower-indicators,
+  .tower-workspace .tower-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .heading-actions .button,
+  .tower-workspace .page-heading .button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

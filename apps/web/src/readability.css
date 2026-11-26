@@ -1,0 +1,129 @@
+/* Type sizes for daily operation; compact screens keep tables inside scrollable regions. */
+@media (min-width: 721px) {
+  .nav-group a {
+    font-size: 12px;
+  }
+  .nav-group > p {
+    font-size: 9px;
+  }
+  .workspace strong {
+    font-size: 12px;
+  }
+  .workspace span:not(.workspace-dot) {
+    font-size: 10px;
+  }
+  .eyebrow {
+    font-size: 10px;
+  }
+  .header-left {
+    font-size: 12px;
+  }
+  .global-search input {
+    font-size: 11px;
+  }
+  .profile-name strong {
+    font-size: 12px;
+  }
+  .profile-name small {
+    font-size: 9px;
+  }
+  .metric-top > span {
+    font-size: 13px;
+  }
+  .metric-value {
+    font-size: 33px;
+  }
+  .metric-foot,
+  .metric-value > small {
+    font-size: 10px;
+  }
+  .section-top h2 {
+    font-size: 16px;
+  }
+  .section-top p,
+  .panel-heading p {
+    font-size: 11px;
+  }
+  .panel-heading h3 {
+    font-size: 14px;
+  }
+  .quick-title h3 {
+    font-size: 14px;
+  }
+  .section-kicker {
+    font-size: 8px;
+  }
+  .quick-actions button {
+    font-size: 10px;
+    min-height: 66px;
+  }
+  .quick-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .table-scroll td {
+    font-size: 12px;
+  }
+  .table-scroll th {
+    font-size: 10px;
+  }
+  .table-scroll td small {
+    font-size: 10px;
+  }
+  .table-scroll td .badge {
+    font-size: 10px;
+  }
+  .table-search input,
+  .table-tools input,
+  .table-tools select {
+    font-size: 12px;
+  }
+  .table-footer,
+  .chart-legend,
+  .chart-legend > a,
+  .panel-bottom-link {
+    font-size: 10px;
+  }
+  .bottom-metrics span {
+    font-size: 11px;
+  }
+  .plate {
+    font-size: 11px;
+  }
+  .brand img {
+    width: 185px;
+  }
+  .report-list > button {
+    font-size: 12px;
+  }
+}
+@media (min-width: 1550px) {
+  .quick-actions {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .table-scroll td {
+    font-size: 12px;
+  }
+  .table-scroll th {
+    font-size: 10px;
+  }
+  .table-scroll td .badge {
+    font-size: 10px;
+  }
+  .metric-top > span {
+    font-size: 12px;
+  }
+  .metric-foot {
+    font-size: 9px;
+  }
+  .quick-actions button {
+    font-size: 10px;
+  }
+  .page-heading {
+    flex-wrap: wrap;
+  }
+  .table-toolbar > .field {
+    flex: 1;
+  }
+}

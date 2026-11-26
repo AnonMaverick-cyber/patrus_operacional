@@ -1,0 +1,2 @@
+# Backup verification compares the exact bytes of each applied migration.
+apps/api/prisma/migrations/**/migration.sql -text

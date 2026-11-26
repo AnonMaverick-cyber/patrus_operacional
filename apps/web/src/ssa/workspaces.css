@@ -1,0 +1,5 @@
+.workspace-chart-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px; }
+.workspace-heatmap { display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px; }
+.workspace-heatmap>div { display:grid;gap:8px;text-align:center;padding:12px 5px;border:1px solid var(--border);border-radius:8px; }
+.workspace-heatmap span { color:var(--muted);font-size:12px; }.workspace-heatmap strong {font-size:18px;}
+@media(max-width:850px){.workspace-chart-grid{grid-template-columns:minmax(0,1fr)}.workspace-heatmap{grid-template-columns:repeat(6,minmax(0,1fr))}}

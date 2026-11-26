@@ -1,0 +1,9 @@
+node_modules
+.local
+.npm-cache
+.venv
+dist
+apps/*/dist
+package-lock.json
+*.tsbuildinfo
+test-results

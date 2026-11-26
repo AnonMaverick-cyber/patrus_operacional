@@ -1,0 +1,23 @@
+name: Validar portal no Windows
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: windows-latest
+    env:
+      SCARF_ANALYTICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm.cmd ci --no-fund
+      - run: npm.cmd run setup
+      - run: npm.cmd run db:generate
+      - name: Iniciar PostgreSQL nativo
+        shell: pwsh
+        run: |
+          Start-Process -FilePath (Get-Command node).Source -ArgumentList 'scripts/local-db.mjs' -WindowStyle Hidden -RedirectStandardOutput '.local/database.log' -RedirectStandardError '.local/database-error.log'
+          Start-Sleep -Seconds 5
+      - run: npm.cmd run build
+      - run: npm.cmd test
+      - run: npm.cmd run test:e2e
+      - run: npm.cmd audit --omit=dev --audit-level=moderate

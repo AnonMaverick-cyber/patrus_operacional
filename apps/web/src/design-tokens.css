@@ -1,0 +1,127 @@
+/* Shared by the shell, management screens and operational workspaces. */
+:root {
+  color-scheme: light;
+  --brand: #e60035;
+  --brand-action: #ca0030;
+  --brand-hover: #ac0028;
+  --brand-active: #8c0021;
+  --on-brand: #fff;
+  --navy: #152238;
+  --bg: #f6f8fb;
+  --surface: #fff;
+  --soft: #f0f3f8;
+  --text: #121e31;
+  --muted: #526176;
+  --border: #dce4ee;
+  --control-border: #a1afc0;
+  --focus: #1b63c3;
+  --accent-text: #a60029;
+  --accent-soft: #fff0f3;
+  --success: #17664c;
+  --success-soft: #eaf7f0;
+  --warning: #82520a;
+  --warning-soft: #fff6e3;
+  --danger: #a61934;
+  --danger-soft: #fff0f3;
+  --info: #1d55a0;
+  --info-soft: #edf4ff;
+  --blue-chart: #3067b9;
+  --sidebar-surface: #142035;
+  --sidebar-text: #e5edf9;
+  --sidebar-muted: #bac8dc;
+  --sidebar-hover: #233450;
+  --sidebar-active: #44273e;
+  --light-logo: #fff;
+  --scrim: rgb(7 17 34 / .52);
+  --font-ui: Inter, 'Segoe UI', Arial, sans-serif;
+  --type-caption: .75rem;
+  --type-label: .8125rem;
+  --type-body: .875rem;
+  --type-card: .975rem;
+  --type-section: 1.1875rem;
+  --type-title: clamp(1.5rem, 1.28rem + .42vw, 1.75rem);
+  --type-display: clamp(1.75rem, 1.55rem + .5vw, 2rem);
+  --type-value: clamp(1.5rem, 1.34rem + .45vw, 2rem);
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --radius-sm: 5px;
+  --radius: 8px;
+  --radius-panel: 11px;
+  --radius-pill: 999px;
+  --shadow: 0 1px 2px rgb(12 29 55 / .045);
+  --shadow-raised: 0 12px 28px rgb(12 29 55 / .14);
+  --shadow-dialog: 0 18px 56px rgb(12 29 55 / .22);
+  --opacity-disabled: .62;
+  --time-press: 100ms;
+  --time-hover: 150ms;
+  --time-popup: 180ms;
+  --time-nav: 220ms;
+  --time-dialog: 240ms;
+  --time-page: 190ms;
+  --ease-out: cubic-bezier(.2, .75, .25, 1);
+  --layer-table: 4;
+  --layer-header: 25;
+  --layer-menu-backdrop: 38;
+  --layer-menu: 40;
+  --layer-dialog: 100;
+  --layer-toast: 140;
+  --layer-skip: 160;
+  --sidebar: 248px;
+  --control-height: 40px;
+  --header-height: 68px;
+  --page-gutter: clamp(12px, 1.65vw, 32px);
+  /* Compatibilidade com os estilos de domínio. */
+  --red: var(--brand);
+  --portal-accent: var(--accent-text);
+  --portal-accent-soft: var(--accent-soft);
+  --patrus-red: var(--brand);
+  --patrus-orange: #ff8500;
+  --orange: var(--patrus-orange);
+  --patrus-navy: var(--navy);
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --brand-action: #ce0037;
+  --brand-hover: #b0002d;
+  --brand-active: #9e0029;
+  --bg: #101725;
+  --surface: #182335;
+  --soft: #202d42;
+  --text: #eef2f9;
+  --muted: #b2bfd2;
+  --border: #35445a;
+  --control-border: #64768f;
+  --focus: #9fc6ff;
+  --accent-text: #ff9ab0;
+  --accent-soft: #392538;
+  --success: #8ee0b5;
+  --success-soft: #17392e;
+  --warning: #ffda8c;
+  --warning-soft: #41321d;
+  --danger: #ff9ab0;
+  --danger-soft: #422637;
+  --info: #abcaff;
+  --info-soft: #203856;
+  --blue-chart: #80aef8;
+  --sidebar-surface: #101a2b;
+  --sidebar-hover: #203147;
+  --sidebar-active: #41283d;
+  --scrim: rgb(3 8 17 / .7);
+  --shadow: 0 1px 2px rgb(0 0 0 / .18);
+  --shadow-raised: 0 12px 28px rgb(0 0 0 / .30);
+  --shadow-dialog: 0 18px 56px rgb(0 0 0 / .40);
+}
+
+/* CSS media queries share these ranges with useMediaQuery in the shell. */
+@media (max-width: 720px) {
+  :root { --control-height: 44px; --header-height: 60px; --page-gutter: 12px; }
+}
+@media (min-width: 1800px) {
+  :root { --page-gutter: clamp(24px, 1.85vw, 48px); }
+}

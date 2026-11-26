@@ -1,0 +1,16 @@
+import {useState} from 'react';
+import {ArrowUp,ArrowDown} from 'lucide-react';
+import {usePortal} from '../App';
+import {can,save} from '../api';
+import {Button,Field,Modal} from '../ui';
+import {WriteForm,useWrite,type Row} from './common';
+export function DockPlanning({data}:{data:Row}){
+ const {user}=usePortal(),[reserve,setReserve]=useState<Row|null>(null),[cancel,setCancel]=useState<Row|null>(null),[queue,setQueue]=useState<string[]|null>(null),{run,busy}=useWrite();
+ if(!can(user,'operational','approve'))return null;
+ const waiting=data.sessions.filter((s:Row)=>s.status==='arrived').sort((a:Row,b:Row)=>(a.queue_position??Infinity)-(b.queue_position??Infinity)||a.priority.localeCompare(b.priority)||a.arrived_at.localeCompare(b.arrived_at));
+ return <section className="panel ssa-block"><h2>Planejamento de docas e fila</h2><p>Reservas antecipadas são decisões da supervisão e não confirmam chegada física. Atribuir a doca utiliza a reserva da própria viagem.</p><div className="ssa-actions">{data.docks.filter((d:Row)=>!d.trip).map((d:Row)=><Button variant="secondary" key={d.id} disabled={!d.reservation_id&&d.status!=='available'} onClick={()=>d.reservation_id?setCancel(d):setReserve(d)}>{d.name} · {d.reserved_trip?'Reservada: '+d.reserved_trip:'Reservar'}</Button>)}<Button variant="secondary" disabled={!waiting.length} onClick={()=>setQueue(waiting.map((s:Row)=>s.trip))}>Reordenar fila aguardando doca</Button></div>
+ {reserve&&<Modal title={'Reservar '+reserve.name} onClose={()=>setReserve(null)}><WriteForm path="docks/reservations" prepare={v=>({...v,dockId:reserve.id})} after={()=>setReserve(null)}><Field label="Número da viagem"><input name="trip" required maxLength={160}/></Field><Field label="Justificativa da reserva"><textarea name="note" required minLength={5} maxLength={1000}/></Field></WriteForm></Modal>}
+ {cancel&&<Modal title={'Cancelar reserva de '+cancel.name} onClose={()=>setCancel(null)}><p>Viagem {cancel.reserved_trip}</p><WriteForm path={'docks/reservations/'+cancel.reservation_id+'/cancel'} after={()=>setCancel(null)}><Field label="Justificativa do cancelamento"><textarea name="note" required minLength={5} maxLength={1000}/></Field></WriteForm></Modal>}
+ {queue&&<Modal title="Reordenar fila aguardando doca" onClose={()=>setQueue(null)}><p>A ordem manual fica registrada com usuário, horário e justificativa. Uma mudança na fila exige nova conferência.</p><div className="tower-custom-list">{queue.map((trip,i)=><div key={trip}><span>{i+1}. {trip}</span>{[-1,1].map(delta=><button key={delta} disabled={i+delta<0||i+delta>=queue.length} aria-label={(delta<0?'Antecipar ':'Adiar ')+trip} onClick={()=>{const next=[...queue];[next[i],next[i+delta]]=[next[i+delta],next[i]];setQueue(next);}}>{delta<0?<ArrowUp size={16}/>:<ArrowDown size={16}/>}</button>)}</div>)}</div><form className="ssa-form" onSubmit={e=>{e.preventDefault();const note=new FormData(e.currentTarget).get('note');void run(async()=>{await save('/ssa/yard/queue',{trips:queue,note});setQueue(null);},'Fila registrada.');}}><Field label="Justificativa da reordenação"><textarea name="note" required minLength={5} maxLength={1000}/></Field><Button busy={busy}>Salvar ordem da fila</Button></form></Modal>}
+ </section>;
+}
