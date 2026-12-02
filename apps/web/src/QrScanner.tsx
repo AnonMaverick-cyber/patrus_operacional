@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Upload, StopCircle } from 'lucide-react';
 import { Button, Field, useFeedback } from './ui';
+import type { IScannerControls } from '@zxing/browser';
 export function QrScanner({ onRead }: { onRead: (id: string) => void }) {
   const video = useRef<HTMLVideoElement>(null),
-    controls = useRef<any>(null),
+    controls = useRef<IScannerControls | null>(null),
+    mounted = useRef(false),
     handled = useRef(false);
   const [active, setActive] = useState(false),
     [busy, setBusy] = useState(false);
@@ -25,10 +27,12 @@ export function QrScanner({ onRead }: { onRead: (id: string) => void }) {
     onRead(id);
   };
   useEffect(
-    () => () => {
-      controls.current?.stop();
-      const stream = video.current?.srcObject as MediaStream | null;
-      stream?.getTracks().forEach((t) => t.stop());
+    () => {
+      mounted.current = true;
+      return () => {
+        mounted.current = false;
+        controls.current?.stop();
+      };
     },
     [],
   );
@@ -52,22 +56,27 @@ export function QrScanner({ onRead }: { onRead: (id: string) => void }) {
             setBusy(true);
             try {
               const { BrowserQRCodeReader } = await import('@zxing/browser');
+              const element = video.current;
+              if (!element || !mounted.current) return;
               setActive(true);
-              controls.current = await new BrowserQRCodeReader().decodeFromVideoDevice(
+              const camera = await new BrowserQRCodeReader().decodeFromVideoDevice(
                 undefined,
-                video.current!,
+                element,
                 (result) => {
-                  if (result) read(result.getText());
+                  if (result && mounted.current) read(result.getText());
                 },
               );
+              if (mounted.current && !handled.current) controls.current = camera;
+              else camera.stop();
             } catch {
+              if (!mounted.current) return;
               toast(
                 'Não foi possível abrir a câmera. Confira a permissão do navegador ou use uma foto.',
                 true,
               );
               setActive(false);
             } finally {
-              setBusy(false);
+              if (mounted.current) setBusy(false);
             }
           }}
         >

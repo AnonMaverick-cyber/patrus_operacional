@@ -2,10 +2,8 @@ import {beforeAll,afterAll,it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import {bahiaDay,conditions} from './deadlines';
 
-dotenv.config({path:'../../.env',quiet:true});
 const url=new URL(process.env.DATABASE_URL!);
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Os testes do quadro exigem PostgreSQL local.');
 const schema='ssa_board_'+randomUUID().replaceAll('-','');

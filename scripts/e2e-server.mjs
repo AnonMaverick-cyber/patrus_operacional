@@ -1,16 +1,16 @@
-import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
-dotenv.config({ quiet: true });
-const port=Number(process.env.E2E_PORT||3100);
-if(!Number.isInteger(port)||port<1024||port>65535)throw Error('E2E_PORT inválida.');
-const accountFile=port===3100?'.local/e2e-account.json':`.local/e2e-account-${port}.json`;
+import { verifyTestDatabase } from './test-runtime.mjs';
+await verifyTestDatabase();
+const port = Number(process.env.E2E_PORT || 3100);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('E2E_PORT inválida.');
+const accountFile = path.join(process.env.PATRUS_TEST_ROOT, 'account.json');
 const url = new URL(process.env.DATABASE_URL);
-url.searchParams.set('schema', port===3100?'patrus_e2e':`patrus_e2e_${port}`);
+url.searchParams.set('schema', port === 3100 ? 'patrus_e2e' : `patrus_e2e_${port}`);
 process.env.DATABASE_URL = url.toString();
 const migrate = spawnSync(
   process.execPath,
@@ -44,27 +44,26 @@ await db.user.upsert({
   },
   update: { passwordHash: await argon2.hash(password) },
 });
-fs.mkdirSync('.local', { recursive: true });
 fs.writeFileSync(accountFile, JSON.stringify({ username: 'e2e.local', password }), {
   mode: 0o600,
 });
 await db.$disconnect();
 // Serve a stable build while other workspace sessions may rebuild dist.
-const webSnapshot=path.resolve('.local',`e2e-web-${port}`);
-fs.cpSync(path.resolve('apps/web/dist'),webSnapshot,{recursive:true});
+const webSnapshot = path.join(process.env.PATRUS_TEST_ROOT, 'web');
+fs.cpSync(path.resolve('apps/web/dist'), webSnapshot, { recursive: true });
 const env = {
   ...process.env,
   APP_ENV: 'e2e',
   APISUL_ENABLED: 'false',
-  APP_PORT: String(port),
-  APP_HOST: '127.0.0.1',
+  API_PORT: String(port),
+  API_HOST: '127.0.0.1',
   APP_URL: `http://127.0.0.1:${port}`,
-  STORAGE_PATH: `.local/e2e-storage-${port}`,
+  SERVE_WEB: 'true',
   WEB_DIST_PATH: webSnapshot,
 };
-const api = spawn(process.execPath, ['scripts/server.mjs'], {
+const api = spawn(process.execPath, ['apps/api/dist/main.js'], {
   env,
-  stdio: 'ignore',
+  stdio: ['ignore', 'ignore', 'inherit'],
   windowsHide: true,
 });
 for (const signal of ['SIGINT', 'SIGTERM'])
@@ -73,6 +72,5 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     process.exit(0);
   });
 api.on('exit', (code) => {
-  if (code) process.exit(code);
+  process.exitCode = code ?? 1;
 });
-setInterval(() => {}, 60000);

@@ -4,10 +4,7 @@ import { Link, useLocation, Routes, Route } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
-  Package,
-  Truck,
   Building2,
-  Warehouse,
   ShieldCheck,
   LogOut,
   PanelLeftClose,
@@ -108,44 +105,21 @@ function Login({ onLogin }: { onLogin: () => void }) {
   return (
     <div className="login">
       <section className="login-story">
-        <img className="login-logo" src="/patrus-logo.webp" width={540} height={249} alt="Patrus Transportes" />
         <div className="login-story-text">
           <p className="login-story-title">Portal Operacional</p>
           <p>Acompanhe viagens, vencimentos e movimentações da Patrus Transportes.</p>
-        </div>
-        <div className="logistics-art" aria-hidden="true">
-          <div className="art-grid" />
-          <div className="art-route" />
-          <div className="art-box box-a">
-            <Package size={44} />
-          </div>
-          <div className="art-truck">
-            <Truck size={140} strokeWidth={1} />
-          </div>
-          <div className="art-box box-b">
-            <Warehouse size={60} />
-          </div>
-          <div className="art-dot" />
         </div>
         <div className="login-story-footer">
           <span>
             <MapPin size={16} /> SSA · Salvador, Bahia
           </span>
-          <span>Portal Operacional</span>
         </div>
       </section>
       <main className="login-panel">
         <div className="login-form">
-          <div className="app-symbol">
-            <img src="/patrus-symbol.webp" width={200} height={200} alt="" />
-          </div>
-          <span className="eyebrow">PATRUS PORTAL OPERACIONAL</span>
+          <div className="login-wordmark"><img src="/patrus-logo.png" width={630} height={290} alt="Patrus Transportes" /></div>
           <h1>{reset ? 'Recupere seu acesso' : 'Acesse sua conta'}</h1>
-          <p>
-            {reset
-              ? 'Defina uma nova senha para sua conta.'
-              : 'Acesse sua conta para acompanhar a operação.'}
-          </p>
+          {reset && <p>Defina uma nova senha para sua conta.</p>}
           {reset ? (
             <PasswordForm reset={reset} />
           ) : (
@@ -410,15 +384,10 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
           role={mobileOpen?'dialog':undefined} aria-modal={mobileOpen||undefined}
           aria-label={mobileOpen?'Menu principal':undefined} className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
           {mobileOpen&&<button className="shell-mobile-close" type="button" aria-label="Fechar navegação" onClick={closeMenu}><X size={20}/></button>}
-          <Link to="/" className="brand" aria-label="Patrus início">
-            <img
-              src={sidebarCollapsed ? '/patrus-symbol.webp' : '/patrus-logo.webp'}
-              width={sidebarCollapsed?200:540}
-              height={sidebarCollapsed?200:249}
-              alt="Patrus Transportes"
-            />
+          <Link to="/" className="portal-brand" aria-label="Patrus início">
+            <span className="portal-brand-wordmark"><img src="/patrus-logo.png" width="630" height="290" alt="Patrus Transportes"/></span>
+            <span className="portal-brand-symbol"><img src="/patrus-symbol.webp" width="200" height="200" alt="Patrus"/></span>
           </Link>
-          {!sidebarCollapsed&&<div className="shell-brand-caption">Portal Operacional<small>Patrus Transportes</small></div>}
           <div className="workspace">
             <div className="workspace-icon">
               <Building2 size={18} />
@@ -436,7 +405,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="sidebar-foot">
             <div className="sidebar-help">
               <ShieldCheck size={17} />
-              {!collapsed && <span>Ambiente interno e seguro</span>}
+              {!collapsed && <span>Portal operacional</span>}
             </div>
             <button
               onClick={() => {const value=!collapsed;setCollapsed(value);persistPreference({sidebarCollapsed:value});}}
@@ -531,15 +500,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
                       Preferências e notificações
                     </button>
                     <button
-                      onClick={async () => {
-                        try {
-                          await save('/auth/logout', {});
-                          client.clear();
-                          onLogout();
-                        } catch (e: any) {
-                          toast(e.message, true);
-                        }
-                      }}
+                      onClick={onLogout}
                     >
                       <LogOut size={15} />
                       Sair do portal
@@ -624,13 +585,18 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   );
 }
 export function App() {
+  const { toast } = useFeedback();
+  const logout = async () => {
+    try {
+      await save('/auth/logout', {});
+      window.location.replace('/');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Falha ao sair do portal.', true);
+    }
+  };
   const client = useQueryClient();
   useEffect(() => {
-    const expired = () => {
-      client.clear();
-      client.setQueryData(['account'], null);
-      setCsrf('');
-    };
+    const expired = () => window.location.replace('/');
     window.addEventListener('patrus:unauthorized', expired);
     return () => window.removeEventListener('patrus:unauthorized', expired);
   }, [client]);
@@ -678,14 +644,11 @@ export function App() {
         </div>
       </div>
     );
-  if(user.role==='MONITOR') return <Portal.Provider value={{user,open:()=>{},refresh:async()=>{await client.invalidateQueries({queryKey:['ssa']});}}}><TV onLogout={async()=>{await save('/auth/logout',{});setCsrf('');client.clear();client.setQueryData(['account'],null);}}/></Portal.Provider>;
+  if(user.role==='MONITOR') return <Portal.Provider value={{user,open:()=>{},refresh:async()=>{await client.invalidateQueries({queryKey:['ssa']});}}}><TV onLogout={logout}/></Portal.Provider>;
   return (
     <Shell
       user={user}
-      onLogout={() => {
-        setCsrf('');
-        client.setQueryData(['account'], null);
-      }}
+      onLogout={logout}
     />
   );
 }

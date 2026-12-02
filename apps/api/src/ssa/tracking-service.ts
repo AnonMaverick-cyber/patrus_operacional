@@ -5,7 +5,7 @@ import { ensure,parse } from '../validation';
 import { publishPositions,syncTracking } from '../tracking';
 import { apisulAvailability } from './apisul-availability';
 import { integrationOptions } from './integrations';
-import { apisulDistanceScope, isVerifiedLogisticsRun } from '../apisul-source';
+import { apisulDistanceScope, apisulEtaScope, isVerifiedLogisticsRun } from '../apisul-source';
 import { recordEvent,requireTrip,tripField,noteField } from './yard';
 import { readSettings } from './settings';
 
@@ -77,7 +77,8 @@ export async function tracking(a:Pick<Actor,'branchId'>,q:any={}){
     const gpsStale=p.trackingSource==='APISUL'&&apisul.stale || !p.observedAt || Date.now()-+p.observedAt>staleMinutes*60000 || !!p.extra?.gpsStatus&&p.extra.gpsStatus!=='ok';
     const result=matchTracking(p,trips,m?.trip);
     const {captureMessage,...position}=p;
-    const extra={...p.extra,distanceScope:apisulDistanceScope(p.distanceKm,p.destination,p.extra?.distanceScope,isVerifiedLogisticsRun(p.trackingSource,captureMessage))};
+    const verified=isVerifiedLogisticsRun(p.trackingSource,captureMessage);
+    const extra={...p.extra,etaScope:apisulEtaScope(p.extra?.eta,p.destination,p.extra?.etaScope,verified),distanceScope:apisulDistanceScope(p.distanceKm,p.destination,p.extra?.distanceScope,verified)};
     return {...position,...extra,...result,gpsStale,alerts:[gpsStale?'GPS sem atualização':null,
       result.match==='conflict'?'Divergência com a base':null,
       !gpsStale&&extra.distanceScope==='destination'&&p.distanceKm!=null&&p.distanceKm<=80?'Próxima de Salvador':null,

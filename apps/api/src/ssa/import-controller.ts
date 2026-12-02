@@ -8,6 +8,7 @@ import {
   UploadedFile,
   UseInterceptors,
   ForbiddenException,
+  ConflictException,
   OnModuleInit,
   OnModuleDestroy,
   UseGuards,
@@ -23,6 +24,7 @@ import { rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {Response} from 'express';
+import { workbookModified } from './import-xlsx';
 import {db} from '../db';
 import { parse, uuid, ensure } from '../validation';
 import { towerAccess } from './security';
@@ -61,7 +63,8 @@ const upload = FileInterceptor('file', {
 });
 const importInput=z.object({
  mode:z.enum(['incremental','full','historical']).default('incremental'),
- referenceAt:z.iso.datetime({offset:true}),
+ referenceAt:z.iso.datetime({offset:true}).optional(),
+ fileModified:z.iso.datetime({offset:true}).optional(),
  sheetName:z.string().trim().max(100).optional(),
  confirmFullCoverage:z.enum(['true','false']).optional(),
  coverageFrom:z.iso.date().optional(),
@@ -105,7 +108,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     towerAccess(req,'import');
     ensure(file,'Selecione a planilha de lojas.');
     try{
-      ensure(/\.xlsx$/i.test(file.originalname),'Envie a planilha XLSX com a aba CNPJ BOTICA.');
+      ensure(/\.xls[xm]$/i.test(file.originalname),'Envie o XLSX de lojas ou o XLSM com a aba Cli Agendados.');
       ensure(['true','false'].includes(body.confirm),'Confirme a modalidade da importação.');
       return await importCustomers(req.actor,file.path,file.originalname,body.confirm==='true',body.previewHash);
     }finally{await rm(file.path,{force:true});}
@@ -145,17 +148,23 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     try {
       const input=parse(importInput,body);
       ensure(input.mode!=='full'||input.confirmFullCoverage==='true','Confirme a cobertura completa declarada.');
-      const reference=new Date(input.referenceAt);
+      const metadata=!input.referenceAt && /\.xls[xm]$/i.test(file.originalname) ? await workbookModified(file.path) : undefined;
+      const date=input.referenceAt || metadata || input.fileModified;
+      ensure(date,'O arquivo não informa a data de referência. Selecione o arquivo original pelo portal.');
+      const reference=new Date(date);
       ensure(+reference<=Date.now()+60000,'Data de referência no futuro.');
       const result=await enqueue(req.actor,file,reference,input.mode,input.sheetName,autoPublish,input.confirmFullCoverage==='true',
-        {coverageFrom:input.coverageFrom,coverageTo:input.coverageTo,reprocess:input.reprocess==='true'});
+        {referenceSource:input.referenceAt?'declared':metadata?'workbook':'file',coverageFrom:input.coverageFrom,coverageTo:input.coverageTo,reprocess:input.reprocess==='true'});
       void this.work();
       return result;
     } finally {await rm(file.path,{force:true});}
   }
-  @Post(':id/publish') publish(@Req() req: any, @Param('id') id: string) {
+  @Post(':id/publish') async publish(@Req() req: any, @Param('id') id: string) {
     towerAccess(req, 'import');
-    return publishImport(req.actor, parse(uuid, id));
+    const result = await publishImport(req.actor, parse(uuid, id));
+    if (result.status !== 'PUBLISHED')
+      throw new ConflictException('A base não foi atualizada. Confira as inconsistências do lote.');
+    return result;
   }
   @Post(':id/restore') restore(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     towerAccess(req, 'reverse');

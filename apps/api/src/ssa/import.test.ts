@@ -1,22 +1,20 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
-import { copyFile, writeFile, rm, mkdir, utimes } from 'node:fs/promises';
+import { copyFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import dotenv from 'dotenv';
 import * as XLS from '@e965/xlsx';
 import { headers, readLogistics,validFiscalKey } from './import-reader';
 
 const root = path.resolve('../..');
-dotenv.config({ path: path.join(root, '.env'), quiet: true });
 const url = new URL(process.env.DATABASE_URL!);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   throw new Error('Testes de importação exigem PostgreSQL local.');
 const schema = 'ssa_import_test_' + randomUUID().replaceAll('-', '');
 url.searchParams.set('schema', schema);
 process.env.DATABASE_URL = url.toString();
-process.env.STORAGE_PATH = path.join('.local', 'test-storage', schema);
+process.env.STORAGE_PATH = path.join(process.env.PATRUS_TEST_ROOT!, schema);
 const { db } = await import('../db');
 const { uploadDirectory, enqueue, processImport, batchDetail, publishImport, restoreImport, purgeImportFiles } =
   await import('./import-service');
@@ -35,6 +33,7 @@ beforeAll(async () => {
     data: {
       name: 'Importação de teste',
       username: 'ssa-test',
+      mustChangePassword: false,
       email: 'ssa-test@example.invalid',
       branchId: branch.id,
       passwordHash: 'unused',
@@ -47,7 +46,7 @@ afterAll(async () => {
   if (/^ssa_import_test_[0-9a-f]{32}$/.test(schema))
     await db.$executeRawUnsafe('DROP SCHEMA "' + schema + '" CASCADE');
   await db.$disconnect();
-  const tempRoot = path.join(root, '.local', 'test-storage', schema);
+  const tempRoot = path.join(process.env.PATRUS_TEST_ROOT!, schema);
   if (path.resolve(uploadDirectory) === path.join(tempRoot, 'ssa-imports'))
     await rm(tempRoot, { recursive: true, force: true });
 },60000);
@@ -103,6 +102,41 @@ const lookup = async (n: string) =>
     >`SELECT data,active,missing FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND data->>'E'=${n}`
   )[0];
 describe('Importação de documentos SSA', () => {
+  it('bloqueia cabeçalho alterado e total divergente, mas preserva status ausente',async()=>{
+    const swapped=[...headers];
+    [swapped[29],swapped[30]]=[swapped[30],swapped[29]];
+    const changed=await create([columns('HEADER-1','Pendente'),swapped,columns('HEADER-2','Em transferência')],'2022-12-01');
+    expect(changed.status).toBe('FAILED');
+    expect(changed.errors[0].reason).toContain('linha 3');
+    const blank=await create([columns('STATUS-1','Em transferência'),columns('STATUS-2','   ')],'2022-12-02');
+    expect(blank.stats).toMatchObject({invalid:0,valid:2});
+    expect((await publishImport(actor,blank.id)).status).toBe('PUBLISHED');
+    expect((await lookup('STATUS-2')).data.AD).toBeNull();
+    const total=Array(65).fill('');
+    total[0]=2;
+    total[34]=20;
+    const incomplete=await create([columns('TOTAL-1','Pendente'),columns('TOTAL-2','Pendente'),total],'2022-12-03');
+    expect(incomplete.status).toBe('FAILED');
+    expect(incomplete.errors[0].reason).toContain('Total de volumes divergente');
+    expect(await lookup('TOTAL-1')).toBeUndefined();
+  });
+  it('preserva a prévia quando o perfil responsável perde permissão antes da publicação', async () => {
+    const restricted = await db.user.create({data:{
+      branchId:actor.branchId,username:'send-revoked',email:'send-revoked@example.invalid',name:'Teste revogação',
+      role:'ADMIN',passwordHash:'unused',mustChangePassword:false,
+    }});
+    const file = path.join(uploadDirectory,'revoked-'+randomUUID());
+    const input = [headers,columns('REVOCADO','Em Transferência')].map(row=>row.join(';')).join('\r\n');
+    await writeFile(file,input);
+    const batch = await enqueue(restricted,{path:file,originalname:'revogado.csv'},new Date('2023-01-01'),
+      'incremental',undefined,true);
+    await db.user.update({where:{id:restricted.id},data:{permissions:{'operational:import':false}}});
+    await processImport(batch.id);
+    expect(await batchDetail(actor.branchId,batch.id)).toMatchObject({
+      status:'PREVIEW',auto_publish:false,stats:{publishError:expect.stringContaining('permissão')},
+    });
+    expect(await lookup('REVOCADO')).toBeUndefined();
+  });
   it('preserva identidades e histórico, reconcilia ausentes e restaura o último lote', async () => {
     const items = [columns('0001', 'Em Transferência'), columns('0002', 'Em Transferência')];
     const base = await create(items, '2024-01-01');
@@ -193,6 +227,17 @@ describe('Importação de documentos SSA', () => {
     expect((await publishImport(actor, batch.id)).status).toBe('PREVIEW');
     expect(await lookup('0004')).toBeUndefined();
   });
+  it('impede que dois status com a mesma referência sejam decididos pela ordem de envio',async()=>{
+    const at='2024-02-03T12:15:00Z';
+    const a=await create([columns('EMPATE','Pendente')],at);
+    const b=await create([columns('EMPATE','Concluído')],at);
+    await publishImport(actor,a.id);
+    expect(await publishImport(actor,b.id)).toMatchObject({status:'PREVIEW',stats:{conflicts:1}});
+    expect((await lookup('EMPATE')).data.AD).toBe('Pendente');
+    const later=await create([columns('EMPATE','Concluído',{60:'Extração posterior'})],'2024-02-03T12:16:00Z');
+    expect((await publishImport(actor,later.id)).status).toBe('PUBLISHED');
+    expect((await lookup('EMPATE')).data.AD).toBe('Concluído');
+  });
   it('mantém a última observação operacional quando chega um histórico mais recente apenas para aquele documento',async()=>{
     const base=await create([columns('KEEP-CURRENT','Em Transferência',{53:'CURRENT-TRIP',57:'FEC - SSA'})],'2024-02-09');
     await publishImport(actor,base.id);
@@ -215,8 +260,8 @@ describe('Importação de documentos SSA', () => {
     expect([a.duplicate,b.duplicate].filter(Boolean)).toHaveLength(1);
     await processImport(a.id);
     await db.$executeRaw`UPDATE data_import_batches SET retained_until=now()-interval '1 day' WHERE id=${a.id}::uuid`;
-    const managed=path.join(uploadDirectory,a.id),old=new Date(Date.now()-172800000);
-    await utimes(managed,old,old);
+    const managed=path.join(uploadDirectory,a.id);
+    expect(existsSync(managed)).toBe(false);
     await purgeImportFiles();
     expect(existsSync(managed)).toBe(false);
     expect(await batchDetail(actor.branchId,a.id)).toMatchObject({status:'FAILED',stats:{stagingExpired:true},preview:[]});
@@ -447,3 +492,37 @@ it.skipIf(process.env.SSA_LOAD_TEST !== 'true')(
   },
   600000,
 );
+it('publica ao selecionar o arquivo, mantém o login e recupera o histórico sem o original',async()=>{
+  const file=path.join(uploadDirectory,randomUUID());
+  await writeFile(file,headers.join(';')+'\n'+columns('AUTOR-RECENTE','Entregue').join(';'));
+  const batch=await enqueue(actor,{path:file,originalname:'entregas.csv'},new Date('2026-11-26T17:00:00Z'),'incremental',undefined,true,false,{referenceSource:'file'});
+  await processImport(batch.id);
+  expect(await batchDetail(actor.branchId,batch.id)).toMatchObject({status:'PUBLISHED',responsible:actor.name,username:actor.username});
+  expect(existsSync(path.join(uploadDirectory,batch.id))).toBe(false);
+  await writeFile(file,headers.join(';')+'\n'+columns('AUTOR-RECENTE','Pendente').join(';'));
+  const old=await enqueue(actor,{path:file,originalname:'antigo.csv'},new Date('2025-01-01'),'incremental',undefined,true,false,{referenceSource:'file'});
+  await processImport(old.id);
+  expect(await batchDetail(actor.branchId,old.id)).toMatchObject({mode:'historical',status:'PUBLISHED'});
+  expect((await lookup('AUTOR-RECENTE')).data.AD).toBe('Entregue');
+});
+const deliverySnapshot = process.env.SSA_DELIVERY_20261127_XLSX;
+it('aceita status de planilha mais recente que cita ocorrência anterior',async()=>{
+  const previous=await create([columns('REDISTRIB','Pendente',{38:'2026-11-25T18:30:00'})],'2026-11-26T19:00:00Z');
+  await publishImport(actor,previous.id);
+  const file=path.join(uploadDirectory,randomUUID());
+  await writeFile(file,headers.join(';')+'\n'+columns('REDISTRIB','Aguardando Redistribuição',{38:'2026-11-03T14:12:02'}).join(';'));
+  const batch=await enqueue(actor,{path:file,originalname:'atualizacao.csv'},new Date('2026-11-26T20:00:00Z'),'incremental',undefined,true,false,{referenceSource:'workbook'});
+  await processImport(batch.id);
+  expect(await batchDetail(actor.branchId,batch.id)).toMatchObject({status:'PUBLISHED',stats:{conflicts:0}});
+  expect((await lookup('REDISTRIB')).data.AD).toBe('Aguardando Redistribuição');
+});
+it.skipIf(!deliverySnapshot)('confere e publica a extração de entrega de 27/11 em base isolada', async () => {
+  const file = path.join(uploadDirectory, randomUUID());
+  await copyFile(deliverySnapshot!, file);
+  const batch = await enqueue(actor, { path: file, originalname: 'entrega.xlsx' },
+    new Date('2026-11-27T00:08:00-03:00'), 'incremental');
+  await processImport(batch.id);
+  const preview = await batchDetail(actor.branchId, batch.id);
+  expect(preview.stats).toMatchObject({ valid: 11845, volumes: 64577, totalRows: 1, invalid: 0, conflicts: 0 });
+  expect((await publishImport(actor, batch.id)).status).toBe('PUBLISHED');
+}, 180000);

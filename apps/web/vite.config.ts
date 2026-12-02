@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          'chart-scales': ['victory-vendor/d3-scale', 'victory-vendor/d3-shape'],
           charts: ['recharts'],
           react: ['react', 'react-dom', 'react-router-dom'],
           tables: ['@tanstack/react-table'],

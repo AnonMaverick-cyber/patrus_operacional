@@ -1,4 +1,4 @@
-import {towerJobs} from './ssa/scheduler';
+import { towerJobs } from './ssa/scheduler';
 import {
   Injectable,
   OnModuleInit,
@@ -47,7 +47,16 @@ export async function backupSettings() {
     ...(((await db.setting.findUnique({ where: { key: 'backup' } }))?.value as any) || {}),
   };
 }
-export async function runBackup(kind: 'BACKUP' | 'RESTORE_TEST', actor?: Actor, filename?: string) {
+const jobLifetime = 2 * 60 * 60 * 1000;
+const retryInterval = 10 * 60 * 1000;
+const maxDailyAttempts = 3;
+
+export async function runBackup(
+  kind: 'BACKUP' | 'RESTORE_TEST',
+  actor?: Actor,
+  filename?: string,
+  scheduledDay?: string,
+) {
   if (actor) admin(actor);
   const settings = await backupSettings(),
     dir = path.resolve(config.root, settings.directory);
@@ -65,19 +74,37 @@ export async function runBackup(kind: 'BACKUP' | 'RESTORE_TEST', actor?: Actor, 
     );
   }
   const job = await transaction(async (tx) => {
-    ensure(
-      !(await tx.jobRun.findFirst({
-        where: {
-          kind: { in: ['BACKUP', 'RESTORE_TEST'] },
-          status: 'RUNNING',
-          startedAt: { gt: new Date(Date.now() - 3600000) },
-        },
-      })),
-      'Há outra operação de backup ou verificação em andamento.',
-    );
-    return tx.jobRun.create({
+    const now = new Date();
+    const jobs = { kind: { in: ['BACKUP', 'RESTORE_TEST'] }, status: 'RUNNING' };
+    await tx.jobRun.updateMany({
+      where: { ...jobs, startedAt: { lte: new Date(+now - jobLifetime) } },
+      data: {
+        status: 'FAILED',
+        message: 'Execução interrompida ou prazo excedido.',
+        finishedAt: now,
+      },
+    });
+    if (await tx.jobRun.findFirst({ where: jobs })) {
+      if (scheduledDay) return null;
+      ensure(false, 'Há outra operação de backup ou verificação em andamento.');
+    }
+    if (scheduledDay) {
+      const attempts = await tx.jobRun.findMany({
+        where: { scheduledDay },
+        orderBy: { startedAt: 'desc' },
+        take: maxDailyAttempts,
+      });
+      if (
+        attempts.some((row) => row.status === 'SUCCESS') ||
+        attempts.length >= maxDailyAttempts ||
+        (attempts[0] && +now - +(attempts[0].finishedAt || attempts[0].startedAt) < retryInterval)
+      )
+        return null;
+    }
+    const created = await tx.jobRun.create({
       data: {
         kind,
+        scheduledDay,
         status: 'RUNNING',
         message:
           kind === 'BACKUP'
@@ -86,7 +113,10 @@ export async function runBackup(kind: 'BACKUP' | 'RESTORE_TEST', actor?: Actor, 
         filename,
       },
     });
+    if (actor) await audit(tx, actor, kind, 'settings', created.id, { kind });
+    return created;
   });
+  if (!job) return null;
   const child = spawn(
     process.execPath,
     [
@@ -101,6 +131,7 @@ export async function runBackup(kind: 'BACKUP' | 'RESTORE_TEST', actor?: Actor, 
         BACKUP_RETENTION_DAYS: String(settings.retentionDays),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: jobLifetime - 60000,
       windowsHide: true,
     },
   );
@@ -109,36 +140,42 @@ export async function runBackup(kind: 'BACKUP' | 'RESTORE_TEST', actor?: Actor, 
     output = (output + c.toString()).slice(-12000);
   });
   child.stderr.on('data', () => {});
-  const finish = async (status: string, message: string) => {
-    const matched = output.match(/patrus-[\dTZ-]+\.pbackup/);
-    await db.jobRun
-      .update({
-        where: { id: job.id },
-        data: { status, message, finishedAt: new Date(), filename: matched?.[0] || filename },
-      })
-      .catch(() => {});
-  };
-  child.on(
-    'error',
-    () =>
-      void finish(
-        'FAILED',
-        'Não foi possível executar o utilitário. Verifique permissões, configuração e binários do servidor.',
-      ),
-  );
-  child.on(
-    'exit',
-    (code) =>
-      void finish(
-        code === 0 ? 'SUCCESS' : 'FAILED',
-        code === 0
-          ? kind === 'BACKUP'
-            ? 'Backup criptografado concluído. Execute o teste de restauração.'
-            : 'Restauração testada: banco, saldos e anexos conferidos.'
-          : 'A operação falhou. Verifique a configuração do banco, a chave de criptografia e os utilitários de backup.',
-      ),
-  );
-  if (actor) await audit(db as any, actor, kind, 'settings', job.id, { kind });
+  let launchFailed = false;
+  child.once('error', () => {
+    launchFailed = true;
+  });
+  child.once('close', async (code) => {
+    const result = kind === 'BACKUP' ? output.match(/patrus-[\dTZ-]+\.pbackup/)?.[0] : filename;
+    const artifact = result && path.join(dir, result);
+    const proof = kind === 'RESTORE_TEST' && artifact ? artifact + '.verified.json' : artifact;
+    const exists =
+      proof &&
+      (await fs.promises
+        .stat(proof)
+        .then((info) => info.isFile())
+        .catch(() => false));
+    const success = code === 0 && Boolean(exists);
+    const message = success
+      ? kind === 'BACKUP'
+        ? 'Backup criptografado concluído. Execute o teste de restauração.'
+        : 'Restauração testada: banco, saldos e anexos conferidos.'
+      : launchFailed
+        ? 'Não foi possível executar o utilitário. Verifique permissões e binários.'
+        : 'A cópia ou a comprovação da restauração falhou. Confira destino, configuração e utilitários.';
+    try {
+      await db.jobRun.updateMany({
+        where: { id: job.id, status: 'RUNNING' },
+        data: {
+          status: success ? 'SUCCESS' : 'FAILED',
+          message,
+          finishedAt: new Date(),
+          filename: success ? result : filename,
+        },
+      });
+    } catch {
+      console.error(JSON.stringify({ event: 'backup_result_persistence_failed', jobId: job.id }));
+    }
+  });
   return job;
 }
 @Injectable()
@@ -150,15 +187,23 @@ export class BackgroundJobs implements OnModuleInit, OnModuleDestroy {
   async trackingTick() {
     if (this.trackingBusy || process.env.VITEST) return;
     this.trackingBusy = true;
-    try { await syncTracking(); }
-    catch { console.error(JSON.stringify({event:'tracking_job_failed',time:new Date().toISOString()})); }
-    finally { this.trackingBusy = false; }
+    try {
+      await syncTracking();
+    } catch {
+      console.error(
+        JSON.stringify({ event: 'tracking_job_failed', time: new Date().toISOString() }),
+      );
+    } finally {
+      this.trackingBusy = false;
+    }
   }
   async tick() {
     if (this.busy || process.env.VITEST) return;
     this.busy = true;
     try {
-      await towerJobs().catch(()=>console.error('Falha ao atualizar o histórico e os avisos operacionais SSA.'));
+      await towerJobs().catch(() =>
+        console.error('Falha ao atualizar o histórico e os avisos operacionais SSA.'),
+      );
       await syncNotifications();
       await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       await db.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date() } } });
@@ -174,15 +219,7 @@ export class BackgroundJobs implements OnModuleInit, OnModuleDestroy {
             minute: '2-digit',
             hour12: false,
           }).format(new Date());
-        const marker = await db.setting.findUnique({ where: { key: 'backup:lastScheduledDay' } });
-        if (time >= settings.time && marker?.value !== current) {
-          await runBackup('BACKUP');
-          await db.setting.upsert({
-            where: { key: 'backup:lastScheduledDay' },
-            create: { key: 'backup:lastScheduledDay', value: current },
-            update: { value: current },
-          });
-        }
+        if (time >= settings.time) await runBackup('BACKUP', undefined, undefined, current);
       }
     } catch {
       console.error(
@@ -217,14 +254,26 @@ export class SystemController {
 
   @Get('backup') async status(@Req() r: any) {
     admin(r.actor);
-    const settings = await backupSettings();
-    return {
-      settings,
-      jobs: await db.jobRun.findMany({
+    const orderBy = { startedAt: 'desc' } as const;
+    const [settings, jobs, lastBackup, lastVerification] = await Promise.all([
+      backupSettings(),
+      db.jobRun.findMany({
         where: { kind: { in: ['BACKUP', 'RESTORE_TEST'] } },
-        orderBy: { startedAt: 'desc' },
+        orderBy,
         take: 30,
       }),
+      db.jobRun.findFirst({ where: { kind: 'BACKUP', status: 'SUCCESS' }, orderBy }),
+      db.jobRun.findFirst({ where: { kind: 'RESTORE_TEST', status: 'SUCCESS' }, orderBy }),
+    ]);
+    return {
+      settings,
+      jobs,
+      lastBackup,
+      lastVerification,
+      backupAgeHours: lastBackup?.finishedAt
+        ? Math.floor((Date.now() - +lastBackup.finishedAt) / 3600000)
+        : null,
+      connection: { https: Boolean(r.secure), secureCookie: config.secureCookie },
     };
   }
   @Post('backup/settings') async configure(@Req() r: any, @Body() input: any) {

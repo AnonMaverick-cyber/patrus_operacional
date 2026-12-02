@@ -3,10 +3,8 @@ import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {PassThrough} from 'node:stream';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import ExcelJS from 'exceljs';
 
-dotenv.config({path:'../../.env',quiet:true});
 const url=new URL(process.env.DATABASE_URL!);
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Teste exige PostgreSQL local.');
 const schema='ssa_review_'+randomUUID().replaceAll('-','');

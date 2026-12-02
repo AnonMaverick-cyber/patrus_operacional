@@ -31,7 +31,7 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\nEncerrando o portal. Os dados permanecem gravados.")
         try:
-            process.wait(timeout=8)
+            process.wait(timeout=135)
         except subprocess.TimeoutExpired:
             if os.name == "nt":
                 subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=False)

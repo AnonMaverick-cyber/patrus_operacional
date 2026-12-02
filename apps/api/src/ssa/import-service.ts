@@ -3,10 +3,10 @@ import { createReadStream } from 'node:fs';
 import { createWriteStream } from 'node:fs';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { db, Tx } from '../db';
-import { Actor,authorize } from '../access';
+import { Actor,authorize,can } from '../access';
 import { audit } from '../ledger';
 import { config } from '../config';
 import { ensure } from '../validation';
@@ -32,10 +32,18 @@ type Batch = {
   sheet_name:string|null;
   auto_publish:boolean;
   actor_id:string;
+  reference_source:string;
 };
+const processingState = Prisma.sql`CASE
+ WHEN status<>'PROCESSING' THEN NULL
+ WHEN lease IS NULL THEN 'QUEUED'
+ WHEN updated_at<now()-interval '10 minutes' THEN 'RECOVERING'
+ ELSE 'ACTIVE' END`;
+export { processingState };
 const publicFields = Prisma.sql`id,branch_id,filename,mode,reference_at,created_at,published_at,updated_at,status,stats,sheet_name,auto_publish,
+ ${processingState} AS processing_state,
  file_hash,file_bytes::double precision,source,coverage_from::text,coverage_to::text,retained_until,
- (SELECT name FROM users WHERE users.id=data_import_batches.actor_id) AS responsible`;
+ actor_name AS responsible,actor_username AS username,reference_source`;
 // Publication and rollback hold the same branch lock. Staging holds the
 // batch row and rechecks the lease at each write. A large import needs no
 // serializable predicate locks on every history/content row.
@@ -57,12 +65,16 @@ export async function purgeImportFiles(){
   if(!file.isFile()||!/^(upload-)?[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(file.name))continue;
   const filename=path.join(uploadDirectory,file.name);
   const info=await stat(filename).catch(error=>{if(error.code!=='ENOENT')throw error;});
-  if(!info||Date.now()-info.mtimeMs<86400000)continue;
+  if(!info)continue;
   await transaction(async tx=>{
-   const [batch]=await tx.$queryRaw<{status:string;expired:boolean}[]>`SELECT status,
-    coalesce(retained_until,updated_at+${retentionDays('SSA_IMPORT_PREVIEW_DAYS',14)}*interval '1 day')<=now() AS expired
-    FROM data_import_batches WHERE id=${file.name.replace(/^upload-/,'')}::uuid FOR UPDATE`;
-   if(!batch||batch.status!=='PROCESSING'&&batch.expired)await rm(filename,{force:true});
+   const id=file.name.replace(/^upload-/,'');
+   const [settled]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM data_import_batches
+     WHERE id=${id}::uuid AND status<>'PROCESSING' FOR UPDATE SKIP LOCKED`;
+   if(settled){await rm(filename,{force:true});return;}
+   if(Date.now()-info.mtimeMs<86400000)return;
+   const [known]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM data_import_batches WHERE id=${id}::uuid`;
+   if(!known)await rm(filename,{force:true});
+
   });
  }
  await transaction(async tx=>{
@@ -99,7 +111,7 @@ export async function enqueue(
   sheetName?:string,
   autoPublish = false,
   fullCoverageConfirmed = false,
-  options:{coverageFrom?:string;coverageTo?:string;source?:'FILE'|'BENNER';reprocess?:boolean}={},
+  options:{coverageFrom?:string;coverageTo?:string;source?:'FILE'|'BENNER';reprocess?:boolean;referenceSource?:string}={},
 ) {
   ensure(mode !== 'full' || fullCoverageConfirmed, 'Full operational snapshot requires a coverage confirmation.');
   const id = randomUUID(),
@@ -120,14 +132,31 @@ export async function enqueue(
         const [previous]=await tx.$queryRaw<{id:string;status:string}[]>`SELECT id,status FROM data_import_batches
           WHERE branch_id=${actor.branchId}::uuid AND file_hash=${digest} AND status IN ('PROCESSING','PREVIEW','PUBLISHED','REVERTED')
           ORDER BY (status='PUBLISHED') DESC,created_at DESC LIMIT 1`;
-        if(previous)return {...previous,duplicate:true};
+        if(previous){
+          // A second upload may complete a valid incremental preview produced before automatic publication.
+          if(autoPublish && previous.status==='PREVIEW' && mode==='incremental'){
+            const prior=await tx.$queryRaw<{actor_id:string;actor_username:string}[]>`SELECT actor_id,actor_username FROM data_import_batches WHERE id=${previous.id}::uuid FOR UPDATE`;
+            const promoted=await tx.$executeRaw`UPDATE data_import_batches b SET auto_publish=true,
+              actor_id=${actor.id}::uuid,actor_name=(SELECT name FROM users WHERE id=${actor.id}::uuid),
+              actor_username=(SELECT username FROM users WHERE id=${actor.id}::uuid)
+              WHERE b.id=${previous.id}::uuid AND b.mode='incremental' AND NOT b.auto_publish AND b.status='PREVIEW'
+              AND (stats->>'valid')::int>0 AND NOT EXISTS (SELECT FROM data_import_errors e WHERE e.batch_id=b.id)`;
+            if(promoted)await audit(tx,actor,'SUBMIT','operational',previous.id,{filename:path.basename(file.originalname),previewAuthor:prior[0]});
+          }
+          return {...previous,duplicate:true};
+        }
       }
-      const [row]=await tx.$queryRaw<{id:string;status:string}[]>`INSERT INTO data_import_batches(id,branch_id,actor_id,filename,extension,file_hash,file_bytes,mode,reference_at,sheet_name,auto_publish,source,coverage_from,coverage_to)
-        VALUES (${id}::uuid,${actor.branchId}::uuid,${actor.id}::uuid,${path.basename(file.originalname)},${extension},${digest},${size},${mode},${reference},${sheetName||null},${autoPublish},${options.source||'FILE'},${options.coverageFrom||null}::date,${options.coverageTo||null}::date)
+      if(options.referenceSource && options.referenceSource!=='declared' && mode==='incremental'){
+        const [latest]=await tx.$queryRaw<{reference:Date|null}[]>`SELECT max(reference_at) AS reference FROM data_import_batches
+          WHERE branch_id=${actor.branchId}::uuid AND status='PUBLISHED' AND mode<>'historical'`;
+        if(latest.reference && reference<latest.reference)mode='historical';
+      }
+      const [row]=await tx.$queryRaw<{id:string;status:string}[]>`INSERT INTO data_import_batches(id,branch_id,actor_id,filename,extension,file_hash,file_bytes,mode,reference_at,sheet_name,auto_publish,source,coverage_from,coverage_to,reference_source,actor_name,actor_username)
+        VALUES (${id}::uuid,${actor.branchId}::uuid,${actor.id}::uuid,${path.basename(file.originalname)},${extension},${digest},${size},${mode},${reference},${sheetName||null},${autoPublish},${options.source||'FILE'},${options.coverageFrom||null}::date,${options.coverageTo||null}::date,${options.referenceSource||'declared'},(SELECT name FROM users WHERE id=${actor.id}::uuid),(SELECT username FROM users WHERE id=${actor.id}::uuid))
         ON CONFLICT(branch_id,file_hash,reference_at,mode,(coalesce(sheet_name,''))) DO UPDATE SET file_hash=EXCLUDED.file_hash RETURNING id,status`;
       if(row.status==='FAILED'){
         await rename(privatePath,path.join(uploadDirectory,row.id));
-        await tx.$executeRaw`UPDATE data_import_batches SET status='PROCESSING',stats='{}',lease=NULL,retained_until=NULL,auto_publish=${autoPublish},actor_id=${actor.id}::uuid,file_bytes=${size},updated_at=now() WHERE id=${row.id}::uuid`;
+        await tx.$executeRaw`UPDATE data_import_batches SET status='PROCESSING',stats='{}',lease=NULL,retained_until=NULL,auto_publish=${autoPublish},actor_id=${actor.id}::uuid,actor_name=(SELECT name FROM users WHERE id=${actor.id}::uuid),actor_username=(SELECT username FROM users WHERE id=${actor.id}::uuid),reference_source=${options.referenceSource||'declared'},file_bytes=${size},updated_at=now() WHERE id=${row.id}::uuid`;
       }
       if(fullCoverageConfirmed&&(row.id===id||row.status==='FAILED'))await tx.$executeRaw`UPDATE data_import_batches SET stats=jsonb_set(stats,'{fullCoverageConfirmed}','true'::jsonb,true) WHERE id=${row.id}::uuid`;
       return {...row,duplicate:row.id!==id&&row.status!=='FAILED'};
@@ -228,6 +257,22 @@ async function detectConflicts(tx: Tx, id: string, branch: string) {
     SELECT batch_id,row_no,'IDENTITY','Mais de uma linha aponta para o mesmo documento já cadastrado.'
     FROM (SELECT batch_id,row_no,count(*) OVER(PARTITION BY document_id) n FROM data_import_staging
       WHERE batch_id=${id}::uuid AND document_id IS NOT NULL) s WHERE n>1 ON CONFLICT DO NOTHING`;
+  await tx.$executeRaw`INSERT INTO data_import_errors(batch_id,row_no,kind,reason)
+    SELECT s.batch_id,s.row_no,'IDENTITY','Mesmo documento e horário de extração com status diferentes. Confira o status na fonte e a data real de cada relatório.'
+    FROM data_import_staging s JOIN data_import_batches b ON b.id=s.batch_id
+    JOIN logistics_documents d ON d.id=s.document_id
+    WHERE s.batch_id=${id}::uuid AND b.mode<>'historical' AND d.active AND NOT d.historical_only
+      AND d.reference_at=b.reference_at AND d.data->>'AD' IS DISTINCT FROM s.data->>'AD'
+    ON CONFLICT DO NOTHING`;
+  await tx.$executeRaw`INSERT INTO data_import_errors(batch_id,row_no,kind,reason)
+    SELECT b.id,s.row_no,'IDENTITY','O status diverge e as datas de ocorrência ou entrega não confirmam a atualização. Confira a exportação na origem.'
+    FROM data_import_staging s JOIN data_import_batches b ON b.id=s.batch_id JOIN logistics_documents d ON d.id=s.document_id
+    WHERE b.id=${id}::uuid AND b.mode='incremental' AND b.reference_source='file'
+      AND d.active AND NOT d.historical_only AND b.reference_at>=d.reference_at
+      AND d.data->>'AD' IS DISTINCT FROM s.data->>'AD'
+      AND coalesce(greatest(s.data->>'AM',s.data->>'Y'),'') <= coalesce(greatest(d.data->>'AM',d.data->>'Y'),'')
+    ON CONFLICT DO NOTHING`;
+
 }
 async function changeCounts(tx:Tx,id:string,reference:Date){
  const [counts]=await tx.$queryRaw<any[]>`SELECT count(*) FILTER(WHERE d.id IS NULL OR NOT d.active)::int inserted,
@@ -252,7 +297,8 @@ export async function processImport(id?: string) {
   const stats = emptyStats(),
     file = path.join(uploadDirectory, batch.id);
   if(batch.stats?.fullCoverageConfirmed)stats.fullCoverageConfirmed=true;
-  let entries: StageRow[] = [],
+  let sourceFields:string[]=[];
+  let entries: Omit<StageRow,'source_fields'>[] = [],
     issues: { row_no: number; reason: string }[] = [];
   const protect = async (tx: Tx) => {
     const count =
@@ -264,7 +310,8 @@ export async function processImport(id?: string) {
       await protect(tx);
       if (entries.length)
         await tx.$executeRaw`INSERT INTO data_import_staging(batch_id,row_no,composite_key,access_key,data,source_fields,source_extra)
-    SELECT ${batch.id}::uuid,r.* FROM jsonb_to_recordset(${JSON.stringify(entries)}::jsonb) AS r(row_no int,composite_key text,access_key text,data jsonb,source_fields text[],source_extra jsonb)`;
+    SELECT ${batch.id}::uuid,r.row_no,r.composite_key,r.access_key,r.data,ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(sourceFields)}::jsonb)),r.source_extra
+    FROM jsonb_to_recordset(${JSON.stringify(entries)}::jsonb) AS r(row_no int,composite_key text,access_key text,data jsonb,source_extra jsonb)`;
       if (issues.length)
         await tx.$executeRaw`INSERT INTO data_import_errors(batch_id,row_no,kind,reason)
     SELECT ${batch.id}::uuid,row_no,'INVALID',reason FROM jsonb_to_recordset(${JSON.stringify(issues)}::jsonb) AS r(row_no int,reason text)`;
@@ -289,9 +336,13 @@ export async function processImport(id?: string) {
           stats.invalid++;
           issues.push({ row_no: line.row, reason: line.reason! });
         }
-        if (line.entry) entries.push(line.entry);
+        if (line.entry) {
+          const {source_fields,...entry}=line.entry;
+          sourceFields=source_fields??columns;
+          entries.push(entry);
+        }
       }
-      if (entries.length + issues.length >= 500 || line.row % 5000 === 0) await flush();
+      if (entries.length + issues.length >= 1000 || line.row % 5000 === 0) await flush();
     }
     await flush();
     await transaction(async (tx) => {
@@ -344,6 +395,11 @@ export async function processImport(id?: string) {
       await tx.$executeRaw`UPDATE data_import_batches SET status='FAILED',lease=NULL,retained_until=now()+${retentionDays('SSA_IMPORT_FAILED_DAYS',7)}*interval '1 day',updated_at=now() WHERE id=${batch.id}::uuid`;
     });
   }
+  // A retry of a failed batch installs a new file under the same ID. Lock before discarding the old copy.
+  await transaction(async tx=>{
+    const [state]=await tx.$queryRaw<{status:string}[]>`SELECT status FROM data_import_batches WHERE id=${batch.id}::uuid FOR UPDATE`;
+    if(state && state.status!=='PROCESSING')await rm(file,{force:true});
+  }).catch(()=>console.warn('O worker repetirá a limpeza do arquivo temporário.'));
   if (batch.auto_publish) await publishNextAutomatic(batch.id);
   return true;
 }
@@ -354,13 +410,21 @@ async function publishNextAutomatic(id?:string) {
     AND NOT EXISTS (SELECT 1 FROM data_import_errors e WHERE e.batch_id=b.id)
     AND (${id??null}::uuid IS NULL OR id=${id??null}::uuid) ORDER BY created_at LIMIT 1`;
   if (!batch) return false;
+  const genericFailure = 'Não foi possível atualizar a base. Revise as inconsistências antes de tentar novamente.';
+  let reason: string | undefined;
   try {
     const user=await db.user.findUniqueOrThrow({where:{id:batch.actor_id}});
-    await publishImport({...user,branchId:batch.branch_id} as Actor,batch.id);
-  } catch {
-    // Keep the validated staging data for an explicit retry, without a retry loop.
+    const result=await publishImport({...user,branchId:batch.branch_id},batch.id,true);
+    if(result.status!=='PUBLISHED') reason=genericFailure;
+  } catch (error) {
+    reason=error instanceof ForbiddenException
+      ? 'A permissão de quem enviou o lote mudou. Um usuário autorizado pode revisar e publicar a prévia.'
+      : error instanceof BadRequestException ? error.message : genericFailure;
+  }
+  if (reason) {
+    // Keep the validated staging data available for explicit publication.
     await db.$executeRaw`UPDATE data_import_batches SET auto_publish=false,
-      stats=stats||'{"publishError":"Não foi possível atualizar a base. Tente novamente pelo botão Importar e atualizar base."}'::jsonb,
+      stats=stats||jsonb_build_object('publishError',${reason}::text),
       updated_at=now() WHERE id=${batch.id}::uuid AND status='PREVIEW'`;
   }
   return true;
@@ -424,17 +488,34 @@ async function projected(tx:Tx,branch:string,appendId?:string) {
     AND NOT EXISTS(SELECT 1 FROM ssa_invoice_projection p WHERE (p.document_id,p.invoice_number,p.series)=(i.document_id,i.invoice_number,i.series))`;
   await tx.$executeRaw`INSERT INTO logistics_document_invoices SELECT * FROM ssa_invoice_projection ON CONFLICT DO NOTHING`;
 }
-export async function publishImport(actor: Actor, id: string) {
-  return transaction(async (tx) => {
+export async function publishImport(actor: Actor, id: string, automated = false) {
+  const result=await transaction(async (tx) => {
     await lockBranch(tx, actor.branchId);
     const [batch] = await tx.$queryRaw<
       Batch[]
     >`SELECT * FROM data_import_batches WHERE branch_id=${actor.branchId}::uuid AND id=${id}::uuid FOR UPDATE`;
     if (!batch) throw new NotFoundException('Lote não encontrado.');
     if (batch.status === 'PUBLISHED') return detail(actor.branchId, id, tx);
+    if (automated) {
+      const [user, branch] = await Promise.all([
+        tx.user.findUnique({
+          where: { id: batch.actor_id },
+          include: { branches: { where: { branchId: batch.branch_id } } },
+        }),
+        tx.branch.findUnique({ where: { id: batch.branch_id } }),
+      ]);
+      if (!user?.active || user.mustChangePassword || !branch?.active || branch.code !== 'SSA' ||
+          (user.role !== 'SUPERADMIN' && user.branchId !== branch.id && !user.branches.length) ||
+          !can(user, 'operational') || !can(user, 'operational', 'import'))
+        throw new ForbiddenException('A permissão de publicação do lote foi revogada.');
+    }
     ensure(batch.status === 'PREVIEW' && batch.stats.valid > 0, 'Aguarde uma prévia válida.');
     ensure(batch.mode!=='full'||batch.stats?.fullCoverageConfirmed===true,'Confirme a cobertura completa antes de publicar esta base.');
     const [latestOperational]=await tx.$queryRaw<{reference_at:Date|null}[]>`SELECT max(reference_at) reference_at FROM data_import_batches WHERE branch_id=${actor.branchId}::uuid AND status='PUBLISHED' AND mode<>'historical'`;
+    if(latestOperational?.reference_at && batch.mode==='incremental' && batch.reference_source!=='declared' && batch.reference_at<latestOperational.reference_at){
+      batch.mode='historical';
+      await tx.$executeRaw`UPDATE data_import_batches SET mode='historical' WHERE id=${id}::uuid`;
+    }
     if(latestOperational?.reference_at){
       ensure(batch.mode==='historical'?batch.reference_at<latestOperational.reference_at:batch.reference_at>=latestOperational.reference_at,
         batch.mode==='historical'?'Referência histórica posterior à base operacional.':'Referência anterior à base atual. Importe como histórico.');
@@ -481,9 +562,10 @@ export async function publishImport(actor: Actor, id: string) {
     await tx.$executeRaw`INSERT INTO ssa_affected SELECT document_id FROM ssa_incoming`;
     if (batch.mode === 'full')
       await tx.$executeRaw`INSERT INTO ssa_affected SELECT id FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid ON CONFLICT DO NOTHING`;
-    const stats = { ...batch.stats, ...counts };
+    const stats = { ...batch.stats, ...counts, conflicts: error.conflicts };
+    delete stats.publishError;
     await tx.$executeRaw`UPDATE data_import_batches SET status='PUBLISHED',published_at=clock_timestamp(),updated_at=now(),
-     retained_until=now()+${retentionDays('SSA_IMPORT_PUBLISHED_DAYS',3)}*interval '1 day',stats=${JSON.stringify(stats)}::jsonb WHERE id=${id}::uuid`;
+     retained_until=NULL,stats=${JSON.stringify(stats)}::jsonb WHERE id=${id}::uuid`;
     await projected(tx, actor.branchId,append?id:undefined);
     if(batch.mode!=='historical')await reconcileBennerUnloading(tx,actor.branchId,id,batch.reference_at);
     await audit(tx, actor, 'PUBLISH', 'operational', id, {
@@ -495,6 +577,8 @@ export async function publishImport(actor: Actor, id: string) {
  (SELECT row_no FROM data_import_staging WHERE batch_id=${id}::uuid ORDER BY row_no LIMIT 8) sample)`;
     return detail(actor.branchId, id, tx);
   }, 300000);
+  if(result.status==='PUBLISHED') await rm(path.join(uploadDirectory,id),{force:true}).catch(()=>console.warn('Limpeza da cópia temporária será repetida pelo worker.'));
+  return result;
 }
 export async function restoreImport(actor: Actor, id: string, reason: string) {
   return transaction(async (tx) => {

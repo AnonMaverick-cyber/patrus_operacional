@@ -82,7 +82,7 @@ export function TowerDateSettings({params,update,settings,onSettings,onClose,day
    {toggles.map(([key,label])=><label key={key} className="tower-filter-check"><input type="checkbox" checked={options[key]} onChange={e=>setOptions({...options,[key]:e.target.checked})}/>{label}</label>)}
   </div>
   <div className="tower-drawer-footer"><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button disabled={invalid} onClick={()=>{
-   update({deadlinePreset:period==='range'?'':period,deadlineFrom:period==='custom'?from:'',deadlineTo:period==='custom'?to:'',displayDates:period==='specific'?dates.join(','):''});
+   update({deadlinePreset:period,deadlineFrom:period==='custom'?from:'',deadlineTo:period==='custom'?to:'',displayDates:period==='specific'?dates.join(','):''});
    onSettings({...Object.fromEntries(toggles.map(([key])=>[key,options[key]])),dateGrouping:options.dateGrouping});onClose();
   }}>Aplicar colunas</Button></div>
  </Modal></div>;

@@ -18,3 +18,31 @@ export function deadlineHistory(versions: Version[]) {
   }
   return {changeCount:changes.length,lastChangedAt:changes.at(-1)?.referenceAt || null,changes:changes.reverse()};
 }
+
+/** Source timestamps carry the local operational calendar date. */
+export function documentTiming(data: Record<string, unknown>, day: string) {
+  function calendar(value: unknown) {
+    if (typeof value !== 'string') return null;
+    const date = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const timestamp = Date.parse(date);
+    return Number.isFinite(timestamp) && new Date(timestamp).toISOString().startsWith(date)
+      ? timestamp / 86400000 : null;
+  }
+  const difference = (end: number | null, start: number | null) =>
+    end === null || start === null ? null : end - start;
+  const today = calendar(day), issued = calendar(data.V), delivered = calendar(data.Y);
+  const original = calendar(data.W), updated = calendar(data.X), effective = updated ?? original;
+  const late = difference(delivered ?? today, effective);
+  const tripDays = difference(calendar(data.AZ), today);
+  return {
+    ageDays: difference(today, issued),
+    remainingDays: delivered === null ? difference(effective, today) : null,
+    overdueDays: late === null ? null : Math.max(0, late),
+    originalDeliveryDifference: difference(delivered, original),
+    updatedDeliveryDifference: difference(delivered, updated),
+    tripDays,
+    tripStartStatus: tripDays === null ? 'Sem data de início' : tripDays < 0 ? 'Antiga' :
+      tripDays === 0 ? 'Hoje' : tripDays === 1 ? 'Dia seguinte' : 'Dias seguintes',
+  };
+}

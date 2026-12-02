@@ -46,8 +46,9 @@ A retenção remove somente arquivos deste sistema que seguem o padrão `patrus-
 
 O utilitário fornecido automatiza a verificação em banco descartável. Ele não substitui a decisão administrativa de promover um banco restaurado como base oficial e não sobrescreve automaticamente o banco da filial.
 
-
 ## Agenda integrada
+
+A agenda registra a data de Salvador e até três tentativas por dia, com intervalo mínimo de dez minutos após a última falha. O sucesso exige saída bem-sucedida e arquivo presente. A verificação exige o relatório da restauração. Registros em execução há duas horas ficam elegíveis para recuperação quando há uma nova tentativa. A tela mostra última tentativa, último sucesso, idade da cópia, verificação e falha com orientação de triagem. A TI deve confirmar destino separado, monitoramento e RPO/RTO em homologação.
 
 Em Configurações, o superadministrador pode ativar a agenda diária, definir horário America/Bahia, destino e retenção. A agenda exige servidor ligado. Executar backup agora e Testar restauração iniciam tarefas acompanhadas pela tela. Falhas ficam registradas e não são apresentadas como sucesso. Configure monitoramento externo pela TI para detectar também servidor desligado.
 

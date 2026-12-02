@@ -1,5 +1,5 @@
 import { uuid } from './id';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2, ShieldCheck, Download, KeyRound, CheckCircle2 } from 'lucide-react';
@@ -8,7 +8,7 @@ import { api, save, query, iso, today, number, date, can, labels, roleNames } fr
 import { Modal, Button, Field, Select, Badge, Empty, Skeleton, useFeedback } from './ui';
 import { BasicForm, type FieldDef } from './forms';
 import { Lookup } from './Lookup';
-import { QrScanner } from './QrScanner';
+const QrScanner = lazy(() => import('./QrScanner').then(module => ({ default: module.QrScanner })));
 export const advancedTypes = [
   'return',
   'incoming-transfer',
@@ -799,12 +799,12 @@ export function AdvancedDialog({
   else if (type === 'profile') content = <Profile record={record} />;
   else if (type === 'scan')
     content = (
-      <QrScanner
-        onRead={(id) => {
+      <Suspense fallback={<p role="status">Carregando leitor de QR Code…</p>}>
+        <QrScanner onRead={(id) => {
           navigate(`/jacks?equipment=${id}`);
           onClose();
-        }}
-      />
+        }}/>
+      </Suspense>
     );
   else if (type === 'stock-action')
     content = (

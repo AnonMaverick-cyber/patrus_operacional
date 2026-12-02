@@ -204,7 +204,6 @@ export function Dashboard() {
       )}
       <section className="quick-panel">
         <div className="quick-title">
-          <span className="section-kicker">MENOS CLIQUES, MAIS AGILIDADE</span>
           <h3>Acessos rápidos</h3>
         </div>
         <div className="quick-actions">
@@ -367,7 +366,7 @@ export function Dashboard() {
           </Link>
         </div>
         {d?.recent?.length ? (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Pendências recentes">
             <table>
               <thead>
                 <tr>

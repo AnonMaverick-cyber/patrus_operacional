@@ -37,28 +37,22 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api, save, query, number, date, can, iso, today, labels, roleNames } from './api';
-import { Badge, Button, DataTable, Empty, Field, Select, Skeleton, useFeedback } from './ui';
+import { Badge, Button, ContentHeader, dataColumn as column, DataTable, Empty, Field, Select, Skeleton, useFeedback } from './ui';
 import { usePortal } from './App';
 import { BasicForm } from './forms';
 export function Heading({
   title,
   description,
   action,
-  kicker = 'PATRUS · OPERAÇÃO SSA',
 }: {
   title: string;
   description: string;
   action?: React.ReactNode;
-  kicker?: string;
 }) {
   return (
     <div className="page-heading">
       <div>
-        <span className="eyebrow">{kicker}</span>
-        <h1>
-          {title}
-          <span className="heading-dot">.</span>
-        </h1>
+        <h1>{title}</h1>
         <p>{description}</p>
       </div>
       <div className="heading-actions">{action}</div>
@@ -67,21 +61,12 @@ export function Heading({
 }
 function ErrorMessage({ error }: { error: any }) {
   return error ? (
-    <div className="inline-error">
+    <div className="inline-error" role="alert">
       <AlertCircle size={18} />
       {error.message}
     </div>
   ) : null;
 }
-const column = (
-  key: string,
-  title: string,
-  render?: (r: any) => React.ReactNode,
-): ColumnDef<any> => ({
-  accessorKey: key,
-  header: title,
-  cell: (info) => (render ? render(info.row.original) : String(info.getValue() ?? '—')),
-});
 const modules: Record<
   string,
   { title: string; description: string; action?: string; form?: string; module?: string }
@@ -205,9 +190,17 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
     setSelected([]);
   };
   const rows = data?.rows || [];
+  const filterKeys = ['q', 'from', 'to', 'status', 'direction'];
+  const filtered = filterKeys.some(key => params.has(key));
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const key of [...filterKeys, 'page']) next.delete(key);
+    setSelected([]);
+    setParams(next, { replace: true });
+  };
   const iconButton = (icon: React.ReactNode, title: string, action: () => void) => (
     <button className="icon-button" title={title} aria-label={title} onClick={action}>
-      {icon}
+      {icon}<span className="record-action-label">{title}</span>
     </button>
   );
   let columns: ColumnDef<any>[] = [];
@@ -335,8 +328,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
       column('pending', 'PENDENTES', (r) => (
         <strong className={r.overdue ? 'text-red' : ''}>{number(r.pending)}</strong>
       )),
-      {
-        ...column('dueDate', 'PRAZO', (r) => (
+      column('dueDate', 'PRAZO', (r) => (
           <span>
             {date(r.dueDate)}
             {r.overdue && (
@@ -345,9 +337,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
               </small>
             )}
           </span>
-        )),
-        meta: 'sort',
-      },
+        ), true),
       column('status', 'SITUAÇÃO', (r) => <Badge status={r.status} overdue={r.overdue} />),
     ];
   if (type === 'transfers')
@@ -534,29 +524,21 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
   columns.push(column('actions', 'AÇÕES', actions));
   if (can(user, 'reports', 'export') && !['users', 'branches', 'pallet-types'].includes(type))
     columns.unshift({
+      ...column('select', ''),
       id: 'select',
-      header: () => (
+      header: ContentHeader,
+      meta: {renderRow:(row)=>(
+        <input type="checkbox" aria-label={`Selecionar registro ${row.code || row.name || row.id}`}
+          checked={selected.includes(row.id)}
+          onChange={e=>setSelected(e.target.checked ? [...selected,row.id] : selected.filter(id=>id!==row.id))}/>
+      ), headerContent: (
         <input
           type="checkbox"
           aria-label="Selecionar todos nesta página"
           checked={rows.length > 0 && selected.length === rows.length}
           onChange={(e) => setSelected(e.target.checked ? rows.map((r: any) => r.id) : [])}
         />
-      ),
-      cell: (i) => (
-        <input
-          type="checkbox"
-          aria-label={`Selecionar registro ${i.row.original.code || i.row.original.name || i.row.original.id}`}
-          checked={selected.includes(i.row.original.id)}
-          onChange={(e) =>
-            setSelected(
-              e.target.checked
-                ? [...selected, i.row.original.id]
-                : selected.filter((id) => id !== i.row.original.id),
-            )
-          }
-        />
-      ),
+      )},
     });
   return (
     <>
@@ -636,7 +618,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
       )}
       <ErrorMessage error={error} />
       <section className="panel data-panel">
-        <div className="table-toolbar">
+        <div className="table-toolbar register-toolbar">
           <div className="table-search">
             <Search size={17} />
             <input
@@ -674,7 +656,8 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
               </Select>
             )}
             {['dispatches', 'transfers', 'history', 'audit'].includes(type) && (
-              <>
+              <div className="register-dates">
+                <Field label="Data inicial">
                 <input
                   type="date"
                   title="Data inicial"
@@ -682,7 +665,8 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
                   value={params.get('from')?.slice(0, 10) || ''}
                   onChange={(e) => setFilter('from', e.target.value ? iso(e.target.value) : '')}
                 />
-                <span>até</span>
+                </Field>
+                <Field label="Data final">
                 <input
                   type="date"
                   title="Data final"
@@ -690,7 +674,8 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
                   value={params.get('to')?.slice(0, 10) || ''}
                   onChange={(e) => setFilter('to', e.target.value ? iso(e.target.value, true) : '')}
                 />
-              </>
+                </Field>
+              </div>
             )}
             {selected.length > 0 && (
               <span className="selected-count">{selected.length} selecionados</span>
@@ -698,7 +683,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
             {can(user, 'reports', 'export') &&
               !['users', 'branches', 'pallet-types'].includes(type) && (
                 <div className="export-menu-wrap">
-                  <Button variant="secondary" onClick={() => setExportMenu(!exportMenu)}>
+                  <Button variant="secondary" aria-expanded={exportMenu} onClick={() => setExportMenu(!exportMenu)}>
                     <Download size={16} />
                     Exportar
                   </Button>
@@ -729,10 +714,14 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
           page={page}
           onPage={(p) => setFilter('page', String(p))}
           loading={isPending}
+          empty={error ? <></> : filtered ? <Empty title="Nenhum registro atende aos filtros" description="" action={<Button variant="secondary" onClick={clearFilters}>Limpar filtros</Button>}/> : undefined}
+          sort={{key: params.get('sort') || 'date', direction: params.get('order') === 'asc' ? 'asc' : 'desc'}}
           onSort={(key) => {
             const p = new URLSearchParams(params);
             p.set('sort', key);
-            p.set('order', params.get('order') === 'asc' ? 'desc' : 'asc');
+            p.set('order', params.get('sort') === key && params.get('order') === 'asc' ? 'desc' : 'asc');
+            p.delete('page');
+            setSelected([]);
             setParams(p);
           }}
         />
@@ -849,7 +838,7 @@ export function PendingPage({ activities = false }: { activities?: boolean }) {
         {isPending ? (
           <Skeleton />
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Pendências por motorista">
             <table>
               <thead>
                 <tr>
@@ -911,7 +900,7 @@ export function PendingPage({ activities = false }: { activities?: boolean }) {
             <p>Uma pendência por movimentação original</p>
           </div>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Documentos e prazos">
           <table>
             <thead>
               <tr>
@@ -1093,7 +1082,7 @@ export function BalancesPage() {
         {isPending ? (
           <Skeleton />
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Saldo entre filiais">
             <table>
               <thead>
                 <tr>
@@ -1232,7 +1221,7 @@ export function StockPage() {
         {isPending ? (
           <Skeleton />
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Estoque físico">
             <table>
               <thead>
                 <tr>
@@ -1359,6 +1348,7 @@ export function ReportsPage() {
               <button
                 key={id}
                 className={report === id ? 'active' : ''}
+                aria-pressed={report === id}
                 onClick={() => setReport(id)}
               >
                 <FileText size={18} />
@@ -1578,7 +1568,7 @@ export function ImportPage() {
               )}
             </div>
             <h3>Prévia da aba selecionada</h3>
-            <div className="table-scroll import-preview">
+            <div className="table-scroll import-preview" tabIndex={0} role="region" aria-label="Prévia da planilha">
               <table>
                 <thead>
                   <tr>
@@ -1731,7 +1721,7 @@ export function ImportPage() {
         <div className="panel-heading">
           <h3>Histórico de importações</h3>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Histórico de importações">
           <table>
             <thead>
               <tr>
@@ -1918,8 +1908,8 @@ export function NotificationsPage() {
   );
 }
 export function SearchPage() {
-  const [params] = useSearchParams();
-  const q = params.get('q') || '';
+  const [params, setParams] = useSearchParams();
+  const q = (params.get('q') || '').trim();
   const { data, isPending, error } = useQuery({
     queryKey: ['global-search', q],
     queryFn: () => api(`/search?${query({ q })}`),
@@ -1929,13 +1919,23 @@ export function SearchPage() {
     <>
       <Heading
         title="Busca no portal"
-        description={`Resultados para “${q}”, limitados aos seus registros autorizados.`}
+        description={q.length>=2 ? `Resultados para “${q}” nas áreas autorizadas.` : 'Consulte movimentações e cadastros da sua filial.'}
       />
+      <form className="panel register-search-form" role="search" onSubmit={event=>{
+        event.preventDefault();
+        const term=String(new FormData(event.currentTarget).get('q')||'').trim();
+        setParams(term?{q:term}:{});
+      }}>
+        <Field label="Termo de busca" hint="Digite pelo menos dois caracteres."><input key={q} name="q" type="search" defaultValue={q} minLength={2} maxLength={120} required/></Field>
+        <Button type="submit"><Search size={16}/>Buscar</Button>
+      </form>
       <ErrorMessage error={error} />
-      {isPending ? (
+      {q.length<2 || error ? null : isPending ? (
         <Skeleton />
+      ) : !data?.some((group:any)=>group.rows.length) ? (
+        <Empty title="Nenhum resultado encontrado" description="Revise o termo e tente novamente."/>
       ) : (
-        data?.map((group: any) => (
+        data?.filter((group:any)=>group.rows.length).map((group: any) => (
           <section className="panel search-group" key={group.type}>
             <h3>{modules[group.type]?.title}</h3>
             {group.rows.map((r: any) => (
@@ -1950,7 +1950,6 @@ export function SearchPage() {
                 <ChevronRight size={17} />
               </Link>
             ))}
-            {!group.rows.length && <p className="muted">Nenhum resultado neste módulo.</p>}
           </section>
         ))
       )}

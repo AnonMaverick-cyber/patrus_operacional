@@ -2,10 +2,8 @@ import { beforeAll, afterAll, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import dotenv from 'dotenv';
 
 const root = path.resolve('../..');
-dotenv.config({ path: path.join(root, '.env'), quiet: true });
 const url = new URL(process.env.DATABASE_URL!);
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   throw new Error('Os testes de paletes exigem PostgreSQL local.');

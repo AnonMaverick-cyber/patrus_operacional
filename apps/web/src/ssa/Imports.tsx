@@ -1,17 +1,36 @@
 import {useEffect,useRef,useState} from 'react';
+import {UploadCloud,FileSpreadsheet,Search,ArrowUpRight,CheckCircle2,Clock3,AlertCircle,History} from 'lucide-react';
 import {useQueryClient} from '@tanstack/react-query';
 import {usePortal} from '../App';
 import {api,can,save} from '../api';
 import {Button,Field} from '../ui';
 import {Grid,Head,Result,display,stamp,useRead,useWrite,type Row} from './common';
 import './imports.css';
-const modes={incremental:'Novos + atualizar documentos existentes',full:'Base completa em aberto (reconcilia\u00e7\u00e3o)',historical:'Hist\u00f3rica (preserva dados mais recentes)'};
 const stages:Record<string,string>={PROCESSING:'Validando arquivo',PREVIEW:'Aguardando importação',PUBLISHED:'Base atualizada',FAILED:'Não importado',REVERTED:'Restaurado'};
-const stage=(d:Row)=>d.status==='PREVIEW'&&d.auto_publish?(d.stats?.invalid||d.stats?.conflicts||!d.stats?.valid?'Requer correção':'Atualizando base'):stages[d.status]||d.status;
-const localDateTime=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bahia',dateStyle:'short',timeStyle:'short'}).format(new Date()).replace(' ','T');
+const stage=(d:Row)=>{
+ if(d.processing_state==='QUEUED')return 'Na fila';
+ if(d.processing_state==='RECOVERING')return 'Aguardando retomada';
+ if(d.stats?.stagingExpired)return 'Prévia expirada';
+ if(d.status==='PREVIEW'&&d.stats?.publishError)return 'Publicação pendente';
+ if(d.status==='PREVIEW'&&(d.stats?.invalid||d.stats?.conflicts||!d.stats?.valid))return 'Requer correção';
+ if(d.status==='PREVIEW'&&d.auto_publish)return 'Atualizando base';
+ return stages[d.status]||d.status;
+};
+
+function group(d:Row){
+ if(d.status==='FAILED'||d.status==='PREVIEW'&&(d.stats?.invalid||d.stats?.conflicts||d.stats?.publishError||!d.stats?.valid))return 'attention';
+ if(d.status==='PUBLISHED')return 'published';
+ if(d.status==='REVERTED')return 'reverted';
+ return 'pending';
+}
+function Status({batch}:{batch:Row}){
+ const tone=group(batch);
+ const Icon=tone==='attention'?AlertCircle:tone==='published'?CheckCircle2:tone==='reverted'?History:Clock3;
+ return <span className={'import-state '+tone}><Icon size={14} aria-hidden="true"/>{batch.status==='PUBLISHED'&&batch.mode==='historical'?'Histórico atualizado':stage(batch)}</span>;
+}
 const stats:Record<string,string>={records:'Linhas de dados',trips:'Viagens identificadas',valid:'Documentos únicos válidos',volumes:'Volumes informados',unknownVolumes:'Documentos sem quantidade informada',invoiceRowsConsolidated:'Linhas de NF consolidadas',documentsWithInvoices:'Documentos com várias NFs',duplicates:'Linhas idênticas ignoradas',invalid:'Inválidos',noDeadline:'Sem prazo',outOfScope:'Outras filiais de entrega',totalRows:'Linhas de totais excluídas',repeatedHeaders:'Cabeçalhos repetidos',conflicts:'Conflitos',inserted:'Novos',changed:'Serão atualizados',unchanged:'Sem alteração',older:'Somente histórico (referência anterior)',periodStart:'Emissão inicial',periodEnd:'Emissão final'};
 export function Imports(){
- const {user}=usePortal(),{busy,run}=useWrite();const [id,select]=useState(''),[restore,setRestore]=useState(false);const [mode,setMode]=useState<'incremental'|'full'|'historical'>('incremental'),[confirmFullCoverage,setConfirmFullCoverage]=useState(false),[uploadNotice,setUploadNotice]=useState('');
+ const {user}=usePortal(),{busy,run}=useWrite();const [id,select]=useState(''),[restore,setRestore]=useState(false);const [uploadNotice,setUploadNotice]=useState('');
  const list=useRead('imports',true,2000),detail=useRead('imports/'+id,!!id,1000);const [uploading,setUploading]=useState('');
  const qc=useQueryClient(),seen=useRef(new Set<string>()),initialized=useRef(false);
  useEffect(()=>{
@@ -22,25 +41,49 @@ export function Imports(){
    if(changed)void qc.invalidateQueries({predicate:q=>q.queryKey[0]!=='ssa'||!String(q.queryKey[3]||'').startsWith('imports')});
  },[list.data,qc]);
  const allowed=can(user,'operational','import');
-  return <div className="ssa-imports"><Head title="Importar e atualizar base" sub="Envie um arquivo por vez. O sistema valida a planilha e registra a data da extra&ccedil;&atilde;o."/><section className="panel ssa-block import-upload"><h2>Atualizar dados</h2><p>O modo incremental atualiza registros encontrados e preserva os ausentes. O modo completo reconcilia a carteira e retira os ausentes da vis&atilde;o ativa, mantendo o hist&oacute;rico.</p>
-  {allowed&&<form className="ssa-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);const file=data.get('file') as File|null;if(!file||!file.size){setUploadNotice('Selecione uma planilha.');return;}if(mode==='full'&&!confirmFullCoverage){setUploadNotice('Confirme que a base cobre toda a carteira em aberto.');return;}if(mode==='historical'&&!data.get('referenceAt')){setUploadNotice('Informe a data e hora reais da extra\u00e7\u00e3o hist\u00f3rica.');return;}setUploadNotice('');
-  void run(async()=>{try{setUploading(file.name);const f=new FormData();f.append('file',file);f.append('mode',mode);f.append('confirmFullCoverage',mode==='full'&&confirmFullCoverage?'true':'false');f.append('referenceAt',new Date(String(data.get('referenceAt'))+'-03:00').toISOString());for(const key of ['sheetName','coverageFrom','coverageTo'])if(data.get(key))f.append(key,String(data.get(key)));if(data.get('reprocess'))f.append('reprocess','true');const res=await api('/ssa/imports/upload',{method:'POST',body:f});select(res.id);await list.refetch();form.reset();setMode('incremental');setConfirmFullCoverage(false);setUploadNotice(res.duplicate?'Já existe um lote com este conteúdo. Consulte a importação de '+stamp(res.published_at||res.created_at)+'.':'');}finally{setUploading('');}},'Arquivo recebido. A atualiza\u00e7\u00e3o continuar\u00e1 automaticamente.');}}>
-  <Field label="Modalidade da importa&ccedil;&atilde;o"><select name="mode" value={mode} onChange={e=>{setMode(e.target.value as typeof mode);setConfirmFullCoverage(false);setUploadNotice('');}}>{Object.entries(modes).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></Field>
-  {mode==='incremental'&&<p className="notice">Atualiza os documentos presentes. Os ausentes continuam na opera&ccedil;&atilde;o at&eacute; uma reconcilia&ccedil;&atilde;o completa e v&aacute;lida.</p>}
-  {mode==='full'&&<><p className="notice amber">A aus&ecirc;ncia nesta base retira o documento da vis&atilde;o ativa, mas mant&eacute;m o hist&oacute;rico. Informe o intervalo de emissão se o relatório foi recortado. Sem intervalo, declara-se a carteira inteira.</p><label className="import-coverage-confirm"><input type="checkbox" name="confirmFullCoverage" checked={confirmFullCoverage} onChange={e=>setConfirmFullCoverage(e.target.checked)} required/>Confirmo que este arquivo contém toda a carteira em aberto dentro da cobertura informada.</label><Field label="Emissão de"><input type="date" name="coverageFrom"/></Field><Field label="Emissão até"><input type="date" name="coverageTo"/></Field></>}
-  {mode==='historical'&&<p className="notice amber">Esta modalidade acrescenta hist&oacute;rico sem substituir a base operacional. Informe a data e hora reais da extra&ccedil;&atilde;o.</p>}
-  {uploadNotice&&<p role="alert" className="notice amber">{uploadNotice}</p>}
-  <Field label="Data e hora da extra&ccedil;&atilde;o (hor&aacute;rio de Salvador)"><input type="datetime-local" name="referenceAt" defaultValue={localDateTime()} required/><small>Para a base do dia, mantenha a hora atual. Para arquivos antigos, informe quando a extra&ccedil;&atilde;o foi gerada.</small></Field>
-  <Field label="Selecione a planilha"><input type="file" name="file" accept=".xlsx,.xls,.xlsm,.csv" required disabled={busy}/><small>Envie um arquivo por vez para manter a refer&ecirc;ncia e a modalidade audit&aacute;veis.</small></Field>
-  <div><Button busy={busy}>Importar e atualizar</Button></div>
-  <details className="import-options"><summary>Op&ccedil;&otilde;es avan&ccedil;adas</summary><div className="import-options-fields"><Field label="Aba (opcional)"><input name="sheetName" maxLength={100} placeholder="Identificada automaticamente"/></Field>{['ADMIN','SUPERADMIN'].includes(user.role)&&<label><input type="checkbox" name="reprocess"/> Reprocessar conteúdo conhecido com outra referência ou aba</label>}</div></details>
-  {uploading&&<p role="status">Enviando {uploading}...</p>}</form>}</section>
- <section className="panel"><div className="import-history-heading"><h2>Últimas importações</h2><small>Acompanhe a atualização dos arquivos enviados.</small></div><Result q={list}>{(data:Row[])=><Grid rows={data} cols={[[ 'Arquivo',r=><button className="text-button" onClick={()=>{select(r.id);setRestore(false);}}>{r.filename}</button>],['Recebimento',r=>stamp(r.created_at)],['Estado',r=><span className={'import-state '+r.status.toLowerCase()}>{stage(r)}</span>],['Novos',r=>display(r.stats?.inserted)],['Atualizados',r=>display(r.stats?.changed)],['Sem alteração',r=>display(r.stats?.unchanged)],['Documentos',r=>display(r.stats?.valid)]]}/>}</Result></section>
- {!!id&&<section className="panel ssa-block"><Result q={detail}>{(d:Row)=><><h2>{d.filename}</h2><p role="status">{stage(d)} · Referência {stamp(d.reference_at)}</p><dl className="ssa-facts">{Object.entries({'Responsável':d.responsible,'Fonte':d.source,'Processamento (s)':d.updated_at&&d.created_at?Math.round((+new Date(d.updated_at)-+new Date(d.created_at))/1000):null,'Tamanho (bytes)':d.file_bytes,'SHA-256':d.file_hash,'Cobertura por emissão':d.coverage_from?d.coverage_from+' a '+d.coverage_to:null}).filter(([,v])=>v!=null).map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{overflowWrap:'anywhere'}}>{display(value)}</dd></div>)}</dl>{d.stats?.stagingExpired&&<p>Prévia expirada. Envie a fonte novamente para reprocessar.</p>}
+ const [query,setQuery]=useState(''),[filter,setFilter]=useState(''),[dragging,setDragging]=useState(false);
+ const detailsRef=useRef<HTMLElement>(null);
+ const latest=(list.data as Row[]|undefined)?.filter(row=>row.status==='PUBLISHED'&&row.mode!=='historical')
+   .sort((a,b)=>Date.parse(b.reference_at)-Date.parse(a.reference_at)||Date.parse(b.published_at)-Date.parse(a.published_at))[0];
+ function openBatch(batchId:string){
+   select(batchId);setRestore(false);
+   requestAnimationFrame(()=>detailsRef.current?.focus());
+ }
+ async function upload(file:File){
+   setUploadNotice('');
+   await run(async()=>{
+     setUploading(file.name);
+     try {
+       const data=new FormData();
+       data.append('file',file);
+       if(file.lastModified>0)data.append('fileModified',new Date(file.lastModified).toISOString());
+       const batch=await api('/ssa/imports/upload',{method:'POST',body:data});
+       openBatch(batch.id);
+       if(batch.duplicate)setUploadNotice('Este conteúdo já está registrado. Consulte o estado do lote abaixo.');
+       await list.refetch();
+     } finally {setUploading('');}
+   },'Arquivo recebido para validação.');
+ }
+ return <div className="ssa-imports"><Head title="Importações" sub="Atualize a base de entregas e acompanhe o resultado de cada arquivo."/>
+ <div className="import-overview">
+ {allowed&&<section className="panel import-entry"><h2>Importar planilha</h2>
+ <label className={'import-drop'+(dragging?' dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{
+   e.preventDefault();setDragging(false);if(busy||uploading)return;
+   if(e.dataTransfer.files.length!==1){setUploadNotice('Envie uma planilha por vez.');return;}void upload(e.dataTransfer.files[0]);
+ }}>
+ <input type="file" aria-label="Selecione a planilha" accept=".xlsx,.xls,.xlsm,.csv" disabled={busy||!!uploading} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file);}}/>
+ <span className="import-upload-icon"><UploadCloud size={26}/></span><strong>{uploading?'Enviando '+uploading:'Arraste a planilha ou selecione o arquivo'}</strong><span>XLSX, XLS, XLSM ou CSV</span>
+ </label><p className="import-hint" role="status">{uploadNotice||'A publicação é automática após a validação.'}</p></section>}
+ <section className="panel import-current"><h2><CheckCircle2 size={18}/>Última base publicada</h2><Result q={list}>{()=>latest?<><div className="import-current-title"><strong>{latest.filename}</strong><button type="button" className="text-button" onClick={()=>openBatch(latest.id)}>Ver lote <ArrowUpRight size={14}/></button></div><p className="import-meta">Referência {stamp(latest.reference_at)} · {latest.username||latest.responsible}</p>
+ <dl className="import-metrics">{[['Documentos',latest.stats?.valid],['Novos',latest.stats?.inserted],['Atualizados',latest.stats?.changed]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}</dl></>:<p className="import-meta">Nenhuma base operacional publicada no histórico recente.</p>}</Result></section></div>
+ {!!id&&<section key={id} ref={detailsRef} tabIndex={-1} aria-label="Detalhes do lote selecionado" className="panel ssa-block import-detail"><Result q={detail}>{(d:Row)=><><div className="import-detail-heading"><h2>{d.filename}</h2><Status batch={d}/></div><p className="import-meta">Referência {stamp(d.reference_at)} · Enviado por {d.username||d.responsible}</p><details className="import-audit"><summary>Dados de auditoria</summary><dl className="ssa-facts">{Object.entries({'Responsável':d.responsible,'Usuário':d.username,'Origem do horário':({file:'Modificação do arquivo',workbook:'Modificação interna da planilha',declared:'Referência informada'} as Record<string,string>)[d.reference_source],'Fonte':d.source,'Processamento (s)':d.updated_at&&d.created_at?Math.round((+new Date(d.updated_at)-+new Date(d.created_at))/1000):null,'Tamanho (bytes)':d.file_bytes,'SHA-256':d.file_hash,'Cobertura por emissão':d.coverage_from?d.coverage_from+' a '+d.coverage_to:null}).filter(([,v])=>v!=null).map(([label,value])=><div key={label}><dt>{label}</dt><dd style={{overflowWrap:'anywhere'}}>{display(value)}</dd></div>)}</dl></details>{d.stats?.stagingExpired&&<p>Prévia expirada. Envie a fonte novamente para reprocessar.</p>}
  {(d.status==='PROCESSING'||(d.status==='PREVIEW'&&d.auto_publish&&!d.stats?.invalid&&!d.stats?.conflicts&&d.stats?.valid>0))&&<><progress aria-label="Processamento em andamento"/><p>Pode continuar usando o sistema. A importação continua em segundo plano.</p></>}
- {d.status==='PUBLISHED'&&<p className="notice">Base atualizada: {display(d.stats.inserted)} novos, {display(d.stats.changed)} atualizados e {display(d.stats.unchanged)} sem alteração.</p>}
+ {d.status==='PUBLISHED'&&<p className="notice">{d.mode==='historical'?'Histórico atualizado':'Base atualizada'}: {display(d.stats.inserted)} novos, {display(d.stats.changed)} atualizados e {display(d.stats.unchanged)} sem alteração.</p>}
  {d.stats?.publishError&&d.status!=='PUBLISHED'&&<p role="alert">{d.stats.publishError}</p>}
- {d.status==='PREVIEW'&&!d.stats?.valid&&<p role="alert">Nenhum documento válido encontrado. Confira a planilha e envie novamente.</p>}
+ {d.status==='PREVIEW'&&!d.stats?.valid&&!d.errors?.length&&<p role="alert">Nenhum documento válido encontrado. Confira a planilha e envie novamente.</p>}
+ {!!d.errors?.length&&<section className="import-issues"><div className="import-detail-heading"><h3><AlertCircle size={18}/>O que corrigir na planilha</h3><a href={'/api/ssa/imports/'+id+'/errors.csv'} download>Baixar relatório completo em CSV</a></div>
+ <p role="alert">A publicação foi bloqueada. Confira {d.errors.length===1?'o motivo abaixo':'os motivos abaixo'} e envie a planilha corrigida.</p>
+ <Grid rows={d.errors} cols={[[ 'Linha',r=>r.row_no>0?display(r.row_no):'Arquivo'],['Motivo','reason']]}/></section>}
  <details><summary>Detalhes da validação e pré-visualização</summary><dl className="ssa-facts">{Object.entries(stats).filter(([k])=>d.stats?.[k]!=null).map(([k,v])=><div key={k}><dt>{k==='changed'&&d.status==='PUBLISHED'?'Atualizados':v}</dt><dd>{display(d.stats[k])}</dd></div>)}</dl>
  {d.stats?.layout&&<details open><summary>Estrutura reconhecida: {d.stats.layout.columns} colunas · {d.stats.layout.recognized} campos originais</summary><p>{d.stats.layout.invoiceDetail?'Exportação detalhada por nota fiscal. NFs distintas do mesmo documento são consolidadas apenas quando os demais campos concordam.':'Exportação de documentos.'}</p>{!!d.stats.layout.missing?.length&&<p>Campos ausentes preservados dos registros anteriores: {d.stats.layout.missing.map((f:Row)=>f.label).join(' · ')}.</p>}{!!d.stats.layout.extra?.length&&<p>Campos adicionais preservados: {d.stats.layout.extra.map((f:Row)=>f.label).join(' · ')}.</p>}</details>}
  {d.stats?.unknownVolumes>0&&<p className="notice amber">{display(d.stats.unknownVolumes)} documentos não informam volumes. O total soma somente quantidades conhecidas.</p>}
@@ -49,8 +92,12 @@ export function Imports(){
  {['branches','statuses'].map((k)=><details key={k}><summary>{k==='branches'?'Filiais encontradas':'Status encontrados'}</summary><p>{Object.entries(d.stats?.[k]||{}).map(([key,count])=>key+' ('+count+')').join(' · ')||'—'}</p></details>)}
  {!!d.preview?.length&&<><h3>Pré-visualização</h3><Grid rows={d.preview} cols={[[ 'Linha','row_no'],['Documento','number'],['Tipo','type'],['Volumes','volumes'],['Filial atual','branch'],['Status','status']]}/></>}
  </details>
- {!!d.errors?.length&&<><h3>Não foi possível importar este arquivo</h3><p>Corrija as inconsistências e envie novamente. <a href={'/api/ssa/imports/'+id+'/errors.csv'} download>Baixar relatório completo em CSV</a></p><Grid rows={d.errors} cols={[[ 'Linha','row_no'],['Tipo','kind'],['Motivo','reason']]}/></>}
  {allowed&&d.status==='PREVIEW'&&!d.auto_publish&&<Button busy={busy} disabled={!!(d.stats.invalid||d.stats.conflicts)||!d.stats.valid} onClick={()=>run(()=>save('/ssa/imports/'+id+'/publish',{}),'Base atualizada.')}>Importar e atualizar base</Button>}
- {can(user,'operational','reverse')&&d.status==='PUBLISHED'&&(!restore?<Button variant="secondary" onClick={()=>setRestore(true)}>Recuperar versão anterior</Button>:<form className="ssa-form" onSubmit={e=>{e.preventDefault();const reason=new FormData(e.currentTarget).get('reason');void run(async()=>{await save('/ssa/imports/'+id+'/restore',{reason});setRestore(false);},'Versão anterior recuperada.');}}><Field label="Justificativa da restauração"><input name="reason" minLength={5} required/></Field><Button busy={busy}>Confirmar restauração</Button></form>)}</>}</Result></section>}</div>;
+ {can(user,'operational','reverse')&&d.status==='PUBLISHED'&&(!restore?<Button variant="secondary" onClick={()=>setRestore(true)}>Recuperar versão anterior</Button>:<form className="ssa-form" onSubmit={e=>{e.preventDefault();const reason=new FormData(e.currentTarget).get('reason');void run(async()=>{await save('/ssa/imports/'+id+'/restore',{reason});setRestore(false);},'Versão anterior recuperada.');}}><Field label="Justificativa da restauração"><input name="reason" minLength={5} required/></Field><Button busy={busy}>Confirmar restauração</Button></form>)}</>}</Result></section>}
+ <section className="panel import-history"><div className="import-history-heading"><h2>Histórico de importações</h2><div className="import-filters"><label><Search size={16}/><input aria-label="Buscar arquivo ou usuário" placeholder="Buscar arquivo ou usuário" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filtrar por estado" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todos os estados</option><option value="published">Publicados</option><option value="attention">Requer atenção</option><option value="pending">Em andamento ou em prévia</option><option value="reverted">Restaurados</option></select></div></div>
+ <Result q={list}>{(data:Row[])=><Grid rows={data.filter(r=>(!filter||group(r)===filter)&&[r.filename,r.username,r.responsible].some(v=>String(v??'').toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR'))))} empty={data.length?'Nenhum lote corresponde à busca.':'Nenhuma planilha recebida.'} cols={[
+ ['Arquivo',r=><button className="import-filename" type="button" aria-pressed={id===r.id} onClick={()=>openBatch(r.id)}><FileSpreadsheet size={17} aria-hidden="true"/>{r.filename}</button>],
+ ['Estado',r=><Status batch={r}/>],['Documentos',r=>display(r.stats?.valid)],['Recebimento',r=>stamp(r.created_at)],['Usuário','username']
+ ]}/>}</Result></section></div>;
 }
 

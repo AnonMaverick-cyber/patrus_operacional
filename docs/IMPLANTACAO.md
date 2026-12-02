@@ -1,5 +1,11 @@
 # Servidor nativo na rede interna
 
+## Transferir a instalação preparada para outro Windows x64
+
+Encerre o portal e o PostgreSQL integrado com Ctrl+C no terminal do servidor. Aguarde o encerramento e verifique que `.local/postgres/postmaster.pid` já desapareceu antes de compactar. Execute **compactar-portal.cmd** para criar o ZIP na pasta acima do projeto. Se preferir compactar manualmente, inclua `.env`, `.env.example`, `.local/postgres`, `.local/apisul-browser`, `storage`, `runtime`, `node_modules`, `apps` (incluindo os dois diretórios `dist` e todas as migrations), `scripts`, os manifestos da raiz e `iniciar-servidor.cmd`. A pasta `.venv` e o PyCharm são dispensáveis. Guarde o arquivo em local de acesso restrito, pois contém o banco e as credenciais.
+
+Extraia a pasta inteira antes de executar **iniciar-servidor.cmd**. Com a cópia preparada, o portal usa os executáveis locais de Node, PostgreSQL e Python. O navegador do coletor Apisul fica em `.local/apisul-browser`. A coleta ao vivo ainda exige acesso ao fornecedor. Evite operar duas cópias independentes da mesma base após a mudança.
+
 ## Computador servidor
 
 Use um computador Windows autorizado, que permaneça ligado durante o expediente. O portal executa diretamente no Windows, sem Docker, usando Node.js 24 LTS e PostgreSQL nativo. O Python não é necessário no servidor se utilizar `iniciar-servidor.cmd`.
@@ -19,16 +25,16 @@ No `.env` do servidor:
 
 ```dotenv
 APP_ENV=intranet
-APP_HOST=0.0.0.0
+APP_HOST=auto
 APP_PORT=3000
 APP_URL=
 ```
 
-Com `APP_URL` vazio, o inicializador escolhe um endereço privado da máquina e o mostra no terminal. Esse endereço também é usado nos QR codes e links gerados pelo portal. Se a máquina tiver mais de uma rede ou a TI fornecer DNS fixo, defina `APP_URL` com o endereço que os clientes podem acessar.
+Com `APP_HOST=auto` e `APP_URL` vazio, o servidor prefere a interface privada da rota padrão e procura uma porta livre entre a configurada e as 30 seguintes. Sem interface LAN compatível usa loopback. Ao iniciar, o inicializador escolhe um endereço privado da máquina e o mostra no terminal. Esse endereço também é usado nos QR codes e links gerados pelo portal. Se a máquina tiver mais de uma rede ou a TI fornecer DNS fixo, defina `APP_URL` com o endereço que os clientes podem acessar.
 
 O PostgreSQL integrado continua em `127.0.0.1` na própria máquina servidora. O endereço usado pelos navegadores é independente de `DATABASE_URL`.
 
-O coletor Apisul está em `scripts/collect-apisul.py`. Prepare o `.venv` do projeto e instale o Chromium em `.local/apisul-browser` conforme o [guia do Apisul](IMPORTACAO-GPS-SSA.md). Em modo corporativo, `APISUL_SOURCE_DB` aponta para uma captura SQLite publicada em um caminho interno, como `./storage/apisul/snapshot.sqlite`. O portal inicia se a integração ainda não estiver instalada.
+O coletor Apisul está em `scripts/collect-apisul.py`. Na instalação preparada, use `runtime/python/python.exe` e o Chromium em `.local/apisul-browser` conforme o [guia do Apisul](IMPORTACAO-GPS-SSA.md). Em modo corporativo, `APISUL_SOURCE_DB` aponta para uma captura SQLite publicada em um caminho interno, como `./storage/apisul/snapshot.sqlite`. O portal inicia se a integração ainda não estiver instalada.
 
 A coleta ao vivo do Apisul exige internet no servidor. Se a coleta falhar, a Torre e o Rastreamento avisam que o Apisul está indisponível e mostram a última captura válida. A operação local, a consulta ao Benner e o registro manual continuam disponíveis.
 
@@ -59,6 +65,18 @@ TLS_KEY_PATH=C:/caminho-autorizado/privkey.pem
 O Node passa a servir HTTPS diretamente. Os cookies tornam-se Secure. O certificado deve cobrir o nome acessado pelos clientes; mantenha a chave privada restrita à conta do servidor. O modo de produção exige URL HTTPS e segredo de sessão com pelo menos 32 caracteres.
 
 ## Operação e atualização
+
+### Configuração e acesso
+
+Use [o modelo de ambiente](../.env.example) para consultar variáveis e dependências. Variáveis do processo têm precedência sobre o arquivo. A administração do portal pode substituir os valores iniciais de agenda, retenção e integração. A operação SSA usa `America/Bahia`. As chaves legadas `APP_TIMEZONE`, `APISUL_INTEGRATION_MODE`, `APISUL_API_TOKEN`, `APISUL_TARGET_BRANCH` e `APISUL_TARGET_DESTINATION` podem sair do arquivo local quando a instalação for revisada. A seleção de fonte Apisul está em Operacional → Integrações. `APISUL_TIMEOUT_SECONDS` controla o tempo limite do coletor.
+
+Para TLS em proxy autorizado, configure `APP_ENV=production`, `APP_URL` com a origem HTTPS e `APP_TRUST_PROXY` com o número de saltos confiáveis, geralmente 1. Mantenha a API em loopback quando o proxy estiver na mesma máquina. Em hosts separados, restrinja a porta do backend ao proxy. O proxy precisa sobrescrever os cabeçalhos encaminhados. Para HTTPS nativo, mantenha ambos os arquivos TLS e configure o proxy apenas se a topologia exigir. Consulte Conexão atual no painel de backup administrativo para verificar HTTPS efetivo e a política do cookie.
+
+### Migrations e reversão
+
+Prepare com `npm.cmd run prepare:server` e ensaie a subida com cópia restaurada em homologação. As migrations `202611270019_backup_attempts` e `202611270020_apisul_capture_origin` adicionam campos opcionais. O inicializador gera um backup antes de aplicar migrations pendentes em uma instalação já migrada. Confira espaço, acesso ao destino, utilitários e a chave antes da janela.
+
+Para reverter a publicação operacional, retire o tráfego, verifique o backup pré-atualização em uma instância descartável e restaure uma instância separada compatível com a versão anterior. Compare totais, anexos e permissões antes de trocar a conexão. Considere lançamentos feitos desde a atualização e reconcilie-os com a equipe. Veja [backup e recuperação](BACKUP.md).
 
 - Mantenha uma conta técnica autorizada executando o servidor; não use o computador de um operador sujeito a desligamento ou suspensão.
 - Para execução ao iniciar o Windows, a TI pode cadastrar `iniciar-servidor.cmd` no Agendador de Tarefas, com diretório de trabalho na pasta do projeto e política de reinício. O projeto não registra tarefas sem intervenção.

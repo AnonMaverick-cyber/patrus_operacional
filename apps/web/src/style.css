@@ -123,10 +123,10 @@ small {
   line-height: 1.7;
 }
 .text-red {
-  color: #d92d47 !important;
+  color: var(--danger) !important;
 }
 .text-green {
-  color: #138a66 !important;
+  color: var(--success) !important;
 }
 .strong {
   font-weight: 600;
@@ -1562,11 +1562,11 @@ main {
   padding: 12px 17px;
   font-size: 11px;
   white-space: nowrap;
-  color: #8590a2;
+  color: var(--muted);
 }
 .tabs > button.active {
   border-color: var(--red);
-  color: var(--red);
+  color: var(--accent-text);
   font-weight: 650;
 }
 .tabs > a:hover,
@@ -1617,7 +1617,7 @@ main {
   gap: 13px;
 }
 .summary-card > span {
-  color: #8993a3;
+  color: var(--muted);
   font-size: 11px;
 }
 .summary-card > strong {
@@ -1823,6 +1823,7 @@ main {
   overflow-wrap: anywhere;
 }
 .upload-zone {
+  position: relative;
   border: 1px dashed #d4dce7;
   border-radius: 9px;
   min-height: 150px;
@@ -1841,17 +1842,22 @@ main {
 .upload-zone strong {
   font-size: 12px;
   font-weight: 550;
-  color: #728198;
+  color: var(--text);
 }
 .upload-zone small {
   font-size: 10px;
 }
 .upload-zone input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
 }
+.upload-zone:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .upload-zone:hover {
-  border-color: var(--red);
-  background: #fff5f7;
+  border-color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .attachment-list > a {
   display: flex;

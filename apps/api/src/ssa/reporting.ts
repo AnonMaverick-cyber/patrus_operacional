@@ -31,7 +31,7 @@ async function* records(branch:string,r:Report,q:any):AsyncGenerator<Record<stri
    let after='00000000-0000-0000-0000-000000000000';
    for(;;){
     const rows=await db.$queryRaw<any[]>(Prisma.sql`${facts(branch,day,h,q.deadlineMode)}, selected AS (SELECT ${documentColumns},data->>'BF' AS line FROM facts ${conditions(scope)}) SELECT * FROM selected WHERE id>${after}::uuid ORDER BY id LIMIT 1000`);
-    for(const x of rows)yield {Documento:x.number,Série:x.series,Tipo:x.type,Status:x.status,'Etapa local':x.localStatus,Filial:x.branch,Viagem:x.trip,Linha:x.line,Volumes:x.volumes,Peso:x.weight,Prazo:x.due,Situação:x.deadlineStatus,Prioridade:x.priority,Ocorrência:x.occurrence};
+    for(const x of rows)yield {Documento:x.number,Série:x.series,Tipo:x.type,Status:x.status,'Etapa local':x.localStatus,Filial:x.branch,Região:x.region,'Cidade destino':x.city,Viagem:x.trip,Linha:x.line,Volumes:x.volumes,Peso:x.weight,Prazo:x.due,Situação:x.deadlineStatus,Prioridade:x.priority,Ocorrência:x.occurrence};
     if(rows.length<1000)break;after=rows.at(-1).id;
    }return;
  }

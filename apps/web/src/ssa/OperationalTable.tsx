@@ -43,7 +43,25 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
  const groupToggle=(group:OperationalGroup)=><button type="button" className="tower-group-toggle" aria-expanded={!grouping?.collapsed.includes(group.id)} onClick={()=>grouping?.onToggle(group.id)}><span aria-hidden="true">{grouping?.collapsed.includes(group.id)?"▸":"▾"}</span><strong>{group.label}</strong><small>{number(group.count)} viagens · {number(group.docs)} documentos · {number(group.volumes)} volumes{group.totalGeneral!==undefined&&<> · {number(group.cte??0)} CT-es · {number(group.rps??0)} RPS · {number(group.tractor??0)} cavalos · {number(group.trailer1??0)} carretas 1 · {number(group.trailer2??0)} carretas 2 · Total Geral {number(group.totalGeneral)}</>}</small></button>;
  const statusStyle=(row:Row)=>rowTone?{'--op-row-tone':rowTone(row)} as CSSProperties:undefined;
  const renderRow=(row:TableRow<Row>)=><tr key={row.id} style={statusStyle(row.original)} className={rowTone?'op-tinted-row':undefined}>{row.getVisibleCells().map(cell=>{const c=columns.find(c=>c.id===cell.column.id);return <td className={[c?.className,c?.numeric?'numeric':'',cell.column.getIsPinned()?'op-pinned':''].filter(Boolean).join(' ')} style={{width:cell.column.getSize(),...sticky(cell.column)}} key={cell.id}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</td>})}</tr>;
- const renderCard=(r:Row)=><details className={'panel op-mobile-record'+(rowTone?' op-tinted-row':'')} style={statusStyle(r)} key={r.id||r.trip}><summary><span className="op-mobile-title"><strong>{mobilePrimaryCell?mobilePrimaryCell(r):display(mobilePrimary?.value?mobilePrimary.value(r):r[mobilePrimary?.id||'number'])}</strong>{mobileStatus&&<span>{mobileStatus.cell?mobileStatus.cell(r):display(mobileStatus.value?mobileStatus.value(r):r[mobileStatus.id])}</span>}</span>{r.priority&&!mobileStatus&&<span className={'ct-priority '+r.priority}>{r.priority}</span>}</summary><dl>{mobileHighlights.map(c=><div key={c.id}><dt>{c.label}</dt><dd>{c.cell?c.cell(r):display(c.value?c.value(r):r[c.id])}</dd></div>)}</dl>{mobileMore.length>0&&<details className="op-mobile-more"><summary>Mais informações ({mobileMore.length})</summary><dl>{mobileMore.map(c=><div key={c.id}><dt>{c.label}</dt><dd>{c.cell?c.cell(r):display(c.value?c.value(r):r[c.id])}</dd></div>)}</dl></details>}{mobilePrimaryCell&&columns.find(c=>c.id==='actions')?.cell?.(r)}</details>;
+ const mobileValue = (column:OperationalColumn,row:Row) => column.cell ? column.cell(row) : display(column.value ? column.value(row) : row[column.id]);
+ const mobileFacts = (list:OperationalColumn[],row:Row) => <dl>{list.map(column=>
+  <div key={column.id}><dt>{column.label}</dt><dd>{mobileValue(column,row)}</dd></div>)}</dl>;
+ const renderCard = (row:Row) => {
+  const id=row.id||row.trip;
+  const details=<>{mobileHighlights.length>0&&mobileFacts(mobileHighlights,row)}
+   {mobileMore.length>0&&<details className="op-mobile-more"><summary>Mais informações ({mobileMore.length})</summary>{mobileFacts(mobileMore,row)}</details>}
+   {columns.find(column=>column.id==='actions')?.cell?.(row)}</>;
+  return <article className={'panel op-mobile-record'+(rowTone?' op-tinted-row':'')} style={statusStyle(row)} key={id}>
+   <header className="op-mobile-title">
+    {onSelection&&<input type="checkbox" aria-label={'Selecionar '+(row.number||row.trip)} checked={!!selection?.[id]}
+     onChange={event=>onSelection({...selection,[id]:event.target.checked})}/>}
+    <strong>{mobilePrimaryCell?mobilePrimaryCell(row):mobilePrimary&&mobileValue(mobilePrimary,row)}</strong>
+    {mobileStatus&&<span>{mobileValue(mobileStatus,row)}</span>}
+    {row.priority&&!mobileStatus&&<span className={'ct-priority '+row.priority}>{row.priority}</span>}
+   </header>
+   {mobilePrimaryCell?<details className="op-mobile-more"><summary>Detalhes da viagem</summary>{details}</details>:details}
+  </article>;
+ };
  return <>{!configuration&&<div className="op-table-tools"><span>{rows.length} registros nesta página · ordenação aplicada à consulta</span><Button variant="ghost" onClick={()=>setConfigure(true)}><Settings2 size={16}/>Configurar colunas</Button></div>}
  <div className={'op-table-scroll density-'+(configuration?.density||'normal')+(grouped?' grouped':'')+(configuration?.stickyFooter===false?' unpinned-footer':'')}
   tabIndex={0} role="region" aria-label="Tabela operacional">
@@ -93,7 +111,7 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
   </table>
   {!rows.length&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}
  </div>
- <div className="op-mobile-records">{grouping?grouping.groups.map(group=><section key={group.id} className="tower-mobile-group">{groupToggle(group)}{!grouping.collapsed.includes(group.id)&&group.rows.map(renderCard)}</section>):rows.map(renderCard)}{mobileTotals}{!rows.length&&mobilePrimaryCell&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}</div>
+ <div className="op-mobile-records">{onSelection&&rows.length>0&&<label className="op-select-page"><input type="checkbox" checked={rows.every(row=>selection?.[row.id||row.trip])} onChange={event=>onSelection(event.target.checked?Object.fromEntries(rows.map(row=>[row.id||row.trip,true])):{})}/>Selecionar esta página</label>}{grouping?grouping.groups.map(group=><section key={group.id} className="tower-mobile-group">{groupToggle(group)}{!grouping.collapsed.includes(group.id)&&group.rows.map(renderCard)}</section>):rows.map(renderCard)}{mobileTotals}{!rows.length&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}</div>
  {configure&&<Modal title="Configurar colunas" onClose={()=>setConfigure(false)} wide><p>Arraste a borda do cabeçalho para ajustar a largura. As opções abaixo são salvas na sua conta.</p><div className="op-column-settings">{[...new Set([...order,...columns.map(c=>c.id)])].filter(id=>columns.some(c=>c.id===id)).map(id=><div key={id}><label><input type="checkbox" checked={!hidden.includes(id)} onChange={()=>setHidden(hidden.includes(id)?hidden.filter(k=>k!==id):[...hidden,id])}/>{columns.find(c=>c.id===id)?.label}</label><button type="button" title="Mover antes" aria-label={'Mover antes '+id} onClick={()=>move(id,-1)}><ArrowUp size={15}/></button><button type="button" title="Mover depois" aria-label={'Mover depois '+id} onClick={()=>move(id,1)}><ArrowDown size={15}/></button><button type="button" aria-pressed={pinned.includes(id)} title="Fixar coluna" aria-label={'Fixar '+id} onClick={()=>setPinned(pinned.includes(id)?pinned.filter(k=>k!==id):[...pinned.slice(-3),id])}><Pin size={15}/></button></div>)}</div><Button busy={busy} onClick={persist}>Salvar configuração</Button></Modal>}</>;
 }
 

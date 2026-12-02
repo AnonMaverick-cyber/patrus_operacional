@@ -8,7 +8,7 @@ import { config } from './config';
 import { ensure } from './validation';
 
 const execute = promisify(execFile);
-export const collectionTimeout = 4 * 60000;
+export const collectionTimeout = config.apisulTimeoutMs;
 export function isApisulSsa(destination: string) {
   return /^(?:SSA|SALVADOR(?:\s*[-–—]\s*SSA)?)$/i.test(destination.trim());
 }
@@ -18,6 +18,13 @@ export function apisulDistanceScope(distance: unknown, destination: string, scop
   // The validated Visão Logística grid calls this column "Dist. Últ. Entrega".
   return verifiedLogistics && isApisulSsa(destination) && typeof distance === 'number'
     && Number.isFinite(distance) && distance >= 0 ? 'destination' : 'unknown';
+}
+
+export function apisulEtaScope(eta: unknown, destination: string, scope: unknown, verifiedLogistics: boolean) {
+  if (scope === 'destination' || scope === 'next_stop') return scope;
+  // Visão Logística validates the header "Prev. Cheg. Últ. Ponto" and the destination group.
+  return verifiedLogistics && typeof eta === 'string' && Number.isFinite(Date.parse(eta))
+    && isApisulSsa(destination) ? 'destination' : 'unknown';
 }
 
 export function isVerifiedLogisticsRun(source: string, message: string | null) {
@@ -50,7 +57,7 @@ function projectFile(value: string | undefined) {
 }
 
 export function apisulSources() {
-  const localPython = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+  const localPython = process.platform === 'win32' ? 'runtime/python/python.exe' : '.venv/bin/python';
   const python = process.env.APISUL_TI_AUTHORIZED === 'true' && projectFile(collectorScript) &&
     readablePath(browserDirectory, 'directory') && (process.platform === 'win32'
       ? projectFile(process.env.APISUL_PYTHON_EXECUTABLE || localPython)
@@ -100,6 +107,6 @@ export async function readLiveSnapshot(python: string, credentials?:{username:st
       trailer:r.trailer, driver:r.driver, location:r.location, progress:r.progress, distanceKm:r.distance_km,
       departedAt:r.started_at, nextStop:r.point, eta:r.eta,observedAt:r.observedAt,
       latitude:r.latitude,longitude:r.longitude,gpsPlate:r.gpsPlate,gpsSource:r.gpsSource,gpsStatus:r.gpsStatus,gpsCheckedAt:r.gpsCheckedAt,
-      etaScope:['destination','next_stop'].includes(r.eta_scope)?r.eta_scope:'unknown',
+      etaScope:apisulEtaScope(r.eta,r.destination_group,r.eta_scope,true),
       distanceScope:apisulDistanceScope(r.distance_km,r.destination_group,r.distance_scope,true)})) };
 }

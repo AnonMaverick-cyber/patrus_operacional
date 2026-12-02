@@ -24,8 +24,7 @@ export function windowRisk(row:Window, arrivals:Map<string,Date>,settings:Settin
   }
   return {risk:latest>+row.window_end,riskReason:`Estimativa até o fim da janela. Docas livres agora: ${freeDocks}. Premissas em minutos: espera ${settings.yardMinutes} quando todas estão ocupadas, descarga ${settings.unloadMinutes}, conferência ${settings.checkMinutes}, preparação ${settings.prepareMinutes}, trajeto ${settings.driveMinutes}.`,estimatedReady:new Date(latest)};
 }
-export async function assessAppointments(branch:string, rows:Window[]){
-  if(!rows.some(r=>r.status==='confirmed'))return rows.map(r=>({...r,...unknown('Janela ainda não confirmada.')}));
+export async function appointmentAssessment(branch:string){
   const [settings,docs,positions,[yard]]=await Promise.all([readSettings(branch),
     db.$queryRaw<any[]>`SELECT trim(data->>'BB') trip,array_remove(array_agg(DISTINCT nullif(data->>'BC','')),NULL) tractors,
        array_remove(array_agg(DISTINCT nullif(data->>'BG',''))||array_agg(DISTINCT nullif(data->>'BH','')),NULL) trailers,
@@ -47,6 +46,11 @@ export async function assessAppointments(branch:string, rows:Window[]){
     if(p.metadata?.etaScope==='destination'&&p.metadata.eta&&p.observedAt&&Date.now()-+p.observedAt<=settings.apisulMinutes*180000)
       arrivals.set(linkedTrip,new Date(p.metadata.eta));
   }
-  return rows.map(row=>({...row,...windowRisk(row,arrivals,settings,yard.free)}));
+  const now=new Date();
+  return <T extends Window>(rows:T[]) => rows.map(row=>({...row,...windowRisk(row,arrivals,settings,yard.free,now)}));
+}
+export async function assessAppointments<T extends Window>(branch:string, rows:T[]){
+  if(!rows.some(r=>r.status==='confirmed'))return rows.map(r=>({...r,...unknown('Janela ainda não confirmada.')}));
+  return (await appointmentAssessment(branch))(rows);
 }
 

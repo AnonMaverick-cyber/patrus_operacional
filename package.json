@@ -11,8 +11,8 @@
     "prepare:server": "npm run setup && npm run db:generate && npm run build",
     "dev": "concurrently -k -n API,WEB \"npm run dev -w apps/api\" \"npm run dev -w apps/web\"",
     "build": "npm run build -w apps/api && npm run build -w apps/web",
-    "test": "npm run test -w apps/api",
-    "test:e2e": "playwright test",
+    "test": "node scripts/test-runner.mjs api",
+    "test:e2e": "node scripts/test-runner.mjs e2e",
     "db:generate": "npm run db:generate -w apps/api",
     "db:migrate": "node scripts/migrate-db.mjs",
     "setup": "node scripts/setup.mjs",
@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
+    "axe-core": "^4.14.1",
     "concurrently": "^9.2.1",
     "prettier": "^3.6.2"
   },

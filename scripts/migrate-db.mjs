@@ -6,13 +6,13 @@ import dotenv from 'dotenv';
 import pg from 'pg';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-dotenv.config({path:path.join(root,'.env'),quiet:true});
+if(!process.env.PATRUS_TEST_ROOT)dotenv.config({path:path.join(root,'.env'),quiet:true});
 const connection=new URL(process.env.DATABASE_URL);
 const schema=connection.searchParams.get('schema')||'public';
 if(!/^[a-z][a-z0-9_]*$/.test(schema))throw Error('Schema inválido.');
 const database=new pg.Client({connectionString:connection.toString(),connectionTimeoutMillis:5000});
 const run=(args)=>new Promise((resolve,reject)=>{
- const child=spawn(process.execPath,args,{cwd:root,stdio:'inherit',windowsHide:true});
+ const child=spawn(process.execPath,args,{cwd:root,env:{...process.env,CHECKPOINT_DISABLE:'1'},stdio:'inherit',windowsHide:true});
  child.once('error',reject);
  child.once('exit',code=>code===0?resolve():reject(Error('Comando encerrou com código '+code+'.')));
 });

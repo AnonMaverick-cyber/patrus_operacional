@@ -13,18 +13,37 @@ export function useRead<T=any>(path:string, enabled=true, interval=60000) {
 }
 export function useLive(enabled=true){
   const client=useQueryClient();
+  const {user}=usePortal();
+  const [degraded,setDegraded]=useState(false);
   useEffect(()=>{if(!enabled)return;const es=new EventSource('/api/ssa/events');
     let debounce:number|undefined;
-    const update=()=>{
+    const changed=new Set<string>();
+    const routes:Record<string,RegExp>={
+      operations:/^(dashboard|trips|yard|documents|tracking|appointments|appointment-suggestions|treatments|occurrences|evidence|trip-pallets|productivity|distribution|customers)([/?]|$)/,
+      tracking:/^(tracking|integrations|dashboard|trips|appointments)([/?]|$)/,
+      imports:/^(imports|integrations)([/?]|$)/,
+      publication:/^(dashboard|trips|documents|yard|tracking|appointments|appointment-suggestions|occurrences|history|warehouse|distribution|customers|integrations|imports)([/?]|$)/,
+    };
+    const update=(event:MessageEvent)=>{
+     setDegraded(false);
+     const {scopes}=JSON.parse(event.data) as {scopes:string[]};
+     for(const scope of scopes)changed.add(scope);
+     if(!changed.size)return;
      window.clearTimeout(debounce);
      debounce=window.setTimeout(()=>{
-      void client.invalidateQueries({queryKey:['ssa']});
-      void client.invalidateQueries({queryKey:['tracking']});
+      const active=[...changed];
+      changed.clear();
+      void client.invalidateQueries({queryKey:['ssa',user.id,user.branchId],predicate:query=>
+        active.some(scope=>routes[scope]?.test(String(query.queryKey[3])))});
+      if(active.includes('tracking'))void client.invalidateQueries({queryKey:['tracking']});
      },180);
     };
+    es.onopen=()=>setDegraded(false);
+    es.onerror=()=>setDegraded(true);
     es.addEventListener('update',update);
     return ()=>{window.clearTimeout(debounce);es.close();};
-  },[client,enabled]);
+  },[client,enabled,user.id,user.branchId]);
+  return enabled&&degraded;
 }
 export function stamp(value?: string){return value ? new Date(value).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Bahia'}) : '—';}
 export function dayLabel(value?:string){return value ? value.slice(0,10).split('-').reverse().join('/') : '—';}
@@ -42,7 +61,8 @@ export function Head({title,children,sub}:{title:string,children?:ReactNode,sub?
 export function useFilters(){const [params,setParams]=useSearchParams();const set=(key:string,v:string)=>{const p=new URLSearchParams(params);if(key!=='page')p.delete('page');if(v)p.set(key,v);else p.delete(key);setParams(p,{replace:true});};return {params,set,page:Math.max(1,Number(params.get('page'))||1)};}
 export type Col = [title:string, cell: string | ((row:Row)=>ReactNode),className?:string];
 export function Grid({cols,rows,empty='Nenhum registro encontrado.',sticky=false}:{cols:Col[],rows:Row[],empty?:string,sticky?:boolean}){
-  return <div className={'table-scroll ssa-grid'+(sticky?' sticky':'')} tabIndex={0} role="region" aria-label="Tabela operacional"><table><thead><tr>{cols.map(([h,,cls])=><th scope="col" className={cls} key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id??r.trip??i}>{cols.map(([h,c,cls])=><td className={cls} key={h}>{typeof c==='string'?display(r[c]):c(r)}</td>)}</tr>)}</tbody></table>{!rows.length&&<Empty title={empty} description=""/>}</div>;
+  if(!rows.length)return <Empty title={empty} description=""/>;
+  return <div className={'table-scroll ssa-grid'+(sticky?' sticky':'')} tabIndex={0} role="region" aria-label="Tabela operacional"><table><thead><tr>{cols.map(([h,,cls])=><th scope="col" className={cls} key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id??r.trip??i}>{cols.map(([h,c,cls])=><td className={cls} key={h}>{typeof c==='string'?display(r[c]):c(r)}</td>)}</tr>)}</tbody></table></div>;
 }
 export function Pager({page,total,size,set}:{page:number,total:number,size:number,set:(p:number)=>void}){return <div className="table-footer"><span>{number(total)} registros · Página {page} de {Math.max(1,Math.ceil(total/size))}</span><div><Button variant="ghost" disabled={page<=1} onClick={()=>set(page-1)}>Anterior</Button><Button variant="ghost" disabled={page*size>=total} onClick={()=>set(page+1)}>Próxima</Button></div></div>;}
 export function docLink(params:Record<string,string>={}){return root+'documentos?'+new URLSearchParams(params);}

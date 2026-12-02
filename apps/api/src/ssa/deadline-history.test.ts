@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {deadlineHistory} from './deadline-history';
+import {deadlineHistory,documentTiming} from './deadline-history';
 import {bahiaDay,checkedDay,horizonOf} from './deadlines';
 
 const v=(day:string,originalDue:string|null,currentDue:string|null=null)=>({referenceAt:day+'T07:00:00-03:00',receivedAt:'2026-11-25T12:00:00Z',originalDue,currentDue});
@@ -26,4 +26,11 @@ describe('Evidências dos prazos e calendário da Bahia',()=>{
   expect(h.changes.map(x=>x.source)).toEqual(['Original','Sem prazo']);
   expect(h.changes[1].due).toBeNull();
  });
+});
+
+it('separa idade, atraso realizado e início de viagem na virada do ano',()=>{
+ const result=documentTiming({V:'2026-12-01',W:'2026-12-30',X:'2027-01-02',Y:'2027-01-01',AZ:''},'2027-01-10');
+ expect(result).toMatchObject({ageDays:40,remainingDays:null,overdueDays:0,originalDeliveryDifference:2,updatedDeliveryDifference:-1,tripStartStatus:'Sem data de início'});
+ expect(documentTiming({W:'2027-01-04',AZ:'2027-01-02'},'2027-01-01')).toMatchObject({remainingDays:3,overdueDays:0,tripStartStatus:'Dia seguinte'});
+ expect(documentTiming({W:'2027-02-30'},'2027-03-01').overdueDays).toBeNull();
 });

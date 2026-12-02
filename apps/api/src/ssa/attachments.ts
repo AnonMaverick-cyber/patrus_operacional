@@ -35,9 +35,9 @@ export async function attach(a:Actor,input:unknown,file:Express.Multer.File){
  const storageKey=randomUUID(),directory=path.join(config.storage,'ssa-evidence'),target=path.join(directory,storageKey);
  await mkdir(directory,{recursive:true,mode:0o700});await writeFile(target,file.buffer,{mode:0o600,flag:'wx'});
  try{
-  if(process.env.FILE_SCANNER_PATH){
-   try{const args=JSON.parse(process.env.FILE_SCANNER_ARGS||'[]');ensure(Array.isArray(args)&&args.every(v=>typeof v==='string'),'Configuração inválida.');
-    await promisify(execFile)(process.env.FILE_SCANNER_PATH,[...args,target],{windowsHide:true,timeout:30000});
+  if(config.scanner){
+   try{
+    await promisify(execFile)(config.scanner.executable,[...config.scanner.args,target],{windowsHide:true,timeout:30000});
    }catch{ensure(false,'O verificador corporativo não aprovou o arquivo ou está indisponível.');}
   }
   return await transaction(async tx=>{

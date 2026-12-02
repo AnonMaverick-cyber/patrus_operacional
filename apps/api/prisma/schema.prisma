@@ -615,7 +615,9 @@ model JobRun {
   filename String?
   startedAt DateTime @default(now())
   finishedAt DateTime?
+  scheduledDay String?
   @@index([kind,startedAt])
+  @@index([scheduledDay,startedAt])
   @@map("job_runs")
 }
 
@@ -644,6 +646,7 @@ model TrackingRun {
   branchId String @db.Uuid
   source String
   sourceVersion String
+  captureOrigin String?
   capturedAt DateTime?
   createdAt DateTime @default(now())
   status String

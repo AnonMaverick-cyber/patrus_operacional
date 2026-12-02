@@ -2,11 +2,10 @@ import {beforeAll,afterAll,it,expect} from 'vitest';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
-import dotenv from 'dotenv';
-import {mkdtemp,rm,readdir,readFile} from 'node:fs/promises';
+import {cp,mkdir,mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {unloadingEstimate} from './unloading-estimate';
-dotenv.config({path:'../../.env',quiet:true});
+import { PrismaClient } from '@prisma/client';
 const url=new URL(process.env.DATABASE_URL!);
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Teste exige PostgreSQL local.');
 const schema='ssa_completion_'+randomUUID().replaceAll('-','');url.searchParams.set('schema',schema);process.env.DATABASE_URL=url.toString();
@@ -104,6 +103,26 @@ it('armazena evidência privada com hash e rejeita arquivo falso, permissão e f
  await expect(attach(actor,p,{...file,buffer:Buffer.from('<script>invalid</script>')})).rejects.toThrow('PDF');
  expect(await db.$queryRaw<any[]>`SELECT id FROM ssa_attachments WHERE branch_id=${outsider.branchId}::uuid`).toHaveLength(0);
 });
+it('repete o backup agendado após uma falha e bloqueia repetição após sucesso',async()=>{
+ const {runBackup}=await import('../jobs');
+ const blocked=path.join(storage,'blocked-backup-directory');
+ await writeFile(blocked,'fixture');
+ const key='backup';
+ await db.setting.upsert({where:{key},create:{key,value:{directory:blocked}},update:{value:{directory:blocked}}});
+ try{
+  const day='2026-11-27';
+  const failed=await runBackup('BACKUP',undefined,undefined,day);
+  expect(failed?.status).toBe('RUNNING');
+  await expect.poll(async()=>(await db.jobRun.findUnique({where:{id:failed!.id}}))?.status,{timeout:15000}).toBe('FAILED');
+  expect(await runBackup('BACKUP',undefined,undefined,day)).toBeNull();
+  await db.jobRun.update({where:{id:failed!.id},data:{finishedAt:new Date(Date.now()-11*60000)}});
+  await db.setting.update({where:{key},data:{value:{directory:path.join(storage,'scheduled-backups')}}});
+  const retry=await runBackup('BACKUP',undefined,undefined,day);
+  expect(retry?.status).toBe('RUNNING');
+  await expect.poll(async()=>(await db.jobRun.findUnique({where:{id:retry!.id}}))?.status,{timeout:20000}).toBe('SUCCESS');
+  expect(await runBackup('BACKUP',undefined,undefined,day)).toBeNull();
+ }finally{await db.setting.deleteMany({where:{key}});}
+},40000);
 it('inclui evidências da torre no backup criptografado e verifica restauração em banco isolado',async()=>{
  const directory=path.join(storage,'backup-test'),env={...process.env,BACKUP_DIRECTORY:directory,BACKUP_ENCRYPTION_KEY:randomBytes(32).toString('base64'),APP_ENV:'development'};
  execFileSync(process.execPath,[path.resolve('../../scripts/backup.mjs')],{cwd:path.resolve('../..'),env,stdio:'pipe'});
@@ -114,11 +133,55 @@ it('inclui evidências da torre no backup criptografado e verifica restauração
  expect(report).toMatchObject({status:'verified',attachmentsVerified:1});
  expect(report.counts.ssa_attachments).toBe(1);
 },120000);
+it('atualiza banco anterior, preserva registros e restaura o backup pré-migração',async()=>{
+ const root=path.resolve('../..');
+ const prismaDirectory=path.join(root,'apps/api/prisma');
+ const fixture=path.join(storage,'upgrade');
+ const oldMigrations=path.join(fixture,'migrations');
+ await mkdir(oldMigrations,{recursive:true});
+ const oldSchema=path.join(fixture,'schema.prisma');
+ await cp(path.join(prismaDirectory,'schema.prisma'),oldSchema);
+ const source=path.join(prismaDirectory,'migrations');
+ const baseline='202611260018_operational_evidence';
+ for(const entry of await readdir(source,{withFileTypes:true})){
+  if(entry.name==='migration_lock.toml'||entry.isDirectory()&&entry.name<=baseline)
+   await cp(path.join(source,entry.name),path.join(oldMigrations,entry.name),{recursive:true});
+ }
+ const targetUrl=new URL(process.env.PATRUS_TEST_DATABASE_URL!);
+ targetUrl.searchParams.set('schema','ssa_upgrade_'+randomUUID().replaceAll('-',''));
+ const backupDirectory=path.join(fixture,'backups');
+ const backupStorage=path.join(fixture,'storage');
+ await mkdir(backupStorage);
+ const env={...process.env,DATABASE_URL:targetUrl.toString(),BACKUP_DIRECTORY:backupDirectory,
+  STORAGE_PATH:backupStorage,APP_ENV:'development'};
+ const run=(...args:string[])=>execFileSync(process.execPath,args,{cwd:root,env,stdio:'pipe',timeout:60000});
+ run('node_modules/prisma/build/index.js','migrate','deploy','--schema',oldSchema);
+ const upgrade=new PrismaClient({datasourceUrl:targetUrl.toString()});
+ try{
+  const id=randomUUID(), captureId=randomUUID();
+  const b=await upgrade.branch.create({data:{code:'SSA',name:'Filial anterior',city:'Salvador'}});
+  await upgrade.$executeRaw`INSERT INTO job_runs(id,kind,status,message) VALUES(${id}::uuid,'BACKUP','SUCCESS','Backup anterior')`;
+  await upgrade.$executeRaw`INSERT INTO apisul_tracking_history(id,"branchId",source,"sourceVersion",status)
+    VALUES(${captureId}::uuid,${b.id}::uuid,'APISUL','captura-anterior','SUCCESS')`;
+  run('scripts/migrate-db.mjs');
+  expect(await upgrade.jobRun.findUnique({where:{id}})).toMatchObject({status:'SUCCESS',scheduledDay:null});
+  expect(await upgrade.trackingRun.findUnique({where:{id:captureId}})).toMatchObject({
+   sourceVersion:'captura-anterior',captureOrigin:null,
+  });
+  const files=(await readdir(backupDirectory)).filter(name=>name.endsWith('.pbackup'));
+  expect(files).toHaveLength(1);
+  const backup=path.join(backupDirectory,files[0]);
+  run('scripts/verify-backup.mjs',backup);
+  expect(JSON.parse(await readFile(backup+'.verified.json','utf8'))).toMatchObject({
+   status:'verified',counts:{branches:1,job_runs:1,apisul_tracking_history:1,_prisma_migrations:18},
+  });
+ }finally{await upgrade.$disconnect();}
+},120000);
 it('aplica regra de cliente sem reduzir urgência de prazo e respeita desativação, papel e filial',async()=>{
- await db.$executeRaw`UPDATE logistics_documents SET data=data||' {"O":"00123456000199","W":"2099-01-01"}'::jsonb WHERE id=${doc}::uuid`;
- const rule={party:'recipient',document:'00123456000199',priority:'P1',reason:'Cliente exige prioridade validada',active:true};
- await saveCustomerRules(actor,{rules:[rule]});
- expect((await documents(actor.branchId,{id:doc})).items[0]).toMatchObject({priority:'P1',customerRuleReason:rule.reason});
+ await db.$executeRaw`UPDATE logistics_documents SET data=data||' {"O":"00123456000199","BG":"ABC-1D23","W":"2099-01-01"}'::jsonb WHERE id=${doc}::uuid`;
+ const rule={party:'recipient',document:'00123456000199',priority:'P1',reason:'Cliente exige prioridade validada',cargo:'Prioridade',operation:'B2B',channel:'Industrial',active:true};
+ await saveCustomerRules(actor,{rules:[rule],vehicles:[{plate:'abc1d23',base:'SSA'}]});
+ expect((await documents(actor.branchId,{id:doc})).items[0]).toMatchObject({priority:'P1',customerRuleReason:rule.reason,vehicleBase:'SSA',cargo:'Prioridade',operation:'B2B',channel:'Industrial'});
  await expect(saveCustomerRules(operator,{rules:[rule]})).rejects.toThrow('permissão');
  await expect(saveCustomerRules(actor,{rules:[rule,rule]})).rejects.toThrow('duplicadas');
  await db.$executeRaw`UPDATE logistics_documents SET data=jsonb_set(data,'{W}','"2020-01-01"'::jsonb) WHERE id=${doc}::uuid`;

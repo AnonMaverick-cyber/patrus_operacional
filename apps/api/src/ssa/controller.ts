@@ -12,6 +12,7 @@ import { operationalSearch } from './search';
 import {captureSnapshot,snapshotRecords,observedHistory} from './history';
 import {alertPolicy,saveAlertPolicy} from './alerts';
 import {customerRules,saveCustomerRules} from './customer-rules';
+import {occurrenceSource} from './occurrence-source';
 import {occurrenceAnalytics,occurrenceCategories,saveOccurrenceCategories} from './occurrences';
 import {generatedSummaries} from './summaries';
 import {integrationHealth,reconciliationQueue} from './integration-health';
@@ -30,11 +31,12 @@ export class TowerController{
  @Get('history/observations') historyObservations(@Req() r:any,@Query() q:any){return observedHistory(towerAccess(r),q);}
  @Post('history/capture') async capture(@Req() r:any){const a=towerAccess(r,'approve');return captureSnapshot(a.branchId,await dashboard(a.branchId));}
  @Get('documents') list(@Req() r:any,@Query() q:any){return documents(towerAccess(r).branchId,q);}
+ @Get('occurrences/source') sourceOccurrences(@Req() r:any,@Query() q:any){return occurrenceSource(towerAccess(r).branchId,q);}
  @Get('occurrences/analytics') occurrenceStats(@Req() r:any,@Query('dimension') dimension?:string){return occurrenceAnalytics(towerAccess(r).branchId,dimension);}
  @Get('occurrences/categories') categories(@Req() r:any){return occurrenceCategories(towerAccess(r).branchId);}
  @Patch('occurrences/categories') saveCategories(@Req() r:any,@Body() p:unknown){return saveOccurrenceCategories(towerAccess(r,'approve'),p);}
- @Get('distribution') distribution(@Req() r:any,@Query() q:any){return distribution(towerAccess(r).branchId,q);}
- @Get('warehouse') warehouse(@Req() r:any){return warehouse(towerAccess(r).branchId);}
+ @Get('distribution') distribution(@Req() r:any,@Query() q:any){const actor=towerAccess(r);return distribution(actor.branchId,q,['ADMIN','SUPERADMIN','SUPERVISOR'].includes(actor.role));}
+ @Get('warehouse') warehouse(@Req() r:any,@Query() q:any){return warehouse(towerAccess(r).branchId,q);}
  @Get('customers') customers(@Req() r:any,@Query() q:any){return customers(towerAccess(r).branchId,q);}
  @Get('documents/:id') document(@Req() r:any,@Param('id') id:string){return detail(towerAccess(r),id);}
  @Get('trips') fleet(@Req() r:any,@Query() q:any){return trips(towerAccess(r).branchId,q);}

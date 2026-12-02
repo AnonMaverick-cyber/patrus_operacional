@@ -25,9 +25,52 @@ export async function lastEvent(branch:string) {
   const [latest]=await db.$queryRaw<{cursor:string}[]>`SELECT concat(
     (SELECT coalesce(max(seq),0) FROM ssa_events WHERE branch_id=${branch}::uuid),':',
     (SELECT md5(coalesce(string_agg(id::text||status,',' ORDER BY "createdAt" DESC,id),'')) FROM (SELECT id,status,"createdAt" FROM apisul_tracking_history WHERE "branchId"=${branch}::uuid ORDER BY "createdAt" DESC,id LIMIT 2) tracking),':',
-    (SELECT md5(coalesce(string_agg(id::text||status||updated_at::text,',' ORDER BY created_at DESC,id),'')) FROM (SELECT id,status,updated_at,created_at FROM data_import_batches WHERE branch_id=${branch}::uuid ORDER BY created_at DESC,id LIMIT 2) imports)
+    (SELECT md5(coalesce(string_agg(id::text||status||updated_at::text,',' ORDER BY created_at DESC,id),'')) FROM (SELECT id,status,updated_at,created_at FROM data_import_batches WHERE branch_id=${branch}::uuid ORDER BY created_at DESC,id LIMIT 2) imports),':',
+    (SELECT md5(coalesce(string_agg(id::text||status,',' ORDER BY published_at DESC,id),'')) FROM (SELECT id,status,published_at FROM data_import_batches WHERE branch_id=${branch}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC,id LIMIT 2) publication)
     ) AS cursor`;
   return latest.cursor;
+}
+
+type CursorListener = (cursor: string | null) => void;
+const branchStreams = new Map<string, {
+  listeners: Set<CursorListener>; timer: ReturnType<typeof setInterval>; cursor?: string;
+}>();
+
+function subscribe(branch: string, listener: CursorListener) {
+  let stream = branchStreams.get(branch);
+  if (!stream) {
+    const listeners = new Set<CursorListener>();
+    let busy = false;
+    const refresh = async () => {
+      if (busy || !listeners.size) return;
+      busy = true;
+      try {
+        const cursor = await lastEvent(branch);
+        if (current.cursor !== cursor) {
+          current.cursor = cursor;
+          for (const notify of listeners) notify(cursor);
+        }
+      } catch {
+        for (const notify of listeners) notify(null);
+      } finally { busy = false; }
+    };
+    const timer = setInterval(() => void refresh(), 800);
+    timer.unref();
+    const current = { listeners, timer, cursor: undefined as string | undefined };
+    stream = current;
+    branchStreams.set(branch, current);
+    queueMicrotask(() => void refresh());
+  }
+  const current = stream;
+  current.listeners.add(listener);
+  if (current.cursor) listener(current.cursor);
+  return () => {
+    current.listeners.delete(listener);
+    if (!current.listeners.size) {
+      clearInterval(current.timer);
+      branchStreams.delete(branch);
+    }
+  };
 }
 @Controller('ssa')
 export class SsaOperationsController {
@@ -59,26 +102,43 @@ export class SsaOperationsController {
   @Get('events') async events(@Req() r:any,@Res() res:Response){
     const actor=towerAccess(r);
     if(process.env.UNLOADING_REALTIME_ENABLED==='false')throw new ServiceUnavailableException('Atualização em tempo real desativada.');
-    let cursor=await lastEvent(actor.branchId);
+    let cursor = typeof r.headers?.['last-event-id'] === 'string' ? r.headers['last-event-id'] : '';
+    let resolveInitial!: () => void;
+    const initial = new Promise<void>(resolve => { resolveInitial = resolve; });
     res.set({'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});
-    res.flushHeaders(); res.write('id: '+cursor+'\nevent: update\ndata: {}\n\n');
-    let busy=false,ticks=0;
+    res.flushHeaders();
+    const unsubscribe = subscribe(actor.branchId, next => {
+      resolveInitial();
+      if (res.destroyed || res.writableEnded) return;
+      if (!next || +r.session.expiresAt <= Date.now() || res.writableNeedDrain) { res.end(); return; }
+      const previous = cursor.split(':');
+      const scopes = next.split(':').flatMap((part, i) =>
+        cursor && part !== previous[i] ? [['operations', 'tracking', 'imports', 'publication'][i]] : []);
+      cursor = next;
+      res.write('id: '+cursor+'\nevent: update\ndata: '+JSON.stringify({ scopes })+'\n\n');
+    });
+    let busy=false;
     const timer=setInterval(async()=>{
       if(busy||res.destroyed)return;
       busy=true;
       try{
         if(+r.session.expiresAt<=Date.now()){res.end();return;}
-        if(++ticks%15===0){
-          const session=await db.session.findUnique({where:{id:r.session.id},include:{user:true}});
-          if(!session||!session.user.active||session.user.mustChangePassword || (session.branchId||session.user.branchId)!==actor.branchId||
-             session.user.role==='MONITOR'||!can(session.user,'operational')){res.end();return;}
-          res.write(': keepalive\n\n');
-        }
-        const next=await lastEvent(actor.branchId);
-        if(next!==cursor&&!res.destroyed){cursor=next;res.write('id: '+next+'\nevent: update\ndata: {}\n\n');}
+        const [session, branch] = await Promise.all([
+          db.session.findUnique({where:{id:r.session.id},include:{user:{include:{
+            branches:{where:{branchId:actor.branchId}},
+          }}}}),
+          db.branch.findUnique({where:{id:actor.branchId},select:{active:true,code:true}}),
+        ]);
+        if(!session || +session.expiresAt <= Date.now() || !session.user.active || session.user.mustChangePassword ||
+          (session.branchId||session.user.branchId)!==actor.branchId || !branch?.active || branch.code!=='SSA' ||
+          (session.user.role!=='SUPERADMIN' && session.user.branchId!==actor.branchId && !session.user.branches.length) ||
+          !can(session.user,'operational')){res.end();return;}
+        if(!res.destroyed&&!res.writableEnded)res.write(': keepalive\n\n');
       }catch{res.end();}finally{busy=false;}
-    },800);
-    res.once('close',()=>clearInterval(timer));
+    },12000);
+    timer.unref();
+    res.once('close',()=>{clearInterval(timer);unsubscribe();resolveInitial();});
+    await initial;
   }
 }
 

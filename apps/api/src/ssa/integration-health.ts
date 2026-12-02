@@ -5,7 +5,7 @@ import {integrationStatus} from './integrations';
 import {readSettings} from './settings';
 import {readdir,stat} from 'node:fs/promises';
 import path from 'node:path';
-import {uploadDirectory} from './import-service';
+import {processingState,uploadDirectory} from './import-service';
 import {paging} from './deadlines';
 
 export async function reconciliationQueue(actor:Actor,q:unknown){
@@ -36,7 +36,12 @@ export async function integrationHealth(actor:Actor){
  const [apisul,settings,imports,[queue],[database],jobs,[counts],files]=await Promise.all([
   integrationStatus(actor),readSettings(actor.branchId),
   db.$queryRaw<any[]>`SELECT id,filename,status,reference_at AS "referenceAt",published_at AS "publishedAt",created_at AS "createdAt",stats FROM data_import_batches WHERE branch_id=${actor.branchId}::uuid ORDER BY created_at DESC LIMIT 20`,
-  db.$queryRaw<any[]>`SELECT 0 queued,count(*) FILTER(WHERE status='PROCESSING')::int processing,count(*) FILTER(WHERE status='FAILED')::int failed,count(*) FILTER(WHERE status='PREVIEW')::int preview FROM data_import_batches WHERE branch_id=${actor.branchId}::uuid`,
+  db.$queryRaw<any[]>`SELECT count(*) FILTER(WHERE state='QUEUED')::int queued,
+    count(*) FILTER(WHERE state='ACTIVE')::int processing,
+    count(*) FILTER(WHERE state='RECOVERING')::int recovering,
+    count(*) FILTER(WHERE status='FAILED')::int failed,
+    count(*) FILTER(WHERE status='PREVIEW')::int preview
+    FROM (SELECT status,${processingState} state FROM data_import_batches WHERE branch_id=${actor.branchId}::uuid) batches`,
   db.$queryRaw<any[]>`SELECT pg_database_size(current_database())::text bytes,now() AS "checkedAt"`,
   db.jobRun.findMany({where:{kind:{in:['BACKUP','RESTORE_TEST']}},orderBy:{startedAt:'desc'},take:20,select:{kind:true,status:true,startedAt:true,finishedAt:true}}),
   db.$queryRaw<any[]>`SELECT
@@ -53,9 +58,11 @@ export async function integrationHealth(actor:Actor){
  const limit=Number(process.env.SSA_DB_LIMIT_MB||0)*1024**2;
  const alerts=[
   ...(limit>0&&Number(database.bytes)>limit*.8?['Banco acima de 80% do limite configurado.']:[]),
-  ...(queue.failed?['Há importações com falha para revisar.']:[]),
+  ...(queue.failed?['Há importações com falha. Revise os detalhes na Central de importações.']:[]),
+  ...(queue.recovering?['Há importações aguardando retomada do processamento.']:[]),
   ...(stale?['A referência Benner está ausente ou desatualizada.']:[]),
   ...(apisul.state==='failed'?['Apisul indisponível. A última captura válida foi preservada.']:[]),
+  ...(jobs[0]?.status==='FAILED'?['A última execução de backup ou verificação falhou. Consulte Configurações.']:[]),
  ];
  return {checkedAt:now,apisul,benner:{state:!published?'unavailable':stale?'stale':'healthy',last:published||null,runs:imports,queue,automation:{enabled:false,state:'not_configured',message:'Importação manual disponível. Conector automático depende de fonte autorizada pela TI.'}},database:{state:'healthy',bytes:database.bytes,checkedAt:database.checkedAt,counts,files,limit},alerts,backup:{last:jobs.find(j=>j.kind==='BACKUP'&&j.status==='SUCCESS')||null,lastVerification:jobs.find(j=>j.kind==='RESTORE_TEST'&&j.status==='SUCCESS')||null,jobs,scope:'Execuções registradas pelo agendador do portal. Backups externos ou executados por linha de comando não são presumidos.'}};
 }

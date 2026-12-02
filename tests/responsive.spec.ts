@@ -1,8 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 
-const port = Number(process.env.E2E_PORT || 3100);
-const accountPath = port === 3100 ? '.local/e2e-account.json' : `.local/e2e-account-${port}.json`;
+const accountPath = process.env.PATRUS_TEST_ROOT + '/account.json';
 const sizes = [
   [320, 568], [360, 800], [390, 844], [430, 932], [768, 1024], [1024, 768],
   [1280, 720], [1366, 768], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160],
@@ -21,6 +20,16 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
     await page.setViewportSize({ width, height });
     await page.goto('/operacional/torre');
     await expect(page.locator('main h1')).toContainText('Torre de Controle');
+    if(width===390){
+      const more=page.getByRole('button',{name:'Mais ações'});
+      await more.click();
+      await expect(page.getByRole('button',{name:'Personalizar visualização'})).toBeVisible();
+      await more.click();
+      const relationLink=page.getByRole('link',{name:'Ir para a relação de viagens'});
+      await relationLink.click();
+      await expect(page.getByRole('region',{name:'Relação operacional de viagens'})).toBeFocused();
+      await expect(page.getByText('Indicadores e análises',{exact:true})).toBeVisible();
+    }
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,

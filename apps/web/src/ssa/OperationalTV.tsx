@@ -1,33 +1,94 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState,type CSSProperties,type RefObject} from 'react';
+import {useQuery} from '@tanstack/react-query';
 import {Link} from 'react-router-dom';
-import {ChevronLeft,ChevronRight,LogOut,Maximize,Pause,Play,RadioTower} from 'lucide-react';
+import {Activity,AlertTriangle,ArrowDownToLine,CalendarClock,ChartNoAxesCombined,ChevronLeft,ChevronRight,Clock3,FileText,LogOut,MapPin,Maximize,Package,Pause,Play,RadioTower,RefreshCw,Truck,Warehouse,WifiOff} from 'lucide-react';
+import {usePortal} from '../App';
 import {Button,useFeedback} from '../ui';
-import {number} from '../api';
-import {Result,root,stamp,useRead} from './common';
+import {api,number} from '../api';
+import {root,stamp} from './common';
+import {TVBars,TVChartBox,TVDonut,TVEmpty,TVTrend} from './TVCharts';
+import type {TVPayload,TVSection,TVTrip,TVUnload} from './tv-types';
 import './operational-tv.css';
 
-type TVRow={label:string;value:string|number;unit?:string};
-type TVSection={id?:string;title:string;scope?:string;rows:TVRow[]};
-type TVPayload={day:string;referenceAt?:string;updatedAt?:string;lastSync?:string;stale:boolean;seconds:number;metrics:{key:string;label:string;value:number;unit:string}[];sections:TVSection[]};
+const icons:Record<string,typeof Truck>={summary:ChartNoAxesCombined,tower:Truck,tracking:MapPin,docks:Warehouse,deadlines:CalendarClock,appointments:CalendarClock,priorities:AlertTriangle,productivity:Activity};
+const metricIcons=[Truck,Clock3,ArrowDownToLine,MapPin,FileText,AlertTriangle,CalendarClock,CalendarClock];
+const date=(v:string)=>v.slice(8,10)+'/'+v.slice(5,7);
+const time=(v:string)=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Bahia',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+
+function useCapacity(ref:RefObject<HTMLDivElement|null>,id?:string){
+ const [capacity,setCapacity]=useState(8);
+ useEffect(()=>{const el=ref.current;if(!el)return;
+   const measure=()=>{const row=el.querySelector<HTMLElement>('.tv-row-measure'),card=el.querySelector<HTMLElement>('.tv-card-measure');
+     const cards=['tracking','docks'].includes(id||''),columns=el.clientWidth>=1500?3:el.clientWidth>=860?2:1;
+     const h=(cards?card:row)?.getBoundingClientRect().height||48;
+     const count=id==='appointments'?Math.max(3,Math.floor(el.clientWidth/100)):cards?columns*Math.max(1,Math.floor((el.clientHeight-42+12)/(h+12))):Math.max(1,Math.floor((el.clientHeight-74)/h));
+     setCapacity(count);
+   };
+   const observer=new ResizeObserver(measure);observer.observe(el);measure();return()=>observer.disconnect();
+ },[ref,id]);
+ return capacity;
+}
+function TripTable({rows,total,priorities=false}:{rows:TVTrip[];total:number;priorities?:boolean}){
+ return <div className="tv-table-wrap"><table className={'tv-trip-table'+(priorities?' is-priorities':'')} aria-label={priorities?'Viagens prioritárias':'Viagens da operação'}><thead><tr><th>Carreta / viagem</th><th>{priorities?'Prioridade / motivo':'Etapa operacional'}</th><th className="tv-line-col">Linha</th><th>Volumes</th><th className="tv-doc-col">Documentos</th><th>Vencidos</th><th>Hoje</th><th className="tv-tomorrow">Amanhã</th></tr></thead><tbody>{rows.map(r=><tr key={r.trip}><td><strong>{r.trailer1||'A definir'}{r.trailer2&&<small> + {r.trailer2}</small>}</strong><span>{r.trip}</span></td><td>{priorities?<><b className={'tv-priority '+r.priority}>{r.priority}</b><span className="tv-reason">{r.reasons.join(' · ')||'Consultar critério operacional na Torre'}</span></>:<span className={'tv-stage '+r.statusKey}>{r.status}</span>}</td><td className="tv-line-col">{r.line||'—'}</td><td className="tv-numeric">{number(r.volumes)}</td><td className="tv-numeric tv-doc-col">{number(r.docs)}</td><td className={'tv-numeric'+(r.overdue?' tv-danger':'')}>{number(r.overdue)}</td><td className="tv-numeric">{number(r.today)}</td><td className="tv-numeric tv-tomorrow">{number(r.tomorrow)}</td></tr>)}</tbody></table><div className="tv-table-summary"><span>{number(total)} viagens na consulta completa</span><span>Todos os registros participam da rotação</span></div></div>;
+}
+function ArrivalCards({rows}:{rows:TVTrip[]}){
+ return <div className="tv-operational-cards">{rows.map(r=><article className="tv-arrival-card" key={r.trip}><div className="tv-card-top"><Truck aria-hidden="true"/><div><h3>{r.trailer1||'Carreta a definir'}{r.trailer2&&' + '+r.trailer2}</h3><span>{r.trip}</span></div><span className={'tv-gps'+(r.gpsStale?' is-old':'')}>{r.trackingLabel||(r.gpsStale?'GPS sem atualização':'GPS atualizado')}</span></div><div className="tv-location"><MapPin aria-hidden="true"/><span>{r.location||'Aguardando posição conciliada'}</span></div><div className="tv-arrival-bottom"><div><small>{r.historicalArrival?'Última distância até SSA':'Distância até SSA'}</small><strong>{r.distanceKm==null?'Sem distância informada':number(r.distanceKm)+' km'}</strong></div><div><small>{r.historicalArrival?'Última previsão em SSA':'Previsão em SSA'}{!r.historicalArrival&&r.gpsStale&&r.eta?' · desatualizada':''}</small><strong>{r.eta?time(r.eta):'Sem previsão informada'}</strong></div></div><small className="tv-card-source">Última posição: {stamp(r.observedAt||undefined)}</small></article>)}</div>;
+}
+function UnloadCards({rows}:{rows:TVUnload[]}){
+ return <div className="tv-operational-cards">{rows.map(u=><article className="tv-unload-card" key={u.trip}><div className="tv-card-top"><Package aria-hidden="true"/><div><h3>{u.trailer1||u.trip}</h3><span>{u.trip}{u.dock?' · '+u.dock:''}</span></div><b className="tv-unload-percent">{u.progress==null?'—':number(Math.round(u.progress))+'%'}</b></div><div className="tv-unload-state"><span>{u.status}</span><span>{u.source}</span></div>{u.progress!=null?<div className="tv-unload-track" role="progressbar" aria-label={'Progresso da descarga '+u.trip} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100,Math.max(0,u.progress))} aria-valuetext={number(u.confirmed)+' de '+number(u.expected)+' volumes comprovados'}><i style={{width:Math.min(100,Math.max(0,u.progress))+'%'}}/></div>:<p className="tv-chart-note">Sem quantidade inicial válida para estimar progresso.</p>}<div className="tv-unload-numbers">{[['Iniciais',u.expected],['Confirmados',u.confirmed],['Restantes',u.remaining]].map(([label,value])=><div key={label}><small>{label}</small><strong>{number(Number(value))}</strong></div>)}</div><small className="tv-card-source">{u.unknown>0?number(u.unknown)+' volumes a conciliar · ':''}{u.transferred>0?number(u.transferred)+' transferidos · ':''}Atualização: {stamp(u.updatedAt||undefined)}</small></article>)}</div>;
+}
+function PanelContent({d,section,page,capacity}:{d:TVPayload;section:TVSection;page:number;capacity:number}){
+ const start=page*capacity;
+ const volumes=section.rows.find(r=>r.key==='volumes')?.value;
+ switch(section.id){
+   case 'summary': return <div className="tv-overview-grid"><TVChartBox title="Viagens por etapa" detail={typeof volumes==='number'?number(volumes)+' volumes na base':'Operação atual'}><TVDonut rows={d.charts.stages}/></TVChartBox><TVChartBox title="Documentos por vencimento" detail="Documentos em aberto"><TVBars rows={d.charts.deadlines}/></TVChartBox><TVChartBox title="Evolução da operação" detail="Histórico observado" className="tv-overview-trend"><TVTrend rows={d.charts.history}/></TVChartBox></div>;
+   case 'tower': return d.fleet.length?<TripTable rows={d.fleet.slice(start,start+capacity)} total={d.fleet.length}/>:<TVEmpty/>;
+   case 'tracking': return d.arrivals.length?<ArrivalCards rows={d.arrivals.slice(start,start+capacity)}/>:<TVEmpty>Nenhuma viagem em transferência na consulta atual.</TVEmpty>;
+   case 'docks': return d.unloads.length?<UnloadCards rows={d.unloads.slice(start,start+capacity)}/>:<TVEmpty>Sem descargas com conferência ou histórico de volumes disponível.</TVEmpty>;
+   case 'deadlines': return <div className="tv-deadline-layout"><TVChartBox title="Distribuição dos prazos" detail="Quantidade de documentos"><TVBars rows={d.charts.deadlines}/></TVChartBox><div className="tv-deadline-aside">{section.rows.map((r,i)=><article className={i<3?'tv-deadline-critical':''} key={r.label}><span>{r.label}</span><strong>{typeof r.value==='number'?number(r.value):'—'}</strong><small>{typeof r.value==='string'?r.value:r.unit}</small></article>)}</div></div>;
+   case 'appointments': return <TVChartBox title="Próximas janelas confirmadas" detail="Agendamentos por dia"><TVBars rows={d.charts.appointments.slice(start,start+capacity).map(r=>({...r,label:date(r.label)}))} unit="agendamentos"/></TVChartBox>;
+   case 'priorities': return d.priorities.length?<TripTable rows={d.priorities.slice(start,start+capacity)} total={d.priorities.length} priorities/>:<TVEmpty>Nenhuma viagem com prioridade P0, P1 ou P2 na consulta atual.</TVEmpty>;
+   case 'productivity': return <div className="tv-productivity-layout"><div className="tv-production-metrics">{section.rows.map((r,i)=>{const Icon=[Truck,Package,Activity,Clock3,Warehouse][i]||Activity;return <article key={r.label}><Icon aria-hidden="true"/><span>{r.label}</span><strong>{typeof r.value==='number'?number(r.value):'—'}</strong><small>{typeof r.value==='string'?r.value:r.unit}</small></article>;})}</div><TVChartBox title="Volumes em SSA ao longo do tempo" detail="Retratos históricos"><TVTrend rows={d.charts.history} field="volumes" label="volumes em SSA"/></TVChartBox></div>;
+   default:return <TVEmpty/>;
+ }
+}
 
 export function TV({onLogout}:{onLogout?:()=>void}){
- const q=useRead<TVPayload>('tv',true,10000),ref=useRef<HTMLDivElement>(null),{toast}=useFeedback();
- const [clock,tick]=useState(new Date()),[index,setIndex]=useState(0),[paused,setPaused]=useState(false);
- const seconds=Math.min(120,Math.max(5,q.data?.seconds||15));
+ const {user}=usePortal(),{toast}=useFeedback();
+ const q=useQuery<TVPayload,Error>({queryKey:['ssa',user.id,user.branchId,'tv'],queryFn:({signal})=>api('/ssa/tv',{signal}),refetchInterval:30000,refetchIntervalInBackground:true,retry:2,retryDelay:n=>Math.min(1000*2**n,10000)});
+ const ref=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null),idleTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const [clock,tick]=useState(new Date()),[index,setIndex]=useState(0),[page,setPage]=useState(0),[paused,setPaused]=useState(false),[cycle,setCycle]=useState(0),[idle,setIdle]=useState(false),[online,setOnline]=useState(navigator.onLine);
+ const d=q.data,sections=d?.sections||[],active=index%Math.max(1,sections.length),section=sections[active];
+ const capacity=useCapacity(body,section?.id);
+ const paged=!!section&&['tower','tracking','docks','priorities','appointments'].includes(section.id);
+ const totalPages=paged?Math.max(1,Math.ceil(section.rows.length/capacity)):1,currentPage=Math.min(page,totalPages-1);
+ const seconds=Math.min(120,Math.max(5,d?.panelSeconds?.[section?.id||'']||d?.seconds||15));
+ const wake=useCallback(()=>{setIdle(false);if(idleTimer.current)clearTimeout(idleTimer.current);idleTimer.current=setTimeout(()=>setIdle(true),8000);},[]);
+ useEffect(()=>{wake();return()=>{if(idleTimer.current)clearTimeout(idleTimer.current);};},[wake]);
  useEffect(()=>{const timer=setInterval(()=>tick(new Date()),1000);return()=>clearInterval(timer);},[]);
- useEffect(()=>{if(paused)return;const timer=setInterval(()=>setIndex(n=>n+1),seconds*1000);return()=>clearInterval(timer);},[seconds,paused]);
+ useEffect(()=>{const update=()=>setOnline(navigator.onLine);window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[]);
+ useEffect(()=>{if(page>=totalPages)setPage(totalPages-1);},[page,totalPages]);
+ const next=useCallback(()=>{if(currentPage+1<totalPages)setPage(currentPage+1);else{setPage(0);setIndex(n=>(n+1)%Math.max(1,sections.length));}setCycle(n=>n+1);},[currentPage,totalPages,sections.length]);
+ const previous=useCallback(()=>{if(currentPage>0)setPage(currentPage-1);else{setPage(0);setIndex(n=>(n+Math.max(1,sections.length)-1)%Math.max(1,sections.length));}setCycle(n=>n+1);},[currentPage,sections.length]);
+ useEffect(()=>{if(paused||!section)return;const timer=setTimeout(next,seconds*1000);return()=>clearTimeout(timer);},[seconds,paused,next,section?.id,cycle]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.target instanceof HTMLElement&&e.target.closest('input,select,textarea,button,a'))return;if(e.key==='ArrowRight'){e.preventDefault();next();wake();}else if(e.key==='ArrowLeft'){e.preventDefault();previous();wake();}else if(e.code==='Space'){e.preventDefault();setPaused(p=>!p);wake();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[next,previous,wake]);
  const fullscreen=()=>{const promise=document.fullscreenElement?document.exitFullscreen():ref.current?.requestFullscreen();void promise?.catch(()=>toast('O navegador não permitiu tela cheia.',true));};
- const hour=Number(clock.toLocaleTimeString('en-GB',{timeZone:'America/Bahia',hour:'2-digit',hour12:false}));
- const band=hour<6?'Madrugada':hour<12?'Manhã':hour<18?'Tarde':'Noite';
- return <div className="operational-tv" ref={ref}>
-  <header className="operational-tv-header"><div className="operational-tv-brand"><img src="/patrus-logo.png" alt="Patrus Transportes"/><div><h1>Torre de Controle · SSA</h1><span>Salvador · Portal Operacional</span></div></div><div className="operational-tv-clock"><time>{clock.toLocaleTimeString('pt-BR',{timeZone:'America/Bahia'})}</time><span>{clock.toLocaleDateString('pt-BR',{timeZone:'America/Bahia'})} · {band}</span></div><div className="operational-tv-controls"><Button variant="secondary" onClick={fullscreen}><Maximize size={18}/>Tela cheia</Button>{onLogout?<Button variant="secondary" onClick={onLogout}><LogOut size={18}/>Sair</Button>:<Link className="btn secondary" to={root+'dashboard'}>Voltar ao portal</Link>}</div></header>
-  <Result q={q}>{(d:TVPayload)=>{const sections=d.sections||[],active=index%Math.max(1,sections.length),section=sections[active];return <>
-   <div className={'operational-tv-sources'+(d.stale?' is-stale':'')}><RadioTower size={18}/><span>Benner · referência <strong>{stamp(d.referenceAt)}</strong></span><span>Apisul · última captura <strong>{stamp(d.lastSync)}</strong></span><span>Painel consultado <strong>{new Date(q.dataUpdatedAt).toLocaleTimeString('pt-BR',{timeZone:'America/Bahia'})}</strong></span>{d.stale&&<b>Base operacional desatualizada</b>}</div>
-   <div className="operational-tv-kpis">{d.metrics.map(m=><article key={m.key}><span>{m.label}</span><strong>{number(m.value)}</strong><small>{m.unit}</small></article>)}</div>
-   {section&&<section className="operational-tv-panel" aria-label={section.title}><div className="operational-tv-panel-title"><div><span className="operational-tv-counter">Painel {active+1} de {sections.length}</span><h2>{section.title}</h2><p>{section.scope}</p></div><span className="operational-tv-rotation">{paused?'Rotação pausada':seconds+' segundos por tela'}</span></div>
-    {section.rows.length?<div className={'operational-tv-rows'+(section.rows.length<=5?' is-compact':'')}>{section.rows.map((row,i)=><article key={row.label+i}><span>{row.label}</span><strong>{typeof row.value==='number'?number(row.value):row.value}</strong>{row.unit&&<small>{row.unit}</small>}</article>)}</div>:<p className="operational-tv-empty">Sem registros elegíveis na base atual.</p>}
-   </section>}
-   <footer className="operational-tv-footer"><div className="operational-tv-playback"><button aria-label="Painel anterior" onClick={()=>setIndex(n=>(n+Math.max(1,sections.length)-1)%Math.max(1,sections.length))}><ChevronLeft size={22}/></button><button aria-label={paused?'Retomar rotação':'Pausar rotação'} aria-pressed={paused} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={19}/>:<Pause size={19}/>}</button><button aria-label="Próximo painel" onClick={()=>setIndex(n=>n+1)}><ChevronRight size={22}/></button></div><nav aria-label="Painéis de TV">{sections.map((s,i)=><button key={s.id||s.title} aria-current={active===i?'page':undefined} onClick={()=>setIndex(i)}>{s.title}</button>)}</nav><small>Duração definida pela administração · horário de Salvador</small></footer>
-  </>;}}</Result>
+ const Icon=icons[section?.id||'summary']||Activity;
+ const age=q.dataUpdatedAt?Math.max(0,Math.floor((clock.getTime()-q.dataUpdatedAt)/60000)):0;
+ const failure=!online||!!q.error||age>=2;
+ return <div className={'operational-tv'+(idle&&!paused?' is-idle':'')} ref={ref} onPointerMove={wake} onFocusCapture={wake} onKeyDown={wake}>
+   <header className="operational-tv-header"><div className="operational-tv-brand"><img src="/patrus-logo.png" alt="Patrus Transportes"/><div><span className="tv-eyebrow">CENTRAL DE OPERAÇÕES</span><h1>Torre de Controle <span>SSA · Salvador</span></h1></div></div><div className="tv-header-status"><i className={failure?'is-warning':''}/><span>{failure?'Exibindo última consulta válida':'Monitoramento operacional'}</span></div><div className="operational-tv-clock"><time>{clock.toLocaleTimeString('pt-BR',{timeZone:'America/Bahia'})}</time><span>{clock.toLocaleDateString('pt-BR',{timeZone:'America/Bahia',weekday:'long',day:'2-digit',month:'long'})}</span></div><div className="operational-tv-controls tv-auto-controls"><Button variant="secondary" onClick={fullscreen} aria-label="Tela cheia"><Maximize size={18}/></Button>{onLogout?<Button variant="secondary" onClick={onLogout}><LogOut size={18}/>Sair</Button>:<Link className="btn secondary" to={root+'dashboard'}>Voltar ao portal</Link>}</div></header>
+   {d?<>
+     <div className="operational-tv-sources"><RadioTower size={16} aria-hidden="true"/><span>Benner <strong>{stamp(d.referenceAt)}</strong>{d.stale&&<b className="tv-source-warning">Base antiga</b>}</span><span>Apisul <strong>{stamp(d.lastSync)}</strong>{d.trackingStale&&<b className="tv-source-warning">Sem captura recente</b>}</span><span className="tv-consulted">Consulta <strong>{new Date(q.dataUpdatedAt).toLocaleTimeString('pt-BR',{timeZone:'America/Bahia'})}</strong></span>{failure&&<span className="tv-connection-warning" role="status"><WifiOff size={15}/>{!online?'Sem rede':q.error?'Reconectando':`Consulta há ${age} min`} · últimos dados preservados</span>}</div>
+     <div className="operational-tv-kpis" aria-label="Indicadores da operação">{d.metrics.map((m,i)=>{const MetricIcon=metricIcons[i]||Activity;return <article key={m.key} className={['overdue','today','tomorrow'].includes(m.key)?'is-deadline':m.key==='trip_transfer'?'is-transfer':''}><div><span>{m.label}</span><MetricIcon aria-hidden="true"/></div><strong key={m.value} className="tv-value">{number(m.value)}</strong><small>{m.unit}</small></article>;})}</div>
+     <main className="operational-tv-panel" aria-label={section?.title}>
+       <div className="operational-tv-panel-title"><div className="tv-panel-heading"><span className="tv-panel-icon"><Icon aria-hidden="true"/></span><div><span className="operational-tv-counter">Painel {active+1} de {sections.length}{d.includeDistributed?' · Inclui distribuídos para SSA':''}</span><h2>{section?.title}</h2><p>{section?.scope}</p></div></div><div className="tv-rotation-info"><strong>{totalPages>1?`Página ${currentPage+1} de ${totalPages}`:'Visão completa'}</strong><span>{paused?'Rotação pausada':seconds+' segundos por tela'}</span></div></div>
+       <div ref={body} className="tv-panel-body"><i className="tv-row-measure"/><i className="tv-card-measure"/>{section&&<div className="tv-scene" key={section.id+':'+currentPage}><PanelContent d={d} section={section} page={currentPage} capacity={capacity}/></div>}</div>
+       <div className="tv-cycle-track" aria-hidden="true"><i key={section?.id+':'+currentPage+':'+cycle+':'+paused} style={{animationDuration:seconds+'s',animationPlayState:paused?'paused':'running'} as CSSProperties}/></div>
+     </main>
+     <footer className="operational-tv-footer"><div className="operational-tv-playback"><button aria-label="Painel anterior" onClick={previous}><ChevronLeft size={20}/></button><button aria-label={paused?'Retomar rotação':'Pausar rotação'} aria-pressed={paused} onClick={()=>{setPaused(v=>!v);setCycle(n=>n+1);}}>{paused?<Play size={18}/>:<Pause size={18}/>}</button><button aria-label="Próximo painel" onClick={next}><ChevronRight size={20}/></button></div><nav className="tv-auto-controls" aria-label="Painéis de TV">{sections.map((s,i)=><button key={s.id} aria-current={active===i?'page':undefined} onClick={()=>{setIndex(i);setPage(0);setCycle(n=>n+1);}}>{s.title}</button>)}</nav><span className="tv-footer-unit">PATRUS <b>SSA</b></span></footer>
+   </>:<div className="tv-starting" role="status">{q.error?<><WifiOff/><h2>Não foi possível consultar a operação</h2><p>A conexão será tentada novamente automaticamente.</p><Button onClick={()=>void q.refetch()}><RefreshCw size={18}/>Tentar novamente</Button></>:<><Activity className="tv-loading-icon"/><h2>Carregando a operação SSA</h2><p>Consultando os dados publicados no portal.</p></>}</div>}
  </div>;
 }
+
+

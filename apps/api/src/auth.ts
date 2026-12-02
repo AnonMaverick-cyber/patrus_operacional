@@ -144,7 +144,7 @@ export class AuthController {
     });
     res.cookie('patrus_session', token, {
       httpOnly: true,
-      secure: config.production,
+      secure: config.secureCookie,
       sameSite: 'strict',
       maxAge: config.sessionHours * 3600000,
       path: '/',
@@ -166,7 +166,7 @@ export class AuthController {
     res.clearCookie('patrus_session', {
       path: '/',
       httpOnly: true,
-      secure: config.production,
+      secure: config.secureCookie,
       sameSite: 'strict',
     });
     return { ok: true };

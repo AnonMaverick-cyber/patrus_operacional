@@ -12,21 +12,16 @@ import {
   AlertCircle,
   ShieldCheck,
   RefreshCw,
-  Play,
   ClipboardList,
   FileText,
 } from 'lucide-react';
 import { usePortal } from './App';
 import { api, save, query, iso, today, number, date, can, labels } from './api';
-import { Button, Field, Select, Badge, DataTable, Empty, Skeleton, useFeedback } from './ui';
+import { Button, Field, Select, Badge, dataColumn as col, DataTable, Empty, Skeleton, useFeedback } from './ui';
 import { Heading } from './pages';
 import { BasicForm } from './forms';
 import { Lookup } from './Lookup';
-const col = (key: string, title: string, render?: (r: any) => React.ReactNode) => ({
-  accessorKey: key,
-  header: title,
-  cell: (i: any) => (render ? render(i.row.original) : String(i.getValue() ?? '—')),
-});
+import { BackupPanel } from './BackupPanel';
 export function OperationsPage({ kind }: { kind: string }) {
   const { user, open } = usePortal();
   const [page, setPage] = useState(1),
@@ -260,6 +255,7 @@ export function PendingHub() {
             />
           </div>
           <Select
+            aria-label="Filtrar por responsável"
             value={kind}
             onChange={(e) => {
               setKind(e.target.value);
@@ -368,6 +364,7 @@ export function AdvancedReports() {
             <button
               key={r.id}
               className={report === r.id ? 'active' : ''}
+              aria-pressed={report === r.id}
               onClick={() => setReport(r.id)}
             >
               <FileText size={17} />
@@ -662,7 +659,7 @@ export function AdvancedImport() {
               </div>
             )}
             <h3>Prévia da aba</h3>
-            <div className="table-scroll import-preview">
+            <div className="table-scroll import-preview" tabIndex={0} role="region" aria-label="Prévia da planilha">
               <table>
                 <thead>
                   <tr>
@@ -831,7 +828,7 @@ export function AdvancedImport() {
         <div className="panel-heading">
           <h3>Histórico de importações</h3>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Histórico de importações">
           <table>
             <thead>
               <tr>
@@ -863,120 +860,6 @@ export function AdvancedImport() {
             </tbody>
           </table>
           {!history?.rows?.length && <Empty title="Nenhuma importação realizada" />}
-        </div>
-      </section>
-    </>
-  );
-}
-export function BackupPanel() {
-  const { user, refresh } = usePortal(),
-    { toast } = useFeedback();
-  const { data, isPending, error } = useQuery({
-    queryKey: ['backup-status'],
-    queryFn: () => api('/system/backup'),
-    enabled: user.role === 'SUPERADMIN',
-    refetchInterval: 5000,
-  });
-  const [busy, setBusy] = useState(false);
-  if (user.role !== 'SUPERADMIN')
-    return <div className="notice">Backups completos são gerenciados pelo superadministrador.</div>;
-  if (isPending) return <Skeleton />;
-  if (error) return <div className="inline-error">{(error as Error).message}</div>;
-  const running = data.jobs.some((j: any) => j.status === 'RUNNING');
-  const run = async (kind: string, filename?: string) => {
-    setBusy(true);
-    try {
-      await save(`/system/backup/${kind}`, filename ? { filename } : {});
-      await refresh();
-      toast('Operação iniciada. Acompanhe o resultado abaixo.');
-    } catch (e: any) {
-      toast(e.message, true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <section className="panel settings-panel">
-        <h3>Agenda de backup do servidor nativo</h3>
-        <p className="muted">
-          O agendamento é executado enquanto o servidor estiver ligado. O arquivo é criptografado e
-          inclui banco, anexos e configuração.
-        </p>
-        <BasicForm
-          fields={[
-            { key: 'enabled', label: 'Executar backup automático diariamente', type: 'checkbox' },
-            { key: 'time', label: 'Horário (America/Bahia)', type: 'time', required: true },
-            {
-              key: 'retentionDays',
-              label: 'Retenção dos arquivos (dias)',
-              type: 'number',
-              min: 1,
-              max: 3650,
-            },
-            {
-              key: 'directory',
-              label: 'Diretório autorizado de destino',
-              required: true,
-              full: true,
-            },
-          ]}
-          defaults={data.settings}
-          onSubmit={async (d) => {
-            await save('/system/backup/settings', d);
-            await refresh();
-            toast('Agenda de backup salva.');
-          }}
-          submit="Salvar agenda"
-        />
-        <div className="button-row">
-          <Button disabled={running} busy={busy} onClick={() => run('run')}>
-            <Play size={16} />
-            Executar backup agora
-          </Button>
-        </div>
-      </section>
-      <section className="panel">
-        <div className="panel-heading">
-          <h3>Execuções e testes de restauração</h3>
-        </div>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Início</th>
-                <th>Operação</th>
-                <th>Resultado</th>
-                <th>Arquivo</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {data.jobs.map((j: any) => (
-                <tr key={j.id}>
-                  <td>{new Date(j.startedAt).toLocaleString('pt-BR')}</td>
-                  <td>{j.kind === 'BACKUP' ? 'Backup' : 'Teste de restauração'}</td>
-                  <td>
-                    <Badge status={j.status} />
-                    <small>{j.message}</small>
-                  </td>
-                  <td>{j.filename || '—'}</td>
-                  <td>
-                    {j.kind === 'BACKUP' && j.status === 'SUCCESS' && j.filename && (
-                      <Button
-                        disabled={running || busy}
-                        variant="ghost"
-                        onClick={() => run('verify', j.filename)}
-                      >
-                        Testar restauração
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!data.jobs.length && <Empty title="Nenhuma execução registrada" />}
         </div>
       </section>
     </>

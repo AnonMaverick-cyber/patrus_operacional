@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import dotenv from 'dotenv';
 import pg from 'pg';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-dotenv.config({ path: path.join(root, '.env'), quiet: true });
+if (!process.env.PATRUS_TEST_ROOT) dotenv.config({ path: path.join(root, '.env'), quiet: true });
 export const source = new URL(process.env.DATABASE_URL);
 export const schema = source.searchParams.get('schema') || 'public';
 if (!/^[a-z][a-z0-9_]*$/.test(schema)) throw new Error('Schema de backup inválido.');

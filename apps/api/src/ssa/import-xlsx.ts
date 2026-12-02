@@ -18,9 +18,9 @@ async function* parseXml(entry: Entry, events: Events) {
     throw new BadRequestException('DTD não permitido em planilhas.');
   });
   parser.on('opentag', (tag) =>
-    events.open?.(tag.name.split(':').pop()!, tag.attributes as Record<string, string>),
+    events.open?.(tag.name.slice(tag.name.indexOf(':')+1), tag.attributes as Record<string, string>),
   );
-  parser.on('closetag', (tag) => events.close?.(tag.name.split(':').pop()!));
+  parser.on('closetag', (tag) => events.close?.(tag.name.slice(tag.name.indexOf(':')+1)));
   parser.on('text', (v) => events.text?.(v));
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0;
@@ -28,7 +28,7 @@ async function* parseXml(entry: Entry, events: Events) {
     bytes += chunk.length;
     ensure(bytes <= entry.uncompressedSize, 'Tamanho de entrada ZIP inconsistente.');
     parser.write(
-      typeof chunk === 'string' ? chunk : decoder.decode(Buffer.from(chunk), { stream: true }),
+      typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true }),
     );
     yield;
   }
@@ -37,6 +37,28 @@ async function* parseXml(entry: Entry, events: Events) {
 async function loadXml(entry: Entry | undefined, events: Events) {
   ensure(entry, 'Parte obrigatória da pasta de trabalho ausente.');
   for await (const _ of parseXml(entry, events)) {
+  }
+}
+export async function workbookModified(file:string):Promise<string|undefined> {
+  try {
+    const archive=await require('unzipper').Open.file(file);
+    const core:Entry|undefined=archive.files.find((e:Entry)=>e.path==='docProps/core.xml');
+    if(!core){
+      // ZIP stores the writer's local wall clock. Benner exports for SSA use Salvador.
+      const book=archive.files.find((entry:Entry)=>entry.path==='xl/workbook.xml');
+      const stamp:Date|undefined=book?.lastModifiedDateTime;
+      if(!stamp || stamp.getUTCFullYear()<2000)return;
+      return new Date(stamp.toISOString().slice(0,19)+'-03:00').toISOString();
+    }
+    ensure(core.uncompressedSize<=256*1024,'Metadados da planilha excedem o limite.');
+    let modified='',reading=false;
+    await loadXml(core,{open(name){reading=name==='modified';},text(value){if(reading)modified+=value;},close(){reading=false;}});
+    if(!modified.trim())return;
+    ensure(/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/i.test(modified)&&Number.isFinite(Date.parse(modified)),'Data interna da planilha inválida.');
+    return new Date(modified).toISOString();
+  } catch(error) {
+    if(error instanceof BadRequestException)throw error;
+    throw new BadRequestException('Não foi possível ler o arquivo Excel. Confira o formato e exporte novamente.');
   }
 }
 export async function* readXlsx(file: string, sheetName?:string) {
@@ -124,10 +146,16 @@ export async function* readXlsx(file: string, sheetName?:string) {
         column = -1;
       }
       if (name === 'c') {
-        const code = attrs.r?.match(/^([A-Z]+)\d+$/)?.[1];
-        column = code
-          ? [...code].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
-          : column + 1;
+        if(attrs.r){
+          let pos=0,index=0;
+          for(;pos<attrs.r.length;pos++){
+            const letter=attrs.r.charCodeAt(pos)-64;
+            if(letter<1||letter>26)break;
+            index=index*26+letter;
+          }
+          ensure(index>0&&attrs.r.slice(pos)===String(row),'Referência de célula inválida na linha '+row+'.');
+          column=index-1;
+        } else column++;
         ensure(column >= 0 && column <= 16383, 'Coluna fora do limite do Excel.');
         value = '';
         type = attrs.t || 'n';

@@ -97,6 +97,21 @@
 }
 .tower-status-filter svg { flex: none; color: color-mix(in srgb,var(--status-color) 75%,var(--tower-text)); }
 .tower-status-filter span { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tower-mobile-overview {
+  padding: 12px;
+  margin-block: 12px;
+  background: var(--tower-surface);
+  border: 1px solid var(--tower-border);
+  border-radius: var(--radius-panel);
+}
+.tower-mobile-overview summary { cursor: pointer; font-weight: 650; padding-block: 8px; }
+.tower-relation-link { display: inline-block; padding-block: 8px; text-decoration: underline; }
+.tower-relation { scroll-margin-top: 7rem; }
+@media(max-width:720px) {
+  .tower-status-filter span { white-space: normal; overflow-wrap: anywhere; }
+  .tower-status-chips .tower-status-filter { max-inline-size: 85%; }
+  .tower-mobile-overview .tower-analytics-placeholder { height: auto; min-height: 40px; }
+}
 .tower-status-filter strong { margin-left: auto; font-variant-numeric: tabular-nums; }
 .tower-status-filter[aria-pressed=true], .tower-status-filter:hover { border-color: var(--status-color); }
 .tower-status-chips .tower-status-filter { flex: none; white-space: nowrap; padding-inline: 7px; }
@@ -327,4 +342,53 @@
   .tower-header-actions { width: 100%; justify-content: flex-start; }
   .tower-update { flex-basis: 100%; }
   .tower-matrix-head > div:first-child > span { display: block; margin: 2px 0 0; }
+}
+
+/* Put the deadline exceptions and the trip lookup ahead of the detailed analysis. */
+.tower-deadline-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(0,1fr));
+  gap: 10px;
+}
+.tower-extra-actions:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.tower-extra-actions[hidden] { display:none; }
+.tower-deadline-card {
+  --deadline-ink: var(--tower-past);
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--tower-border);
+  border-top: 3px solid var(--deadline-ink);
+  border-radius: 10px;
+  background: var(--tower-surface);
+  color: var(--tower-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tower-deadline-card.today { --deadline-ink: var(--tower-today); }
+.tower-deadline-card.tomorrow { --deadline-ink: var(--tower-tomorrow); }
+.tower-deadline-card:disabled { cursor: default; opacity: 1; }
+.tower-deadline-card:enabled:hover { background: color-mix(in srgb,var(--deadline-ink) 6%,var(--tower-surface)); }
+.tower-deadline-title,.tower-deadline-count { display: flex; align-items: center; gap: 7px; }
+.tower-deadline-title { font-size: .82rem; font-weight: 650; }
+.tower-deadline-title svg,.tower-deadline-count svg { flex: none; color: var(--deadline-ink); }
+.tower-deadline-count { justify-content: space-between; }
+.tower-deadline-count strong { font-size: clamp(1.35rem,2vw,1.85rem); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tower-trip-search > span { position: relative; display: block; }
+.tower-trip-search svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--tower-muted); pointer-events:none; }
+.tower-filterbar .tower-trip-search input { padding-inline-start:34px; }
+.tower-filter-panel { padding: 12px 14px 8px; }
+.tower-filterbar { gap: 9px; }
+.tower-matrix-head { padding: 12px 14px; }
+@media(max-width:720px){
+  .tower-extra-actions { flex-basis:100%; }
+  .tower-header-actions { margin-left:0; justify-content:flex-start; }
+  .tower-deadline-strip { gap: 5px; }
+  .tower-deadline-card { padding: 9px 7px; gap: 6px; }
+  .tower-deadline-title { font-size: .73rem; line-height:1.25; align-items:flex-start; }
+  .tower-deadline-title svg { display:none; }
+  .tower-deadline-count svg { width:13px; }
+  .tower-filterbar>.tower-trip-search:first-child { flex-basis:100%; }
 }

@@ -4,6 +4,7 @@ import {bahiaDay, checkedDay, facts, filters} from './deadlines';
 import {trips} from './queries';
 import {readSettings} from './settings';
 import {compareTransferDistance,compareTripStatuses} from './tower-domain';
+import {presentTelevision} from './tv-presenter';
 const sql=Prisma.sql,root='/operacional/';
 const docLabels={open:'Documentos em aberto',cte:'CT-es em aberto',rps:'RPS em aberto',overdue:'Documentos vencidos',today:'Vencem hoje',tomorrow:'Vencem amanhã',next3:'Vencem nos próximos 3 dias',next7:'Vencem nos próximos 7 dias',noDeadline:'Sem previsão',changed:'Previsão alterada',occurrence:'Com ocorrência',scheduling:'A conferir agendamento',missing:'Ausentes da última base'};
 const volumeLabels={ssa:'Em SSA segundo a base',transfer:'Em transferência',otherBranch:'Em outras filiais',waiting:'Aguardando descarga',unloading:'Em descarregamento',distribution:'Aguardando distribuição',scheduled:'Com agendamento confirmado',overdue:'Volumes vencidos',tomorrow:'Volumes que vencem amanhã'};
@@ -11,7 +12,7 @@ const tripLabels={transfer:'Viagens em transferência',etaToday:'Chegada previst
 function measures(labels:Record<string,string>,unit:string,values:Record<string,number>,page:string,prefix=''){
  return Object.entries(labels).map(([k,label])=>({key:prefix+k,label,value:Number(values[prefix+k]||0),unit,path:root+page+'?filter='+k}));
 }
-export async function dashboard(branch:string){
+export async function dashboard(branch:string,includeDistributed=false){
  const day=bahiaDay(),prefix=facts(branch,day,7);
  const counts=Object.keys(docLabels).map(k=>k==='missing'
    ?sql`(SELECT count(*)::int FROM facts WHERE missing OR historical_only) AS ${Prisma.raw('"'+k+'"')}`
@@ -20,7 +21,7 @@ export async function dashboard(branch:string){
  const [[vals],[source],fleet,distributedFleet,groups,[docks],appointments,settings,last,history,shifts,[discrepancy]]=await Promise.all([
    db.$queryRaw<any[]>(sql`${prefix} SELECT ${Prisma.join([...counts,...sums])},coalesce(sum(volumes),0)::float8 AS all_volumes FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only`),
    db.$queryRaw<any[]>`SELECT reference_at AS "referenceAt",published_at AS "updatedAt" FROM data_import_batches WHERE branch_id=${branch}::uuid AND status='PUBLISHED' AND mode<>'historical' ORDER BY reference_at DESC,published_at DESC LIMIT 1`,
-   trips(branch,{},true),
+   trips(branch,includeDistributed?{includeDistributed:'true',distributedOrigin:'all'}:{},true),
    trips(branch,{pageSize:1,includeDistributed:'true',distributedOrigin:'all',statuses:'distribution'}),
    db.$queryRaw<any[]>(sql`${prefix} SELECT branch,status,bucket,count(*)::int n,sum(volumes)::float8 volumes,grouping(branch,status,bucket) g FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only GROUP BY GROUPING SETS ((branch),(status),(bucket)) ORDER BY n DESC`),
    db.$queryRaw<any[]>`SELECT count(*) FILTER(WHERE u.trip IS NULL AND r.id IS NULL AND d.status='available')::int free,count(*) FILTER(WHERE u.trip IS NOT NULL)::int occupied FROM ssa_docks d LEFT JOIN ssa_unloading u ON u.dock_id=d.id AND u.status<>'released' LEFT JOIN ssa_dock_reservations r ON r.dock_id=d.id AND r.ended_at IS NULL WHERE d.branch_id=${branch}::uuid`,
@@ -68,34 +69,31 @@ export async function historyDay(branch:string,value:unknown){
  return {day,coverageFrom:coverage.first,referenceAt:recorded?row.ref:null,metrics:recorded?measures({open:docLabels.open,overdue:docLabels.overdue,tomorrow:docLabels.tomorrow},'documentos',row,'historico').map(m=>({...m,path:root+'historico?day='+day})):[],charts:[],summary:recorded?'Observações logísticas conhecidas até o fim do dia. A cobertura pode ser parcial e não há captura confirmada das etapas locais.':'Sem cobertura nesta data.'};
 }
 export async function television(branch:string){
- const [d,settings,arrivals,docks,[production]]=await Promise.all([
-   dashboard(branch),readSettings(branch),trips(branch,{filter:'transfer',pageSize:12}),
-   db.$queryRaw<{label:string;value:string}[]>`SELECT coalesce(d.name,'Pátio') AS label,coalesce(round(100.0*u.confirmed/nullif(u.expected,0),1)::text||'%','Sem volumes previstos') value FROM ssa_unloading u LEFT JOIN ssa_docks d ON u.dock_id=d.id WHERE u.branch_id=${branch}::uuid AND u.status<>'released' ORDER BY u.arrived_at LIMIT 12`,
+ const settings=await readSettings(branch);
+ const day=bahiaDay();
+ const [d,docks,baselines,history,appointments,[production],[reconciled]]=await Promise.all([
+   dashboard(branch,settings.tvIncludeDistributed),
+   db.$queryRaw<any[]>`SELECT u.trip,u.status,coalesce(d.name,'Pátio') AS dock,u.expected,u.confirmed,
+     (SELECT max(e.created_at) FROM ssa_events e WHERE e.branch_id=u.branch_id AND e.trip=u.trip) AS "updatedAt"
+     FROM ssa_unloading u LEFT JOIN ssa_docks d ON u.dock_id=d.id WHERE u.branch_id=${branch}::uuid AND u.status<>'released' ORDER BY u.arrived_at,u.trip`,
+   db.$queryRaw<any[]>`SELECT trip,initial::float8,conciliated::float8,remaining::float8,transferred::float8,unknown::float8,reference_at AS "updatedAt" FROM ssa_unload_progress_current WHERE branch_id=${branch}::uuid`,
+   db.$queryRaw<any[]>`SELECT day::text AS day,payload->'metrics' AS metrics FROM ssa_daily_snapshots WHERE branch_id=${branch}::uuid ORDER BY day DESC LIMIT 14`,
+   db.$queryRaw<any[]>`SELECT to_char(window_start AT TIME ZONE 'America/Bahia','YYYY-MM-DD') AS label,count(*)::int AS value
+     FROM ssa_appointments WHERE branch_id=${branch}::uuid AND status='confirmed'
+     AND window_start>=(${day}::date::timestamp AT TIME ZONE 'America/Bahia') GROUP BY 1 ORDER BY 1`,
    db.$queryRaw<{completed:number;volumes:number;activeHours:number|null;unloadMinutes:number|null;yardMinutes:number|null}[]>`SELECT count(*)::int AS completed,coalesce(sum(confirmed),0)::int AS volumes,
-     sum(greatest(extract(epoch from finished_at-started_at)-pause_seconds,0))/3600 AS "activeHours",
-     round(avg(greatest(extract(epoch from finished_at-started_at)-pause_seconds,0))/60,1)::float8 AS "unloadMinutes",
-     round(avg(extract(epoch from started_at-arrived_at))/60,1)::float8 AS "yardMinutes"
-     FROM ssa_unloading WHERE branch_id=${branch}::uuid AND finished_at>=(${bahiaDay()}::date::timestamp AT TIME ZONE 'America/Bahia') AND finished_at<((${bahiaDay()}::date+1)::timestamp AT TIME ZONE 'America/Bahia')`,
+     sum(extract(epoch from finished_at-started_at)-pause_seconds) FILTER(WHERE finished_at-started_at>pause_seconds*interval '1 second')::float8/3600 AS "activeHours",
+     round((avg(extract(epoch from finished_at-started_at)-pause_seconds) FILTER(WHERE finished_at-started_at>pause_seconds*interval '1 second'))/60,1)::float8 AS "unloadMinutes",
+     round((avg(extract(epoch from started_at-arrived_at)) FILTER(WHERE started_at>=arrived_at))/60,1)::float8 AS "yardMinutes"
+     FROM ssa_unloading WHERE branch_id=${branch}::uuid AND finished_at>=(${day}::date::timestamp AT TIME ZONE 'America/Bahia') AND finished_at<((${day}::date+1)::timestamp AT TIME ZONE 'America/Bahia')`,
+   db.$queryRaw<{reconciledTrips:number}[]>`SELECT count(*)::int AS "reconciledTrips" FROM (
+     SELECT p.trip,min(p.reference_at) AS first_full
+     FROM ssa_unload_progress p JOIN data_import_batches b ON b.id=p.batch_id AND b.status='PUBLISHED'
+     JOIN data_import_batches base ON base.id=p.baseline_id AND base.status='PUBLISHED'
+     WHERE p.branch_id=${branch}::uuid AND p.initial>0 AND p.conciliated=p.initial AND p.discrepancies=0
+     GROUP BY p.trip
+   ) completions WHERE (first_full AT TIME ZONE 'America/Bahia')::date=${day}::date`,
  ]);
- const keys=['trip_etaToday','trip_yard','trip_unloading','occupied','overdue','tomorrow','trip_risk'];
- const metrics=d.metrics.filter(m=>keys.includes(m.key)).map(({key,label,value,unit})=>({key,label,value,unit}));
- const selected=(keys:string[])=>d.metrics.filter(m=>keys.includes(m.key)).map(({label,value,unit})=>({label,value,unit}));
- const sections=[
-   {id:'summary',title:'Resumo geral',scope:'Documentos em aberto na última base publicada.',rows:selected(['open','volumes','cte','rps'])},
-   {id:'tower',title:'Torre de controle',scope:'Até oito viagens com maior prioridade na consulta operacional.',rows:d.fleet.items.map(r=>({label:r.trip,value:r.status+' · '+r.docs+' documentos · '+r.volumes+' volumes'}))},
-   {id:'tracking',title:'Carretas em transferência',scope:'Posições conciliadas. GPS não confirma chegada física.',rows:arrivals.items.map(r=>({label:[r.trip,r.trailer1||r.tractor].filter(Boolean).join(' · '),value:(r.location||'Sem posição conciliada')+' · '+(r.etaScope==='destination'&&r.eta?'Previsão '+new Date(r.eta).toLocaleString('pt-BR',{timeZone:'America/Bahia'}):'Sem previsão final confirmada')}))},
-   {id:'docks',title:'Docas e descargas',scope:'Percentual calculado dos volumes efetivamente registrados.',rows:docks},
-   {id:'deadlines',title:'Vencimentos',scope:'Prazos recalculados em America/Bahia para documentos em aberto.',rows:selected(['overdue','today','tomorrow','noDeadline'])},
-   {id:'appointments',title:'Agendamentos',scope:'Somente janelas confirmadas; sem identificação pessoal ou fiscal.',rows:d.charts.find(c=>c.title==='Agendamentos por dia')!.rows.slice(-8).map(({label,value})=>({label,value,unit:'agendamentos'}))},
-   {id:'priorities',title:'Fila de prioridades',scope:'Criticidade calculada e alterações autorizadas pela supervisão.',rows:d.fleet.items.filter(r=>['P0','P1','P2'].includes(r.priority)).map(r=>({label:r.priority+' · '+r.trip,value:r.docs+' documentos · '+r.volumes+' volumes'}))},
-   {id:'productivity',title:'Produtividade de hoje',scope:'Descargas concluídas na data operacional; durações descontam pausas registradas.',rows:[
-     {label:'Descargas concluídas',value:production.completed,unit:'carretas'},
-     {label:'Volumes conferidos nas descargas concluídas',value:production.volumes,unit:'volumes'},
-     {label:'Ritmo de descarga',value:production.activeHours&&production.activeHours>0?Math.round(production.volumes/production.activeHours):'Sem duração válida',unit:production.activeHours&&production.activeHours>0?'volumes/h':''},
-     {label:'Tempo médio de descarga',value:production.unloadMinutes??'Sem duração válida',unit:production.unloadMinutes==null?'':'min'},
-     {label:'Tempo médio no pátio',value:production.yardMinutes??'Sem duração válida',unit:production.yardMinutes==null?'':'min'},
-   ]},
- ];
- return {day:d.day,referenceAt:d.referenceAt,updatedAt:d.updatedAt,stale:d.stale,lastSync:d.lastSync,seconds:settings.tvSeconds,metrics,sections};
+ return presentTelevision(d,settings,{docks,baselines,history,appointments,production:{...production,...reconciled}});
 }
 

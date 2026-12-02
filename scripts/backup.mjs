@@ -89,12 +89,9 @@ try {
       attachments.rows.push(...evidence.rows);
     }
     const storage = path.resolve(root, process.env.STORAGE_PATH || 'storage');
-    const imports = await fsp.readdir(path.join(storage, 'ssa-imports'), { withFileTypes: true }).catch(error => {
-      if (error.code === 'ENOENT') return [];
-      throw error;
-    });
-    const localFiles = imports.filter(item => item.isFile() && /^[a-f0-9-]{36}$/.test(item.name))
-      .map(item => 'ssa-imports/' + item.name);
+    const pending=tables.rows.some(t=>t.tablename==='data_import_batches')
+      ? await db.query(`SELECT id FROM "${schema}".data_import_batches WHERE status='PROCESSING'`) : {rows:[]};
+    const localFiles=pending.rows.map(row=>'ssa-imports/'+row.id);
     if (path.relative(path.join(storage, 'apisul', 'snapshot.sqlite'), path.resolve(root, process.env.APISUL_SOURCE_DB || '.')) === '') {
       localFiles.push('apisul/snapshot.sqlite');
     }

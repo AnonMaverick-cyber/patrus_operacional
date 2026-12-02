@@ -50,6 +50,7 @@ export async function integrationStatus(actor:Actor) {
   return {url:options.url||process.env.APISUL_BASE_URL||apisulUrl,mode:options.mode||(collector?'browser':'corporate'),...availability,state,username:options.username||'',passwordSet:Boolean(options.password),
     available:configured,minutes:settings.apisulMinutes,
     destination:'SALVADOR - SSA',last:last?.capturedAt||null,next:availability.enabled&&runs[0]&&runs[0].status!=='RUNNING'?new Date(+runs[0].createdAt+delay):null,
+    lastOrigin:last?.captureOrigin==='BROWSER'?'Coletor autorizado':last?.captureOrigin==='SQLITE'?'Captura SQLite':last?'Origem anterior sem registro':null,
     count:last?.count||0,errors:runs.filter(r=>r.status==='FAILED').length,running:runs[0]?.status==='RUNNING',runs,
     matchingSummary:matches,errorScope:'Últimas 20 execuções Apisul',
     credentialSource:options.password?'Armazenamento criptografado do portal':'Configuração protegida do coletor local'};

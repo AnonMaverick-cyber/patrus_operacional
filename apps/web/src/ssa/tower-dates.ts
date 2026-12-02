@@ -5,6 +5,16 @@ export const operationalDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Ameri
 export const offsetDay=(day:string,offset:number)=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const weekday=(day:string)=>new Date(day+'T12:00:00Z').getUTCDay();
 export const shortDay=(day:string)=>day.split('-').slice(1).reverse().join('/');
+export function planningDays(day:string){
+ const dayOfWeek=weekday(day);
+ const offsets=dayOfWeek===5?[0,1,3]:dayOfWeek===6?[0,1,2]:[0,1];
+ const labels=dayOfWeek===5?['Sexta-feira','Sábado','Segunda-feira']:
+  dayOfWeek===6?['Sábado','Domingo','Segunda-feira']:['Hoje','Amanhã'];
+ return offsets.map((offset,index)=>({
+  date:offsetDay(day,offset),offset,
+  label:labels[index],
+ }));
+}
 const isDay=(day:string)=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&offsetDay(day,0)===day;
 export const specificDays=(value:string|null)=>[...new Set((value||'').split(',').filter(isDay))].sort();
 export const presets=[
@@ -38,7 +48,7 @@ export function dateColumns(data:Row,period:string,settings:TowerSettings,specif
   if(!settings.showWeekends&&[0,6].includes(weekday(day)))continue;
   if(settings.hideEmptyDates&&!data.totals.byDate?.[day]?.[measures[unit]||'docs'])continue;
   const tone=day===tomorrow?'tomorrow':day===data.day?'today':day<data.day?'past':undefined;
-  const grouping=period==='all'&&settings.dateGrouping==='day'?'month':settings.dateGrouping;
+  const grouping=settings.dateGrouping;
   let id=day,label=tone==='today'?'Hoje '+shortDay(day):tone==='tomorrow'?'Amanhã '+shortDay(day):shortDay(day);
   if(tone!=='today'&&tone!=='tomorrow'){
    if(grouping==='week'&&(tone!=='past'||period==='all')){

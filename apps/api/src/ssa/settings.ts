@@ -7,6 +7,8 @@ import { parse } from '../validation';
 const interval = z.number().int().min(1).max(1440);
 const points = z.number().int().min(0).max(1000);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const tvPanelIds=['summary','tower','tracking','docks','deadlines','appointments','priorities','productivity'] as const;
+const tvPanel=z.enum(tvPanelIds);
 export const settingsSchema=z.object({
   syncMinutes:interval, apisulMinutes:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60)]),
   staleMinutes:interval, waitMinutes:interval, yardMinutes:z.number().int().min(0).max(1440),
@@ -15,6 +17,10 @@ export const settingsSchema=z.object({
   summaryTimes:z.array(clock).max(8).default([]),
   priorityEnabled:z.boolean().default(true),
   tvSeconds:z.number().int().min(5).max(120).default(15),
+  tvPanels:z.array(tvPanel).min(1).max(8).refine(v=>new Set(v).size===v.length,'Não repita painéis.').default([...tvPanelIds]),
+  tvPanelSeconds:z.partialRecord(tvPanel,z.number().int().min(5).max(120)).default({}),
+  tvHideEmpty:z.boolean().default(false),
+  tvIncludeDistributed:z.boolean().default(false),
   alerts:z.boolean(), alertRoles:z.array(z.enum(['ADMIN','SUPERVISOR','OPERATOR','CHECKER','DISTRIBUTION','SCHEDULER','VIEWER'])).max(7),
   overdue:points,today:points,tomorrow:points,appointment:points,risk:points,day2:points,wait:points,occurrence:points,
 }).strict();

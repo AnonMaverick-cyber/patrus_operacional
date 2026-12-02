@@ -1,11 +1,9 @@
-import { beforeAll, afterAll, describe, it,expect } from 'vitest';
+import { beforeAll, afterAll, describe, it,expect,vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import dotenv from 'dotenv';
 import { EventEmitter } from 'node:events';
 
-dotenv.config({path:'../../.env',quiet:true});
 const url=new URL(process.env.DATABASE_URL!);
 const schema='ssa_ops_test_'+randomUUID().replaceAll('-','');
 url.searchParams.set('schema',schema);
@@ -41,7 +39,11 @@ describe('Pátio e conferência em PostgreSQL',()=>{
    const dock=await changeDock(actor,{name:'Doca A'});
    expect(await action('arrive')).toMatchObject({expected:5,status:'arrived'});
    await action('arrive',{trip:other});
-   const attempts=await Promise.allSettled([action('assign',{dockId:dock.id}),action('assign',{dockId:dock.id,trip:other})]);
+   const colleague=await db.user.create({data:{branchId:actor.branchId,name:'Segundo supervisor',
+     username:'second-supervisor',email:'second-supervisor@example.invalid',role:'SUPERVISOR',
+     passwordHash:'disabled',mustChangePassword:false}});
+   const attempts=await Promise.allSettled([action('assign',{dockId:dock.id}),
+     unloading(colleague,{action:'assign',dockId:dock.id,trip:other},randomUUID(),true)]);
    expect(attempts.filter(x=>x.status==='fulfilled')).toHaveLength(1);
    if(attempts[0].status==='rejected'){const next=await changeDock(actor,{name:'Doca B'});await action('assign',{dockId:next.id});}
    await action('position');await action('start',{checker:'Equipe A',team:'Turno A'});
@@ -61,16 +63,24 @@ describe('Pátio e conferência em PostgreSQL',()=>{
    const snapshot=await yard(actor) as any;
    expect(snapshot.sessions.find((s:any)=>s.trip===trip)).toMatchObject({expected:5,confirmed:4,progress:80,discrepancies:2,status:'released'});
  });
- it('propaga evento pelo SSE a um cliente conectado',async()=>{
-   const res:any=new EventEmitter(),messages:string[]=[];
-   res.set=()=>{};res.flushHeaders=()=>{};res.write=(s:string)=>messages.push(s);
-   res.end=()=>res.emit('close');
+ it('compartilha a consulta SSE e propaga eventos para as conexões da mesma filial',async()=>{
+   const query=vi.spyOn(db,'$queryRaw');
+   const clients=Array.from({length:2},()=>{
+     const res:any=new EventEmitter(),messages:string[]=[];
+     res.set=()=>{};res.flushHeaders=()=>{};res.write=(s:string)=>messages.push(s);
+     res.end=()=>res.emit('close');
+     return {res,messages};
+   });
    try{
-     await new SsaOperationsController().events({actor,session:{id:'',expiresAt:new Date(Date.now()+10000)}},res);
+     await Promise.all(clients.map(({res})=>new SsaOperationsController()
+       .events({actor,session:{id:'',expiresAt:new Date(Date.now()+10000)}},res)));
+     expect(query).toHaveBeenCalledTimes(1);
      const begin=Date.now();await changeDock(actor,{name:'Doca SSE'});
-     await expect.poll(()=>messages.filter(m=>m.includes('event: update')).length,{interval:40,timeout:2000}).toBe(2);
+     await expect.poll(()=>clients.map(({messages})=>messages.filter(m=>m.includes('event: update')).length),
+       {interval:40,timeout:2000}).toEqual([2,2]);
+     expect(clients[0].messages.at(-1)).toContain('"operations"');
      expect(Date.now()-begin).toBeLessThan(2000);
-   }finally{res.emit('close');}
+   }finally{for(const {res} of clients)res.emit('close');query.mockRestore();}
  });
 });
 describe('Agendamentos, responsabilidade e prioridade',()=>{
@@ -88,6 +98,22 @@ describe('Agendamentos, responsabilidade e prioridade',()=>{
    expect((await treatments(actor,ids[0]) as any).rows[0].status).toBe('analysis');
    await overridePriority(actor,{trip,priority:'P1',note:'Agendamento próximo'});
    expect(await palletLinks(actor,trip)).toEqual({rows:[]});
+ });
+ it('mostra no mês registros de todos os dias além do limite de paginação', async () => {
+   await db.$executeRaw`WITH seeded AS (
+     INSERT INTO ssa_appointments(branch_id,status,window_start,window_end,user_id)
+     SELECT ${actor.branchId}::uuid,'pending',t,t+interval '1 hour',${actor.id}::uuid
+     FROM generate_series('2026-12-01 08:00:00-03'::timestamptz,'2026-12-01 09:40:00-03'::timestamptz,interval '1 minute') t
+     RETURNING id
+   ) INSERT INTO ssa_appointment_documents(appointment_id,document_id)
+     SELECT id,${ids[0]}::uuid FROM seeded`;
+   await saveAppointment(actor,{documents:[ids[0]],status:'pending',
+     windowStart:'2026-12-02T08:00:00-03:00',windowEnd:'2026-12-02T09:00:00-03:00'});
+   const from='2026-12-01T00:00:00-03:00', to='2026-12-03T00:00:00-03:00';
+   expect(await appointments(actor,{calendar:'true',from,to})).toMatchObject({
+     total:102, rows:[], days:[{day:'2026-12-01',total:101},{day:'2026-12-02',total:1}],
+   });
+   expect(await appointments(actor,{day:'2026-12-01',page:2})).toMatchObject({total:101,rows:[expect.anything()]});
  });
 });
 describe('Conciliação Apisul',()=>{
@@ -173,6 +199,9 @@ it('TV contém viagens reais e progresso sem expor motorista, cliente ou tratame
  expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Descargas concluídas')!.value).toBe(1);
  expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Volumes conferidos nas descargas concluídas')!.value).toBe(4);
  expect(view.seconds).toBe(15);
+ expect(view.fleet.length).toBe(view.sections.find(s=>s.id==='tower')!.rows.length);
+ expect(view.metrics.find(m=>m.key==='trips')!.value).toBe(view.fleet.length);
+ expect(view.charts.stages.reduce((n,r)=>n+r.value,0)).toBe(view.fleet.length);
  const {writeSettings}=await import('./settings');
  await writeSettings(actor,{tvSeconds:30});expect((await television(actor.branchId)).seconds).toBe(30);
  await expect(writeSettings(actor,{tvSeconds:121})).rejects.toThrow();

@@ -1,10 +1,12 @@
-import './setup.mjs';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import EmbeddedPostgres from 'embedded-postgres';
 import dotenv from 'dotenv';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const prepared = process.argv.includes('--prepared');
+if (!prepared) await import('./setup.mjs');
 dotenv.config({ path: path.join(root, '.env'), quiet: true });
 const url = new URL(process.env.DATABASE_URL);
 if (!['127.0.0.1', 'localhost'].includes(url.hostname))
@@ -32,17 +34,19 @@ const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $
 await client.end();
 if (!existing.rows.length) await pg.createDatabase(name);
 console.log(
-  `PostgreSQL local em 127.0.0.1:${url.port}, banco ${name}. Ctrl+C para parar. Dados preservados em .local/postgres.`,
+  `PostgreSQL local em 127.0.0.1:${url.port}, banco ${name}.${prepared ? '' : ' Ctrl+C para parar.'} Dados preservados em .local/postgres.`,
 );
-for (const signal of ['SIGINT', 'SIGTERM'])
-  process.on(signal, async () => {
-    await pg.stop();
-    process.exit(0);
-  });
-process.on('message', async (message) => {
-  if (message === 'stop') {
-    await pg.stop();
-    process.exit(0);
-  }
-});
+let stopping=false;
+async function shutdown(){
+  if(stopping)return;
+  stopping=true;
+  if(process.platform==='win32'){
+    const ctl=path.join(root,'node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe');
+    execFileSync(ctl,['-D',databaseDir,'stop','-m','fast','-w','-t','120'],{windowsHide:true,stdio:'inherit'});
+  }else await pg.stop();
+  process.exit(0);
+}
+for(const signal of ['SIGINT','SIGTERM'])process.prependListener(signal,()=>void shutdown());
+process.on('message',message=>{if(message==='stop')void shutdown();});
+process.on('disconnect',()=>void shutdown());
 setInterval(() => {}, 60000);

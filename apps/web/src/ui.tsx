@@ -19,14 +19,17 @@ import {
   AlertCircle,
   ChevronDown,
   ArrowUpDown,
+  ArrowDown,
+  ArrowUp,
   Inbox,
   ChevronLeft,
   ChevronRight,
   Loader2,
 } from 'lucide-react';
-import { useReactTable, getCoreRowModel, flexRender, type ColumnDef } from '@tanstack/react-table';
+import { useReactTable, getCoreRowModel, flexRender, type CellContext, type HeaderContext, type RowData, type ColumnDef, type Table } from '@tanstack/react-table';
 import { labels, number } from './api';
 import { useDialogFocus } from './layout/useDialogFocus';
+import { useMediaQuery } from './layout/useMediaQuery';
 type Feedback = { toast: (message: string, error?: boolean) => void };
 const FeedbackContext = createContext<Feedback>({ toast: () => {} });
 export function FeedbackProvider({ children }: { children: ReactNode }) {
@@ -193,7 +196,7 @@ export function Empty({
         <Inbox size={28} />
       </div>
       <strong>{title}</strong>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {action}
     </div>
   );
@@ -284,6 +287,71 @@ export function Modal({
     </div>
   );
 }
+type SortState = { key: string; direction: 'asc' | 'desc' };
+declare module '@tanstack/react-table' {
+  interface ColumnMeta<TData extends RowData, TValue> {
+    renderRow?: (row: TData) => ReactNode;
+    headerContent?: ReactNode;
+    sortable?: boolean;
+  }
+}
+function DataCell({column,row,getValue}: CellContext<any,unknown>) {
+  const render=column.columnDef.meta?.renderRow;
+  return render ? render(row.original) : String(getValue() ?? '—');
+}
+export function ContentHeader({column}: HeaderContext<any,unknown>) {
+  return column.columnDef.meta?.headerContent;
+}
+export function dataColumn(key:string, title:string, renderRow?:(row:any)=>ReactNode, sortable=false): ColumnDef<any> {
+  return {accessorKey:key, header:title, cell:DataCell, meta:{renderRow,sortable}};
+}
+function SortIcon({ direction }: { direction?: SortState['direction'] }) {
+  const Icon = direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown;
+  return <Icon size={15} aria-hidden="true" />;
+}
+
+function MobileRecords({ table, sort, onSort }: {
+  table: Table<any>;
+  sort?: SortState;
+  onSort?: (key: string) => void;
+}) {
+  const headers = table.getFlatHeaders();
+  const select = headers.find(h => h.id === 'select');
+  return <div className="mobile-record-list">
+    <div className="mobile-record-tools">
+      {select && <label>{flexRender(select.column.columnDef.header, select.getContext())}Selecionar página</label>}
+      {onSort && headers.filter(h => h.column.columnDef.meta?.sortable).map(h =>
+        <button key={h.id} type="button" className="sort" onClick={() => onSort(h.id)}>
+          Ordenar por {String(h.column.columnDef.header).toLocaleLowerCase('pt-BR')}
+          <SortIcon direction={sort?.key === h.id ? sort.direction : undefined} />
+          {sort?.key === h.id && <span>({sort.direction === 'asc' ? 'crescente' : 'decrescente'})</span>}
+        </button>)}
+    </div>
+    {table.getRowModel().rows.map(row => {
+      const cells = row.getVisibleCells();
+      const render = (cell: typeof cells[number]) => flexRender(cell.column.columnDef.cell, cell.getContext());
+      const selection = cells.find(c => c.column.id === 'select');
+      const status = cells.find(c => ['status','active'].includes(c.column.id));
+      const actions = cells.find(c => c.column.id === 'actions');
+      const fields = cells.filter(c => c !== selection && c !== status && c !== actions);
+      const [primary, ...rest] = fields;
+      const highlights = rest.filter(c => ['name','pending','dueDate'].includes(c.column.id));
+      const more = rest.filter(c => !highlights.includes(c));
+      const facts = (items: typeof cells) => <dl>{items.map(c =>
+        <div key={c.id}><dt>{String(c.column.columnDef.header).toLocaleLowerCase('pt-BR')}</dt><dd>{render(c)}</dd></div>)}</dl>;
+      return <article className="mobile-record" key={row.id}>
+        <header>{selection && render(selection)}{primary && <div className="mobile-record-id">
+          <span>{String(primary.column.columnDef.header).toLocaleLowerCase('pt-BR')}</span><strong>{render(primary)}</strong>
+        </div>}{status && render(status)}</header>
+        {highlights.length > 0 && facts(highlights)}
+        {(more.length > 0 || actions) && <details><summary>Detalhes do registro</summary>
+          {more.length > 0 && facts(more)}{actions && render(actions)}
+        </details>}
+      </article>;
+    })}
+  </div>;
+}
+
 export function DataTable({
   columns,
   rows,
@@ -292,6 +360,8 @@ export function DataTable({
   onPage,
   loading,
   onSort,
+  sort,
+  empty,
   pageSize = 20,
 }: {
   columns: ColumnDef<any, any>[];
@@ -301,9 +371,12 @@ export function DataTable({
   onPage: (p: number) => void;
   loading?: boolean;
   onSort?: (key: string) => void;
+  sort?: SortState;
+  empty?: ReactNode;
   pageSize?: number;
 }) {
-  const table = useReactTable({ columns, data: rows, getCoreRowModel: getCoreRowModel() });
+  const mobile = useMediaQuery('(max-width: 720px)');
+  const table = useReactTable({ columns, data: rows, getCoreRowModel: getCoreRowModel(), getRowId: (row, index) => String(row.id ?? index) });
   if (loading) return <Skeleton variant="table"/>;
   const tableRows=table.getRowModel().rows;
   const deferred=tableRows.length>120;
@@ -311,17 +384,18 @@ export function DataTable({
   const batches=Array.from({length:Math.ceil(tableRows.length/size)},(_,i)=>tableRows.slice(i*size,(i+1)*size));
   return (
     <>
+      {!rows.length ? (empty ?? <Empty />) : mobile ? <MobileRecords key={page} table={table} sort={sort} onSort={onSort} /> :
       <div className="table-scroll shared-data-table" tabIndex={0} role="region" aria-label="Tabela de registros">
         <table>
           <thead>
             {table.getHeaderGroups().map((h) => (
               <tr key={h.id}>
                 {h.headers.map((c) => (
-                  <th key={c.id} scope="col">
-                    {onSort && c.column.columnDef.meta === 'sort' ? (
+                  <th key={c.id} scope="col" aria-sort={sort?.key === c.id ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}>
+                    {onSort && c.column.columnDef.meta?.sortable ? (
                       <button className="sort" type="button" onClick={() => onSort(c.id)}>
                         {flexRender(c.column.columnDef.header, c.getContext())}
-                        <ArrowUpDown size={12} />
+                        <SortIcon direction={sort?.key === c.id ? sort.direction : undefined} />
                       </button>
                     ) : (
                       flexRender(c.column.columnDef.header, c.getContext())
@@ -342,8 +416,7 @@ export function DataTable({
             ))}
           </tbody>)}
         </table>
-        {!rows.length && <Empty />}
-      </div>
+      </div>}
       <div className="table-footer">
         <span>
           {number(total)} registro{total === 1 ? '' : 's'} · Página {page} de{' '}

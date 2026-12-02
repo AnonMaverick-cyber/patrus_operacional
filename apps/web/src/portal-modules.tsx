@@ -1,4 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useMediaQuery } from './layout/useMediaQuery';
+import { Select } from './ui';
 import { ArrowRight, Boxes, Home, Settings, ShieldCheck, RadioTower, ChartNoAxesCombined, Plug } from 'lucide-react';
 import { can, type User } from './api';
 import './portal-modules.css';
@@ -50,11 +52,21 @@ export function accessibleModules(user: User) {
 }
 export function ModuleNav({user}:{user:User}) {
   const {pathname:originalPath}=useLocation();
-  const pathname=originalPath.startsWith('/operacional/documentos/')?'/operacional/documentos':originalPath;
+  const navigate=useNavigate();
+  const compact=useMediaQuery('(max-width: 720px)');
+  const pathname=originalPath.startsWith('/operacional/documentos/')?'/operacional/documentos':originalPath.startsWith('/operacional/viagens/')?'/operacional/torre':originalPath;
   const modules=accessibleModules(user);
   const active=modules.find(m=>m.sections.some(s=>s.pages.some(p=>p[0]===pathname)));
   if (!active || active.key==='home') return null;
   const current=active.sections.find(s=>s.pages.some(p=>p[0]===pathname))!;
+  if(compact)return <nav className="module-navigation module-jump" aria-label={'Navegação de '+active.label}>
+    <label htmlFor="module-page"><active.icon size={16} aria-hidden="true"/>{active.label}</label>
+    <Select id="module-page" value={pathname} onChange={event=>navigate(event.target.value)}>
+      {active.sections.map(section=><optgroup key={section.label} label={section.label}>
+        {section.pages.map(([path,title])=><option key={path} value={path}>{title}</option>)}
+      </optgroup>)}
+    </Select>
+  </nav>;
   return <div className="module-navigation"><div className="module-caption"><active.icon size={18}/><strong>{active.label}</strong><span>· {user.branch.name} — {user.branch.code}</span></div>
     <nav aria-label={'Abas de '+active.label} className="module-tabs">{active.sections.map(s=><Link key={s.label} aria-current={s===current?'page':undefined} to={s.pages[0][0]}>{s.label}</Link>)}</nav>
     {current.pages.length>1 && <nav className="module-subnav" aria-label={'Opções de '+current.label}>{current.pages.filter(p=>p[1]!==current.label).map(p=><Link key={p[0]} aria-current={p[0]===pathname?'page':undefined} to={p[0]}>{p[1]}</Link>)}</nav>}</div>;

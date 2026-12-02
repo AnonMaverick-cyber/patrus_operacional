@@ -47,7 +47,8 @@ class Errors implements ExceptionFilter {
             : 'Não foi possível concluir a operação.';
     if (status === 500)
       console.error(
-        JSON.stringify({ level: 'error', event: 'request_failed', code: error.code || error.name }),
+        JSON.stringify({ level: 'error', event: 'request_failed', code: error.code || error.name,
+          databaseCode: error.code === 'P2010' && /^[A-Z0-9]{5}$/.test(String(error.meta?.code)) ? error.meta.code : undefined }),
       );
     const detail = error instanceof HttpException ? error.getResponse() : null;
     res.status(status).json({
@@ -82,6 +83,7 @@ class Errors implements ExceptionFilter {
   providers: [{ provide: APP_GUARD, useClass: AuthGuard }, BackgroundJobs],
 })
 export class AppModule {}
+const nativeServer = process.argv.includes('--native-server');
 export async function createApp() {
   const httpsOptions =
     process.env.TLS_CERT_PATH && process.env.TLS_KEY_PATH
@@ -93,14 +95,15 @@ export async function createApp() {
   const app = await NestFactory.create(AppModule, {
     logger: process.env.VITEST
       ? false
-      : config.development
+      : config.development && !nativeServer
         ? ['error', 'warn', 'log']
         : ['error', 'warn'],
     bodyParser: false,
     httpsOptions,
   });
   app.setGlobalPrefix('api');
-  const servesHttps = Boolean(httpsOptions) || config.production;
+  if (config.trustProxy) app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxy);
+  const servesHttps = config.secureCookie;
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -140,7 +143,7 @@ export async function createApp() {
     }
   });
   app.useGlobalFilters(new Errors());
-  if (config.development) {
+  if (config.development && ['127.0.0.1', 'localhost', '::1'].includes(process.env.API_HOST || '127.0.0.1')) {
     const doc = SwaggerModule.createDocument(
       app,
       new DocumentBuilder()
@@ -173,7 +176,11 @@ async function main() {
   await initialize();
   const app = await createApp();
   await app.listen(config.port, process.env.API_HOST || '127.0.0.1');
-  console.log(`API disponível na porta ${config.port}.`);
+  if (nativeServer) {
+    console.log(`\nPortal disponível em ${config.url}\nEscuta: ${process.env.API_HOST}:${config.port}\nCtrl+C para encerrar.\n`);
+  } else {
+    console.log(`API disponível na porta ${config.port}.`);
+  }
 }
 if (require.main === module)
   main().catch(() => {

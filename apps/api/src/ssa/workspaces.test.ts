@@ -5,10 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import * as XLS from '@e965/xlsx';
 
-dotenv.config({path:'../../.env',quiet:true});
 const url=new URL(process.env.DATABASE_URL!);
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw new Error('Testes exigem banco local.');
 const schema='ssa_workspace_test_'+randomUUID().replaceAll('-','');
@@ -43,6 +41,12 @@ it('agrega distribuição sem transformar expedição em entrega e mantém pesqu
   const result=await distribution(actor.branchId,{q:'Motorista local'});
   expect(result.summary).toMatchObject({documents:2,volumes:7,delivered:1,pending:1,drivers:1,vehicles:1});
   expect(result.items[0]).toMatchObject({driver:'Motorista local',documents:2,delivered:1,pending:1});
+  expect(result.items[0]).not.toHaveProperty('goodsValue');
+  await db.$executeRaw`UPDATE logistics_documents SET data=data||'{"AF":100.15,"AA":5.50,"AB":1.10}'::jsonb WHERE branch_id=${actor.branchId}::uuid`;
+  const financial=await distribution(actor.branchId,{q:'Motorista local'},true);
+  expect(Number(financial.items[0].goodsValue)).toBe(200.3);
+  expect(Number(financial.items[0].freight)).toBe(11);
+  expect(Number(financial.items[0].taxes)).toBe(2.2);
   expect((await distribution(other.branchId,{})).total).toBe(0);
 });
 it('vincula confirmação ao conteúdo conferido e preserva CNPJ e classificações literais',async()=>{
@@ -61,6 +65,7 @@ it('edita procedimentos sem alterar OCC original e rejeita atualização antiga 
   const payload={procedure:'Conferir janela com responsável.',schedulingRequired:true,revision:store.revision};
   await expect(updateCustomer(other,store.id,payload)).rejects.toThrow();
   await updateCustomer(actor,store.id,payload);
+  expect((await customers(actor.branchId)).documents[0].scheduling).toBe(2);
   await expect(updateCustomer(actor,store.id,payload)).rejects.toThrow('atualizada');
   const file=path.join(dir,'lojas.xlsx'),preview=await importCustomers(actor,file,'lojas.xlsx');
   await importCustomers(actor,file,'lojas.xlsx',true,preview.previewHash);
@@ -108,4 +113,44 @@ it('pagina todos os agendamentos no intervalo e avalia risco além dos primeiros
   expect((await appointments(other,{day:'2026-11-24'})).total).toBe(0);
   expect((await appointments(actor,{day:'2026-11-23'})).total).toBe(0);
   await expect(appointments(actor,{from:'2026-11-24T00:00:00Z',to:'2026-11-23T00:00:00Z'})).rejects.toThrow('Intervalo');
+});
+it.skipIf(!process.env.SSA_AGENDA_REFERENCE)('confere os seis campos da referência e reimporta sem duplicar estabelecimentos',async()=>{
+  const file=process.env.SSA_AGENDA_REFERENCE!;
+  const preview=await importCustomers(actor,file,'referencia.xlsm');
+  expect(preview.count).toBe(195);expect(preview.occurrenceRows).toBe(144);
+  expect(preview.catalog?.cargo).toBe(233);expect(preview.catalog?.warnings).toHaveLength(2);
+  await importCustomers(actor,file,'referencia.xlsm',true,preview.previewHash);
+  await importCustomers(actor,file,'referencia.xlsm',true,preview.previewHash);
+  const [result]=await db.$queryRaw<{documents:number;complete:number}[]>`SELECT count(*)::int documents,count(*) FILTER(WHERE agenda_source ?& ARRAY['cnpj','name','address','contact','requirement','channel'])::int complete FROM ssa_customer_procedures WHERE branch_id=${actor.branchId}::uuid AND agenda_source IS NOT NULL`;
+  expect(result).toEqual({documents:195,complete:195});
+  const {occurrenceSource}=await import('./occurrence-source');
+  expect(await occurrenceSource(actor.branchId,{state:'closed'})).toMatchObject({total:144});
+  expect(await occurrenceSource(other.branchId,{})).toMatchObject({total:0});
+  expect(await occurrenceSource(actor.branchId,{state:'open'})).toMatchObject({total:0});
+  const [reference]=await db.$queryRaw<{data:Record<string,string>}[]>`SELECT data FROM ssa_occurrence_source_rows WHERE data->>'Numero NF' IS NOT NULL LIMIT 1`;
+  const candidate={E:String(reference.data['Número']),G:'CT-e',C:reference.data['Filial de Emissão'],AJ:String(reference.data['Numero NF'])};
+  const insert=(key:string)=>db.$queryRaw<{id:string}[]>`INSERT INTO logistics_documents(branch_id,composite_key,data,reference_at) VALUES(${actor.branchId}::uuid,${key},${JSON.stringify(candidate)}::jsonb,now()) RETURNING id`;
+  const [target]=await insert('ocorrencia-serie-1');
+  const {documentOccurrenceSource}=await import('./occurrence-source');
+  expect((await documentOccurrenceSource(actor.branchId,target.id)).length).toBeGreaterThan(0);
+  await insert('ocorrencia-serie-2');
+  expect(await documentOccurrenceSource(actor.branchId,target.id)).toEqual([]);
+});
+
+it('cruza região, múltiplas filiais atuais e vencimento entre matriz e lista',async()=>{
+  const {warehouse}=await import('./workspaces');
+  const {documents}=await import('./queries');
+  const {bahiaDay}=await import('./deadlines');
+  for(const [i,branch,region] of [[1,'Norte','Litoral'],[2,'Sul','Litoral'],[3,'Oeste','Litoral'],[4,'Sul','Interior']] as const){
+    await document('REG-'+i,'Pendente',i);
+    await db.$executeRaw`UPDATE logistics_documents SET data=data||${JSON.stringify({AE:branch,BA:region,X:bahiaDay()})}::jsonb WHERE branch_id=${actor.branchId}::uuid AND composite_key=${'REG-'+i}`;
+  }
+  const scope={filter:'open',serviceRegion:'Litoral',currentBranches:JSON.stringify(['Norte','Sul']),warehouseDeadline:'d0'};
+  const board=await warehouse(actor.branchId,{...scope,regional:'1'});
+  expect(board.rows.map((r:any)=>r.branch).sort()).toEqual(['Norte','Sul']);
+  expect(board.rows.every((r:any)=>r.d0===1)).toBe(true);
+  const list=await documents(actor.branchId,scope);
+  expect(list.totals).toMatchObject({total:2,volumes:3});
+  expect((await documents(other.branchId,scope)).total).toBe(0);
+  await expect(documents(actor.branchId,{currentBranches:'{'})).rejects.toThrow('filiais');
 });

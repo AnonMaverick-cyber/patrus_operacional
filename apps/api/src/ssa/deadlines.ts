@@ -25,11 +25,24 @@ export const stageLabel=sql`CASE stage WHEN 'arrived' THEN 'Aguardando descarreg
 export function facts(branchId: string, day: string, horizon: number, mode: unknown='updated') {
   if(!['updated','original','comparison'].includes(String(mode)))throw new BadRequestException('Referência de prazo inválida.');
   const selected=mode==='original'?sql`nullif(data->>'W','')`:sql`due`;
-  return sql`WITH dated AS (SELECT f.*,customer_rule.priority AS "customerRulePriority",customer_rule.reason AS "customerRuleReason",${selected} AS selected_due,left(${selected},10)::date-${day}::date AS days,
+  return sql`WITH dated AS (SELECT f.*,coalesce(procedure.scheduling_required, CASE WHEN upper(procedure.agenda_source->>'requirement')='OBRIGATÓRIO' THEN true END) AS "requiresAppointment",coalesce(vehicle_rules.lookup->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g'),catalog.vehicles->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g')) AS "vehicleBase",coalesce(customer_rule.cargo,catalog.cargo->>regexp_replace(f.data->>'O','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'Q','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'M','[^0-9]','','g')) AS cargo,coalesce(customer_rule.channel,nullif(procedure.agenda_source->>'channel','')) AS channel,customer_rule.operation,CASE WHEN NOT delivered THEN customer_rule.priority END AS "customerRulePriority",CASE WHEN NOT delivered THEN customer_rule.reason END AS "customerRuleReason",${selected} AS selected_due,left(${selected},10)::date-${day}::date AS days,
     ${stageLabel} AS "localStatus" FROM ssa_document_facts f
-    LEFT JOIN LATERAL(SELECT r->>'priority' priority,r->>'reason' reason FROM jsonb_array_elements(coalesce((SELECT value->'customerPriorities' FROM system_settings WHERE key=${'ssa-rules:'+branchId}),'[]'::jsonb)) r
-     WHERE r->>'active'='true' AND r->>'document'=regexp_replace(f.data->>(CASE r->>'party' WHEN 'payer' THEN 'J' WHEN 'sender' THEN 'M' WHEN 'recipient' THEN 'O' ELSE 'Q' END),'[^0-9]','','g') ORDER BY r->>'priority',r->>'reason' LIMIT 1) customer_rule ON NOT f.delivered
-    WHERE branch_id=${branchId}::uuid),
+    LEFT JOIN ssa_customer_procedures procedure ON procedure.branch_id=f.branch_id
+      AND procedure.cnpj=regexp_replace(f.data->>'O','[^0-9]','','g')
+    LEFT JOIN (SELECT value->'cargo' cargo,value->'vehicles' vehicles FROM system_settings WHERE key=${'ssa-warehouse-catalog:'+branchId}) catalog ON true
+    CROSS JOIN (SELECT jsonb_object_agg(v->>'plate',v->>'base') lookup FROM system_settings s CROSS JOIN LATERAL jsonb_array_elements(s.value->'vehicles') v WHERE s.key=${'ssa-rules:'+branchId}) vehicle_rules
+    CROSS JOIN (SELECT jsonb_object_agg((r->>'party')||':'||(r->>'document'),r) lookup
+      FROM system_settings s CROSS JOIN LATERAL jsonb_array_elements(s.value->'customerPriorities') r
+      WHERE s.key=${'ssa-rules:'+branchId} AND r->>'active'='true') rules
+    LEFT JOIN LATERAL(SELECT min(r->>'priority') priority,
+      (array_agg(r->>'reason' ORDER BY r->>'priority',r->>'reason'))[1] reason,
+      (array_agg(r->>'cargo' ORDER BY rank) FILTER (WHERE nullif(r->>'cargo','') IS NOT NULL))[1] cargo,
+      (array_agg(r->>'channel' ORDER BY rank) FILTER (WHERE nullif(r->>'channel','') IS NOT NULL))[1] channel,
+      (array_agg(r->>'operation' ORDER BY rank) FILTER (WHERE nullif(r->>'operation','') IS NOT NULL))[1] operation
+      FROM (VALUES (1,'recipient:','O'),(2,'receiver:','Q'),(3,'sender:','M'),(4,'payer:','J')) party(rank,prefix,column_name)
+      CROSS JOIN LATERAL (SELECT rules.lookup->(prefix||regexp_replace(f.data->>column_name,'[^0-9]','','g')) r) matched
+      WHERE r IS NOT NULL) customer_rule ON rules.lookup IS NOT NULL
+    WHERE f.branch_id=${branchId}::uuid),
   facts AS (SELECT dated.*,
    CASE WHEN delivered THEN 'delivered' WHEN days IS NULL THEN 'none' WHEN days<0 THEN 'overdue'
         WHEN days<=${horizon} THEN concat('d',days) ELSE 'other' END AS bucket,
@@ -43,8 +56,8 @@ const open = sql`NOT delivered AND NOT missing AND NOT historical_only`;
 export const filters:Record<string,Prisma.Sql> = {
   open,cte:sql`type='CT-e'`,rps:sql`type='RPS'`,overdue:sql`days<0`,today:sql`days=0`,
   tomorrow:sql`days=1`,next3:sql`days BETWEEN 1 AND 3`,next7:sql`days BETWEEN 1 AND 7`,
-  noDeadline:sql`days IS NULL`,changed:sql`data->>'W' IS DISTINCT FROM data->>'X' AND nullif(data->>'X','') IS NOT NULL`,
-  occurrence:sql`occurrence IS NOT NULL`,scheduling:sql`scheduling AND scheduled IS NULL`,
+  noStatus:sql`nullif(trim(status),'') IS NULL`,noDeadline:sql`days IS NULL`,changed:sql`data->>'W' IS DISTINCT FROM data->>'X' AND nullif(data->>'X','') IS NOT NULL`,
+  occurrence:sql`occurrence IS NOT NULL`,scheduling:sql`(scheduling OR "requiresAppointment" IS TRUE) AND scheduled IS NULL`,
   ssa:sql`branch ~* '(^SSA$|[-–—] *SSA$)'`,otherBranch:sql`branch !~* '(^SSA$|[-–—] *SSA$)'`,
   transfer:sql`status='Em Transferência' AND stage IS NULL`,waiting:sql`stage IN ('arrived','assigned','positioned') OR (stage IS NULL AND status='Aguardando Descarregamento')`,
   unloading:sql`stage IN ('unloading','paused') OR (stage IS NULL AND status='Em Descarregamento')`,
@@ -61,6 +74,19 @@ export const filters:Record<string,Prisma.Sql> = {
 };
 export function conditions(q:any) {
   const and:Prisma.Sql[]=[];
+  if(q.currentBranches){
+    let branches:unknown;
+    try { branches=JSON.parse(String(q.currentBranches)); } catch { throw new BadRequestException('Seleção de filiais inválida.'); }
+    if(!Array.isArray(branches)||branches.length>200||branches.some(v=>typeof v!=='string'||v.length>240))throw new BadRequestException('Seleção de filiais inválida.');
+    if(branches.length)and.push(sql`coalesce(branch,'')=ANY(${branches}::text[])`);
+  }
+  if(q.noServiceRegion==='1')and.push(sql`nullif(trim(data->>'BA'),'') IS NULL`);
+  else if(q.serviceRegion)and.push(sql`data->>'BA'=${String(q.serviceRegion)}`);
+  if(q.warehouseDeadline){
+    const windows:Record<string,Prisma.Sql>={overdue:sql`days<0`,none:sql`days IS NULL`,d0:sql`days=0`,d1:sql`days=1`,d2:sql`days=2`,d3:sql`days=3`};
+    if(!Object.hasOwn(windows,q.warehouseDeadline))throw new BadRequestException('Seleção de prazo inválida.');
+    and.push(windows[q.warehouseDeadline]);
+  }
   if(q.filter){
     if (!Object.hasOwn(filters,q.filter)) throw new BadRequestException('Filtro de documentos inválido.');
     if(q.filter==='missing')and.push(sql`missing OR historical_only`);
@@ -82,6 +108,10 @@ export function conditions(q:any) {
     const predicate=sql`left(selected_due,10)=ANY(${dates.map(checkedDay)}::text[])`;
     and.push(q.sliceDates?predicate:sql`NOT (${predicate})`);
   }
+  if(q.vehicleBase)and.push(sql`"vehicleBase"=${String(q.vehicleBase)}`);
+  if(q.cargo)and.push(sql`cargo=${String(q.cargo)}`);
+  if(q.channel)and.push(sql`channel=${String(q.channel)}`);
+  if(q.operation)and.push(sql`operation=${String(q.operation)}`);
   if(q.measureType)and.push(sql`type=${String(q.measureType)}`);
   if(q.measureFilter==='scheduled')and.push(sql`scheduled IS NOT NULL`);
   if(q.measureFilter==='critical')and.push(sql`priority IN ('P0','P1')`);
@@ -93,8 +123,8 @@ export function conditions(q:any) {
   if(q.documentNumber)and.push(sql`number ILIKE ${'%'+String(q.documentNumber).slice(0,100)+'%'}`);
   if(q.occurrenceText)and.push(sql`occurrence ILIKE ${'%'+String(q.occurrenceText).slice(0,150)+'%'}`);
   if(q.appointment==='confirmed')and.push(sql`scheduled IS NOT NULL`);
-  if(q.appointment==='pending')and.push(sql`scheduling AND scheduled IS NULL`);
-  if(q.appointment==='none')and.push(sql`NOT scheduling AND scheduled IS NULL`);
+  if(q.appointment==='pending')and.push(sql`(scheduling OR "requiresAppointment" IS TRUE) AND scheduled IS NULL`);
+  if(q.appointment==='none')and.push(sql`NOT scheduling AND "requiresAppointment" IS NOT TRUE AND scheduled IS NULL`);
   if(q.withVolumes==='true')and.push(sql`volumes>0`);
   if(q.priority)and.push(sql`priority=${String(q.priority)}`);
   if(q.treatment){
@@ -107,16 +137,27 @@ export function conditions(q:any) {
   if(q.status) and.push(sql`status=${String(q.status)}`);
   if(q.branch) and.push(sql`branch=${String(q.branch)}`);
   if(q.type) and.push(sql`type=${String(q.type)}`);
-  if(q.distributionScope==='1')and.push(sql`status IN ('Distribuído','Em Trânsito','Aguardando Distribuição','Aguardando Redistribuição','Aguardando Distribuição Agendada')`);
+  if(q.distributionScope==='1')and.push(sql`status IN ('Distribuído','Em Trânsito','Aguardando Distribuição','Aguardando Redistribuição','Aguardando Distribuição Agendada','Aguardando Redistribuição Agendada')`);
   if(q.distributionDriver!==undefined)and.push(sql`coalesce(nullif(data->>'AY',''),nullif(data->>'BD',''),'Não informado')=${String(q.distributionDriver)}`);
   if(q.distributionVehicle!==undefined)and.push(sql`coalesce(data->>'AX','')=${String(q.distributionVehicle)}`);
   if(q.distributionRegion!==undefined)and.push(sql`coalesce(data->>'BA','')=${String(q.distributionRegion)}`);
   if(q.distributionTrip!==undefined)and.push(sql`coalesce(trip,'')=${String(q.distributionTrip)}`);
-  for(const [key,column] of [['driver','BD'],['tractor','BC'],['line','BF'],['origin','C'],['destination','U'],['client','N'],['epp','K']] as const){
+  for(const [key,column] of [['driver','BD'],['tractor','BC'],['line','BF'],['origin','C'],['destination','U'],['client','N'],['epp','K'],['payer','I'],['sender','L'],['receiver','P'],['city','S'],['neighborhood','R'],['uf','T'],['region','BA']] as const){
     if(q[key])and.push(sql`data->>${column} ILIKE ${'%'+String(q[key]).slice(0,150)+'%'}`);
   }
   if(q.trailer)and.push(sql`concat_ws(' ',data->>'BG',data->>'BH') ILIKE ${'%'+String(q.trailer).slice(0,150)+'%'}`);
   if(q.vehicle)and.push(sql`concat_ws(' ',data->>'BC',data->>'BG',data->>'BH') ILIKE ${'%'+String(q.vehicle).slice(0,150)+'%'}`);
+  for(const [key,column] of [['delivery','Y'],['arrival','BE']] as const){
+    if(q[key+'From'])and.push(sql`left(data->>${column},10)::date>=${checkedDay(q[key+'From'])}::date`);
+    if(q[key+'To'])and.push(sql`left(data->>${column},10)::date<=${checkedDay(q[key+'To'])}::date`);
+  }
+  for(const [key,column] of [['weight','AG'],['volumes','AI']] as const){
+    for(const bound of ['Min','Max']){
+      const value=q[key+bound];if(value==null||value==='')continue;
+      if(!/^\d+(?:\.\d+)?$/.test(String(value))||!Number.isFinite(Number(value)))throw new BadRequestException('Limite de peso ou volumes inválido.');
+      and.push(bound==='Min'?sql`(data->>${column})::numeric>=${String(value)}::numeric`:sql`(data->>${column})::numeric<=${String(value)}::numeric`);
+    }
+  }
   if(q.from)and.push(sql`left(data->>'V',10)::date>=${checkedDay(q.from)}::date`);
   if(q.to)and.push(sql`left(data->>'V',10)::date<=${checkedDay(q.to)}::date`);
   if(q.clientCnpj) and.push(sql`regexp_replace(data->>'O','[^0-9]','','g')=${String(q.clientCnpj).replace(/\D/g,'')}`);
@@ -124,7 +165,7 @@ export function conditions(q:any) {
   if(q.q) and.push(sql`concat_ws(' ',number,trip,data->>'AJ',data->>'BC',data->>'BG',data->>'BH',branch,data->>'N') ILIKE ${'%'+String(q.q).slice(0,150)+'%'}`);
   return and.length ? sql`WHERE ${Prisma.join(and,' AND ')}` : Prisma.empty;
 }
-export const documentColumns=sql`id,number,series,type,status,"localStatus",branch,trip,selected_due AS due,data->>'W' AS "originalDue",data->>'X' AS "currentDue",data->>'AJ' AS invoice,data->>'N' AS customer,data->>'S' AS city,data->>'R' AS neighborhood,scheduled,assignee_id AS "assigneeId",treatment,bucket,volumes,weight::float8,occurrence,priority,"customerRulePriority","customerRuleReason",physical,missing,days,
+export const documentColumns=sql`data->>'BA' AS region,"requiresAppointment","vehicleBase",cargo,channel,operation,id,number,series,type,status,"localStatus",branch,trip,selected_due AS due,data->>'W' AS "originalDue",data->>'X' AS "currentDue",data->>'AJ' AS invoice,data->>'N' AS customer,data->>'S' AS city,data->>'R' AS neighborhood,scheduled,assignee_id AS "assigneeId",treatment,bucket,volumes,weight::float8,occurrence,priority,"customerRulePriority","customerRuleReason",physical,missing,days,
  data->>'N' AS recipient,data->>'X' AS "updatedDue",
  CASE WHEN NOT delivered AND selected_due ~ 'T[0-9]{2}:[0-9]{2}' AND substring(selected_due,12,8)<>'00:00:00' THEN
    CASE WHEN (selected_due::timestamp AT TIME ZONE 'America/Bahia')<now() THEN 'Horário de prazo ultrapassado'

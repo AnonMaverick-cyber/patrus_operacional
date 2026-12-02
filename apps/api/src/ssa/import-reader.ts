@@ -35,6 +35,13 @@ function cellValue(value: any, format?: string): unknown {
   return value ?? null;
 }
 type SourceRow = { row: number; cells: unknown[]; date1904?: boolean };
+function sourceNumber(value:unknown){
+  if(typeof value==='number')return value;
+  const text=String(value??'').trim();
+  if(!text)return NaN;
+  if(/^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d+$/.test(text))return Number(text.replace(/\./g,'').replace(',','.'));
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)?Number(text):NaN;
+}
 async function* fileRows(file: string, extension: string,sheetName?:string): AsyncGenerator<SourceRow> {
   if (extension === 'xlsx' || extension === 'xlsm') {
     yield* readXlsx(file,sheetName);
@@ -60,6 +67,7 @@ async function* fileRows(file: string, extension: string,sheetName?:string): Asy
     for (let i = 0; i <= range.e.r; i++) {
       const cells = Array.from({length:range.e.c+1},(_,index)=>XLS.utils.encode_col(index)).map((c) => {
         const v = sheet[c + (i + 1)];
+        ensure(v?.t!=='e'&&(!v?.f||v.v!=null),'Célula com erro ou fórmula sem resultado na linha '+(i+1)+', coluna '+c+'.');
         return cellValue(v?.v, v?.z as string);
       });
       yield { row: i + 1, cells, date1904: book.Workbook?.WBProps?.date1904 };
@@ -76,7 +84,7 @@ async function* fileRows(file: string, extension: string,sheetName?:string): Asy
   for await (const cells of stream) yield { row: ++n, cells };
 }
 
-function localDate(value: unknown, date1904: boolean) {
+export function localDate(value: unknown, date1904: boolean) {
   if (value instanceof Date) return value.toISOString().slice(0, 19);
   if (typeof value === 'number') {
     const d = XLS.SSF.parse_date_code(value, { date1904 });
@@ -121,6 +129,10 @@ export async function* readLogistics(file: string, extension: string,sheetName?:
   let header = false;
   let layout!:ReturnType<typeof logisticsLayout>;
   let sourceHeader:unknown[]=[];
+  let sourceRows=0,sourceVolumes=0,totalRow=0;
+  let indices:number[]=[];
+  let unnamed:number[]=[];
+  let extraFields:{key:string;label:string;index:number;sourceColumn:string}[]=[];
   for await (const { row, cells: sourceCells, date1904 } of fileRows(file, extension,sheetName)) {
     if(!sourceCells.some(c=>c!=null&&c!==''))continue;
     if (!header) {
@@ -128,46 +140,66 @@ export async function* readLogistics(file: string, extension: string,sheetName?:
       if(!sourceCells.some(c=>normal(c)==='DOCUMENTO LOGISTICA'))continue;
       sourceHeader=sourceCells;
       layout=logisticsLayout(sourceCells,headers,columns);
+      indices=columns.map(c=>layout.map.get(c)??-1);
+      unnamed=Array.from({length:sourceCells.length},(_,i)=>i).filter(i=>!normal(sourceCells[i]));
+      extraFields=layout.extra.map(c=>({...c,key:normal(c.label),sourceColumn:XLS.utils.encode_col(c.index)}));
+      const extraLabels=extraFields.map(c=>c.key);
+      for(const field of extraFields)if(extraLabels.indexOf(field.key)!==extraLabels.lastIndexOf(field.key))field.key+=' ['+field.sourceColumn+']';
+      ensure(new Set(extraFields.map(c=>c.key)).size===extraFields.length,'Identificação ambígua das colunas adicionais.');
       header = true;
       yield {row,kind:'schema',layout:{columns:sourceCells.length,recognized:layout.present.length,missing:layout.missing,extra:layout.extra.map(c=>({column:XLS.utils.encode_col(c.index),label:c.label})),invoiceDetail:sourceCells.some(v=>normal(v)==='SERIE NF')&&sourceCells.some(v=>normal(v)==='DATA EMISSAO NF'),sheet:sheetName}};
       continue;
     }
-    if(sourceCells.length===sourceHeader.length&&sourceHeader.every((v,i)=>normal(v)===normal(sourceCells[i]))){
-      yield { row, kind: 'header' };
+    const cells=indices.map(i=>sourceCells[i]??null);
+    ensure(!totalRow,'Foram encontrados dados depois do total da linha '+totalRow+'. Confira os blocos do relatório.');
+    if (!['CTE','RPS'].includes(normal(cells[6]).replace(/[- ]/g,'')) &&
+        sourceCells.some(c=>normal(c)==='DOCUMENTO LOGISTICA')){
+      ensure(sourceCells.length===sourceHeader.length&&Array.from(sourceHeader).every((v,i)=>normal(v)===normal(sourceCells[i])),
+        'A ordem ou o conteúdo do cabeçalho mudou na linha '+row+'. Uniformize os blocos ou envie cada um separadamente.');
+      yield {row,kind:'header'};
       continue;
     }
-    const cells=columns.map(c=>layout.map.has(c)?sourceCells[layout.map.get(c)!]:null);
+    const populated=(v:unknown)=>v!=null&&v!=='';
+    ensure(!unnamed.some(i=>populated(sourceCells[i]))&&!sourceCells.slice(sourceHeader.length).some(populated),
+      'A linha '+row+' contém dados em coluna sem cabeçalho.');
     if (
       cells[0] != null &&
       cells[34] != null &&
       cells.every((v, i) => v == null || v === '' || [0, 26, 27, 31, 32, 33, 34].includes(i)) &&
       (/^TOTAL/.test(normal(cells[0])) || /^\d+$/.test(String(cells[0])))
     ) {
+      const quantity=sourceNumber(cells[34]);
+      ensure(Number.isSafeInteger(quantity)&&quantity===sourceVolumes,
+        'Total de volumes divergente na linha '+row+'. Confira as quantidades das linhas de origem.');
+      if(/^\d+$/.test(String(cells[0]).trim()))ensure(Number(cells[0])===sourceRows,
+        'Contagem de linhas divergente no total da linha '+row+'. Confira se a exportação está completa.');
+      totalRow=row;
       yield { row, kind: 'total' };
       continue;
     }
+    sourceRows++;
+    if(cells[34]!=null&&cells[34]!=='')sourceVolumes+=sourceNumber(cells[34]);
     if (normal(cells[20]) && !['SALVADOR - SSA', 'SSA'].includes(normal(cells[20]))) {
       yield { row, kind: 'outside' };
       continue;
     }
     try {
       ensure(cells.length <= 65 && cells[20], 'Estrutura ou filial de entrega inválida.');
+      ensure(cells[29] == null || typeof cells[29] === 'string', 'Tipo inválido para o status do documento.');
+      if (typeof cells[29] === 'string') cells[29] = cells[29].trim() || null;
       const data: StageRow['data'] = {};
       for (let i = 0; i < 65; i++) {
         const k = columns[i],
           v = cells[i];
+        ensure(v==null||typeof v!=='object'||v instanceof Date,'Erro de célula ou fórmula sem resultado em '+k+'.');
         if (v == null || v === '') {
           data[k] = null;
           continue;
         }
         if (dates.has(k)) data[k] = localDate(v, Boolean(date1904));
         else if (quantities.has(k)) {
-          const s = String(v).trim();
-          const n =
-            typeof v === 'number'
-              ? v
-              : Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
-          ensure(s.length > 0 && Number.isFinite(n), 'Número inválido em ' + k + '.');
+          const n=sourceNumber(v);
+          ensure(Number.isFinite(n), 'Número inválido em ' + k + '.');
           data[k] = n;
         } else {
           ensure(
@@ -199,7 +231,7 @@ export async function* readLogistics(file: string, extension: string,sheetName?:
           access_key: parts[3] === 'CTE' && validFiscalKey(fiscal) ? fiscal : null,
           data,
           source_fields:layout.present,
-          source_extra:Object.fromEntries(layout.extra.map(c=>[normal(c.label),{label:c.label,sourceColumn:XLS.utils.encode_col(c.index),value:sourceCells[c.index]??null}])),
+          source_extra:Object.fromEntries(extraFields.map(c=>[c.key,{label:c.label,sourceColumn:c.sourceColumn,value:sourceCells[c.index]??null}])),
         },
       };
     } catch (e: any) {

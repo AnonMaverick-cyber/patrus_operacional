@@ -3,7 +3,8 @@ import { db, transaction } from '../db';
 import { Actor, authorize } from '../access';
 import { audit } from '../ledger';
 import { ensure, parse, uuid } from '../validation';
-import { bahiaDay, checkedDay, facts, paging } from './deadlines';
+import { bahiaDay, checkedDay, conditions, facts, paging } from './deadlines';
+import { readOccurrenceSource } from './occurrence-source';
 import { readXlsx } from './import-xlsx';
 import path from 'node:path';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -13,14 +14,17 @@ import { z } from 'zod';
 import { config } from '../config';
 const sql=Prisma.sql;
 
-export async function distribution(branch:string,q:any):Promise<{items:any[];total:number;page:number;pageSize:number;day:string;summary:Record<string,number>}> {
+export async function distribution(branch:string,q:any,includeFinancial=false):Promise<{items:any[];total:number;page:number;pageSize:number;day:string;summary:Record<string,number>}> {
   const {page,pageSize}=paging(q),needle=String(q.q||'').trim().slice(0,150);
   const prefix=facts(branch,bahiaDay(),7);
-  const where=sql`WHERE NOT missing AND NOT historical_only AND status IN ('Distribuído','Em Trânsito','Aguardando Distribuição','Aguardando Redistribuição','Aguardando Distribuição Agendada')
+  const financial=includeFinancial?sql`, CASE WHEN count(data->>'AF')=count(*) THEN sum((data->>'AF')::numeric)::text END AS "goodsValue",
+    CASE WHEN count(data->>'AA')=count(*) THEN sum((data->>'AA')::numeric)::text END AS freight,
+    CASE WHEN count(data->>'AB')=count(*) THEN sum((data->>'AB')::numeric)::text END AS taxes`:Prisma.empty;
+  const where=sql`WHERE NOT missing AND NOT historical_only AND status IN ('Distribuído','Em Trânsito','Aguardando Distribuição','Aguardando Redistribuição','Aguardando Distribuição Agendada','Aguardando Redistribuição Agendada')
     AND position(lower(${needle}) IN lower(concat_ws(' ',data->>'AY',data->>'BD',data->>'AX',data->>'BA',trip)))>0`;
   const [rows,[total],[summary]]=await Promise.all([
     db.$queryRaw<any[]>(sql`${prefix} SELECT coalesce(nullif(data->>'AY',''),nullif(data->>'BD',''),'Não informado') AS driver,
-      data->>'AX' AS vehicle,data->>'BA' AS region,trip,status,count(*)::int AS documents,sum(volumes)::int AS volumes,
+      data->>'AX' AS vehicle,data->>'BA' AS region,trip,status ${financial},sum((data->>'AG')::numeric)::float8 AS weight,count(*)::int AS documents,sum(volumes)::int AS volumes,
       count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
       count(*) FILTER(WHERE NOT delivered AND days<0)::int overdue,count(*) FILTER(WHERE NOT delivered AND days=0)::int today,
       count(*) FILTER(WHERE NOT delivered AND days=1)::int tomorrow,count(*) FILTER(WHERE scheduled IS NOT NULL)::int appointments,
@@ -36,7 +40,23 @@ export async function distribution(branch:string,q:any):Promise<{items:any[];tot
   ]);
   return {items:rows,total:total.total,page,pageSize,day:bahiaDay(),summary};
 }
-export async function warehouse(branch:string) {
+export async function warehouse(branch:string,q:any={}) {
+  if(q.regional==='1'){
+    const day=bahiaDay(),scope={...q,filter:q.filter||'open',warehouseDeadline:undefined};
+    const [rows,[options]]=await Promise.all([
+      db.$queryRaw<any[]>(sql`${facts(branch,day,7,q.deadlineMode)} SELECT coalesce(branch,'') branch,count(*)::int documents,
+        count(*) FILTER(WHERE days<0)::int overdue,count(*) FILTER(WHERE days=0)::int d0,
+        count(*) FILTER(WHERE days=1)::int d1,count(*) FILTER(WHERE days=2)::int d2,count(*) FILTER(WHERE days=3)::int d3,
+        count(*) FILTER(WHERE days IS NULL)::int none, sum(volumes)::float8 volumes
+        FROM facts ${conditions(scope)} GROUP BY 1 ORDER BY overdue DESC,d0 DESC,documents DESC,branch`),
+      db.$queryRaw<any[]>`SELECT array_remove(array_agg(DISTINCT data->>'BA' ORDER BY data->>'BA'),NULL) regions,
+        array_remove(array_agg(DISTINCT data->>'S' ORDER BY data->>'S'),NULL) cities,
+        array_agg(DISTINCT coalesce(branch,'') ORDER BY coalesce(branch,'')) branches,count(*)::int general,
+        max(reference_at) AS "referenceAt" FROM ssa_document_facts
+        WHERE branch_id=${branch}::uuid AND NOT delivered AND NOT historical_only AND NOT missing`
+    ]);
+    return {day,rows,...options};
+  }
   const [summary]=await db.$queryRaw<any[]>(sql`${facts(branch,bahiaDay(),7)} SELECT count(*)::int documents,coalesce(sum(volumes),0)::int volumes,
     count(*) FILTER(WHERE physical='Conferida na liberação')::int checked,
     count(*) FILTER(WHERE stage IN ('unloading','paused'))::int unloading,
@@ -52,10 +72,10 @@ export async function customers(branch:string,q:any={}) {
   const {page,pageSize}=paging(q),needle=String(q.q||'').trim().slice(0,150);
   const [stores,documents,[total]]=await Promise.all([
     db.$queryRaw<any[]>`SELECT id,cnpj,sap_code AS "sapCode",store_code AS "storeCode",name,original_classification AS classification,
-      procedure,scheduling_required AS "schedulingRequired",source_file AS "sourceFile",updated_at AS "updatedAt",updated_at::text AS revision
+      procedure,agenda_source AS "agendaSource",scheduling_required AS "schedulingRequired",source_file AS "sourceFile",updated_at AS "updatedAt",updated_at::text AS revision
       FROM ssa_customer_procedures WHERE branch_id=${branch}::uuid AND position(lower(${needle}) IN lower(concat_ws(' ',cnpj,name,sap_code,store_code)))>0 ORDER BY name LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`,
     db.$queryRaw<any[]>(sql`${facts(branch,bahiaDay(),7)} SELECT c.id,c.cnpj,c.name,c.original_classification AS classification,count(*)::int documents,coalesce(sum(f.volumes),0)::int volumes,
-      count(*) FILTER(WHERE f.days<0)::int overdue,count(*) FILTER(WHERE f.scheduling AND f.scheduled IS NULL)::int scheduling,
+      count(*) FILTER(WHERE f.days<0)::int overdue,count(*) FILTER(WHERE (f.scheduling OR f."requiresAppointment" IS TRUE) AND f.scheduled IS NULL)::int scheduling,
       count(*) FILTER(WHERE f.occurrence IS NOT NULL)::int occurrences,count(*) FILTER(WHERE f.occurrence IS NULL)::int awaitingOccurrence,
       count(*) FILTER(WHERE f.status='Em Transferência')::int transfer,
       count(*) FILTER(WHERE f.stage IS NOT NULL)::int physicalOperation
@@ -69,7 +89,35 @@ function administrator(actor:Actor,action='edit') {
   authorize(actor,'operational',action);
   if(!['ADMIN','SUPERADMIN'].includes(actor.role))throw new ForbiddenException('Operação restrita à administração da filial.');
 }
-export async function importCustomers(actor:Actor,filename:string,originalName:string,confirm=false,previewHash?:string):Promise<{count:number;rows:{cnpj:string;classification:string;sap:string;store:string;name:string}[];previewHash:string;previewLimited:boolean;confirmed:boolean}> {
+
+async function warehouseCatalog(filename:string) {
+  const vehicles:Record<string,string>={}, cargo:Record<string,string>={},warnings:string[]=[];
+  let header=false,offset=0;
+  try{
+    for await(const {row,cells} of readXlsx(filename,'Base-Veic x Cnpj Priori')){
+      if(!cells.some(v=>v!=null&&v!==''))continue;
+      if(!header){
+        offset=cells.findIndex(v=>String(v??'').trim().toLowerCase()==='placa');
+        ensure(offset>=0 && [[1,'cidade'],[5,'cnpj'],[6,'canal']].every(([i,h])=>String(cells[offset+Number(i)]??'').trim().toLowerCase()===h),'Cabeçalho inválido na base de veículos e operações.');
+        header=true;continue;
+      }
+      ensure(row<=20001,'Cadastro complementar excede o limite de 20 mil linhas.');
+      const [plate,base,document,label]=[0,1,5,6].map(i=>String(cells[offset+i]??'').trim());
+      if(plate){
+        const key=plate.toUpperCase().replace(/[- ]/g,'');
+        if(!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(key)) warnings.push('Linha '+row+' · placa fora do padrão, vínculo de veículo ignorado.');
+        else {ensure(base && (!vehicles[key]||vehicles[key]===base),'Bases conflitantes ou ausentes na linha '+row);vehicles[key]=base;}
+      }
+      if(document||label){
+        const key=document.replace(/[.\/\s-]/g,'');
+        ensure(/^\d{14}$/.test(key)&&label&&(!cargo[key]||cargo[key]===label),'CNPJ ou classificação inconsistente na linha '+row);
+        cargo[key]=label;
+      }
+    }
+  }catch(error){if(error instanceof Error && error.message==='Aba selecionada não encontrada.')return null;throw error;}
+  return {vehicles,cargo,warnings};
+}
+export async function importCustomers(actor:Actor,filename:string,originalName:string,confirm=false,previewHash?:string):Promise<{count:number;rows:{cnpj:string;classification:string;sap:string;store:string;name:string}[];previewHash:string;previewLimited:boolean;confirmed:boolean;occurrenceRows:number;catalog:{vehicles:number;cargo:number;warnings:string[]}|null}> {
   administrator(actor,'import');
   const sha256=createHash('sha256').update(await readFile(filename)).digest('hex');
   ensure(config.secret.length>=32,'Configure o segredo da sessão antes de conferir arquivos.');
@@ -80,9 +128,24 @@ export async function importCustomers(actor:Actor,filename:string,originalName:s
     ensure(valid&&timingSafeEqual(Buffer.from(signed,'hex'),Buffer.from(signature(expires),'hex')),'O arquivo mudou, a prévia expirou ou não foi conferida. Gere uma nova prévia.');
   }
   const rows:{cnpj:string,classification:string,sap:string,store:string,name:string}[]=[];
-  let header=false;
-  for await(const {cells} of readXlsx(filename,'CNPJ BOTICA')){
+  const agenda=/\.xlsm$/i.test(originalName);
+  const agendaRows:{cnpj:string;name:string;address:string;contact:string;requirement:string;channel:string}[]=[];
+  let header=false,agendaOffset=0;
+  for await(const {cells} of readXlsx(filename,agenda?'Cli Agendados':'CNPJ BOTICA')){
     if(!cells.some(x=>x!=null&&x!==''))continue;
+    if(agenda){
+      const start=cells.findIndex(value=>value!=null&&value!=='');
+      if(!header){
+        ensure(['Destinatario','End','Tipo Agenda','Agendamento','cnpj','Canal'].every((h,i)=>String(cells[start+i]??'').trim().toLowerCase()===h.toLowerCase()),'Cabeçalho inválido em Cli Agendados.');
+        agendaOffset=start;header=true;continue;
+      }
+      const [name,address,contact,requirement,tax,channel]=Array.from({length:6},(_,i)=>String(cells[agendaOffset+i]??'').trim());
+      const cnpj=tax.replace(/[.\/\s-]/g,'');
+      ensure(/^\d{14}$/.test(cnpj)&&!/^0+$/.test(cnpj)&&rows.length<20000,'Cliente com CNPJ inválido na linha de cadastro '+(rows.length+2)+'.');
+      agendaRows.push({cnpj,name,address,contact,requirement,channel});
+      rows.push({cnpj,name,sap:'',store:'',classification:channel});
+      continue;
+    }
     if(!header){
       const normalized=cells.slice(0,5).map(x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''));
       ensure(normalized[0]==='CNPJ'&&normalized[1]==='OCC'&&['CODSAP','CODIGOSAP','SAP'].includes(normalized[2])&&['CODIGODALOJA','CODDALOJA','CODLOJA'].includes(normalized[3])&&normalized[4]==='NOMEDALOJA','Confira as cinco colunas do cadastro CNPJ BOTICA.');
@@ -98,15 +161,33 @@ export async function importCustomers(actor:Actor,filename:string,originalName:s
     rows.push(row);
   }
   ensure(header&&rows.length&&new Set(rows.map(r=>r.cnpj)).size===rows.length,'Base de lojas vazia ou com CNPJ duplicado.');
+  const occurrenceRows=agenda?await readOccurrenceSource(filename):[];
+  const catalog=agenda?await warehouseCatalog(filename):null;
   if(confirm)await transaction(async tx=>{
-    for(const r of rows)await tx.$executeRaw`INSERT INTO ssa_customer_procedures(branch_id,cnpj,sap_code,store_code,name,original_classification,source_file,user_id)
+    if(agenda){
+      await tx.$executeRaw`INSERT INTO ssa_customer_procedures(branch_id,cnpj,name,agenda_source,source_file,user_id)
+        SELECT ${actor.branchId}::uuid,r->>'cnpj',r->>'name',r,${path.basename(originalName)},${actor.id}::uuid
+        FROM jsonb_array_elements(${JSON.stringify(agendaRows)}::jsonb) r
+        ON CONFLICT(branch_id,cnpj) DO UPDATE SET agenda_source=excluded.agenda_source,updated_at=now(),user_id=excluded.user_id`;
+    }else for(const r of rows)await tx.$executeRaw`INSERT INTO ssa_customer_procedures(branch_id,cnpj,sap_code,store_code,name,original_classification,source_file,user_id)
       VALUES(${actor.branchId}::uuid,${r.cnpj},${r.sap},${r.store},${r.name},${r.classification},${path.basename(originalName)},${actor.id}::uuid)
       ON CONFLICT(branch_id,cnpj) DO UPDATE SET sap_code=excluded.sap_code,store_code=excluded.store_code,name=excluded.name,
       original_classification=excluded.original_classification,source_file=excluded.source_file,updated_at=now(),user_id=excluded.user_id`;
-    await audit(tx,actor,'IMPORT','operational',actor.branchId,{source:'CNPJ BOTICA',count:rows.length,filename:path.basename(originalName)});
+    if(occurrenceRows.length){
+      const [source]=await tx.$queryRaw<{id:string}[]>`INSERT INTO ssa_occurrence_sources(branch_id,file_hash,filename,user_id) VALUES(${actor.branchId}::uuid,${sha256},${path.basename(originalName)},${actor.id}::uuid) ON CONFLICT(branch_id,file_hash) DO NOTHING RETURNING id`;
+      if(source)for(let offset=0;offset<occurrenceRows.length;offset+=500){
+        await tx.$executeRaw`INSERT INTO ssa_occurrence_source_rows(source_id,row_no,data) SELECT ${source.id}::uuid,row_no,data FROM jsonb_to_recordset(${JSON.stringify(occurrenceRows.slice(offset,offset+500))}::jsonb) r(row_no integer,data jsonb)`;
+      }
+    }
+    if(catalog){
+      const key='ssa-warehouse-catalog:'+actor.branchId;
+      await tx.$executeRaw`INSERT INTO system_settings(key,"updatedAt",value) VALUES(${key},now(),${JSON.stringify({vehicles:catalog.vehicles,cargo:catalog.cargo})}::jsonb)
+        ON CONFLICT(key) DO UPDATE SET "updatedAt"=now(),value=jsonb_build_object('vehicles',(system_settings.value->'vehicles')||(excluded.value->'vehicles'),'cargo',(system_settings.value->'cargo')||(excluded.value->'cargo'))`;
+    }
+    await audit(tx,actor,'IMPORT','operational',actor.branchId,{catalog:catalog?{vehicles:Object.keys(catalog.vehicles).length,cargo:Object.keys(catalog.cargo).length,warnings:catalog.warnings}:null,source:agenda?'Cli Agendados':'CNPJ BOTICA',count:rows.length,filename:path.basename(originalName)});
   });
   const expiry=String(Date.now()+30*60000);
-  return {count:rows.length,rows:rows.slice(0,200),previewHash:[sha256,expiry,signature(expiry)].join('.'),previewLimited:rows.length>200,confirmed:confirm};
+  return {occurrenceRows:occurrenceRows.length,catalog:catalog?{vehicles:Object.keys(catalog.vehicles).length,cargo:Object.keys(catalog.cargo).length,warnings:catalog.warnings}:null,count:rows.length,rows:rows.slice(0,200),previewHash:[sha256,expiry,signature(expiry)].join('.'),previewLimited:rows.length>200,confirmed:confirm};
 }
 
 export async function updateCustomer(actor:Actor,id:string,input:unknown) {

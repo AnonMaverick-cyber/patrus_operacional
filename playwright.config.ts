@@ -20,7 +20,7 @@ export default defineConfig({
   },
   webServer: {
     command: 'node scripts/e2e-server.mjs',
-    url: `http://127.0.0.1:${port}`,
+    url: `http://127.0.0.1:${port}/api/health`,
     timeout: 60000,
     reuseExistingServer: false,
   },

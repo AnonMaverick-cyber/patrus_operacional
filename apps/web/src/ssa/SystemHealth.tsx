@@ -12,19 +12,29 @@ export function SystemHealth(){
  const [page,setPage]=useState(1),query=useRead('integrations/health'),queue=useRead('integrations/reconciliation?page='+page);
  return <><Head title="Saúde do Sistema"><Link to={root+'importacoes'}>Central de importações</Link></Head>
   <Result q={query}>{data=><section className="panel ssa-block">
-   {(data.alerts||[]).map((alert:string)=><p className="notice" key={alert}>{alert}</p>)}
-   <dl className="ssa-facts">
-    {Object.entries({
+   {(data.alerts||[]).map((alert:string)=><p className="notice amber" key={alert}>{alert}</p>)}
+   <div className="health-groups">{Object.entries({
+    'Fontes de dados':{
+     'Situação Benner':statusLabel[data.benner.state]||'Indisponível','Última referência Benner':stamp(data.benner.last?.referenceAt),
+     'Situação Apisul':statusLabel[data.apisul.state]||'Indisponível','Última captura Apisul':stamp(data.apisul.last),
+     'Origem da última captura':data.apisul.lastOrigin||'—',
+    },
+    'Processamento de importações':{
+     'Na fila':number(data.benner.queue.queued),'Em processamento':number(data.benner.queue.processing),
+     'Aguardando retomada':number(data.benner.queue.recovering),'Com erro':number(data.benner.queue.failed),
+    },
+    'Recuperação':{
+     'Último backup':stamp(data.backup.last?.finishedAt),'Última restauração verificada':stamp(data.backup.lastVerification?.finishedAt),
+    },
+    'Banco e armazenamento':{
      'Tamanho do banco':megabytes(data.database.bytes),'Documentos únicos':number(data.database.counts.documents),
      'Viagens identificadas':number(data.database.counts.trips),'Observações históricas':number(data.database.counts.observations),
      'Eventos com hora GPS':number(data.database.counts.gps),'Arquivos temporários do portal':megabytes(data.database.files.bytes),
      'Consultas ativas há mais de 2 s':number(data.database.counts.slowActive),
-     'Importações com erro':number(data.benner.queue.failed),'Último backup':stamp(data.backup.last?.finishedAt),
-     'Última restauração verificada':stamp(data.backup.lastVerification?.finishedAt),
-     'Última referência Benner':stamp(data.benner.last?.referenceAt),'Última captura Apisul':stamp(data.apisul.last),
-     'Situação Benner':statusLabel[data.benner.state]||'Indisponível','Situação Apisul':statusLabel[data.apisul.state]||'Indisponível',
-    }).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-   </dl>
+    },
+   }).map(([title,items])=><section key={title}><h2>{title}</h2><dl>
+     {Object.entries(items).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+   </dl></section>)}</div>
   </section>}</Result>
   <section className="panel ssa-block"><h2>Fila de conciliação</h2><Result q={queue}>{data=><>
    <Grid rows={data.items} cols={[[ 'Documento',row=><Link to={root+'documentos/'+row.id}>{row.document}</Link>],['Viagem','trip'],['Última referência',row=>stamp(row.reference_at)],['Motivo','reason']]}/>

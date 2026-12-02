@@ -8,9 +8,10 @@ import { columns,headers } from './import-reader';
 import { readSettings } from './settings';
 import { matchTracking } from './tracking-service';
 import { apisulAvailability } from './apisul-availability';
-import { apisulDistanceScope, isVerifiedLogisticsRun } from '../apisul-source';
+import { apisulDistanceScope, apisulEtaScope, isVerifiedLogisticsRun } from '../apisul-source';
 import { integrationOptions } from './integrations';
-import { deadlineHistory } from './deadline-history';
+import { deadlineHistory, documentTiming } from './deadline-history';
+import {documentOccurrenceSource} from './occurrence-source';
 import {documentChanges} from './history';
 import { palletLinks } from './care';
 import {addMeasures,compareTransferDistance,compareTripStatuses,deadlineWindow,finalTransferDistance,matrixValues,towerStatuses,tripStatus,tripTotals,resolveLocation} from './tower-domain';
@@ -33,11 +34,14 @@ export async function documents(branch:string,q:any){
  if(route)additional.push(route);
  if(q.documentFilter==='occurrence')additional.push(sql`occurrence IS NOT NULL`);
  const where=additional.length?sql`${base} ${base.strings.join('').trim()?sql`AND`:sql`WHERE`} ${Prisma.join(additional,' AND ')}`:base;
- const [items,[{total}]]=await Promise.all([
-  db.$queryRaw<any[]>(sql`${prefix} SELECT ${documentColumns} FROM facts ${where} ORDER BY priority,selected_due NULLS LAST,number,id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`),
-  db.$queryRaw<{total:number}[]>(sql`${prefix} SELECT count(*)::int AS total FROM facts ${where}`),
+ const orders:Record<string,Prisma.Sql>={priority:sql`priority,selected_due NULLS LAST`,deadline:sql`selected_due NULLS LAST,priority`,volumes:sql`volumes DESC`,weight:sql`weight DESC`,number:sql`number`};
+ const sort=String(q.documentSort||'priority');
+ ensure(Object.hasOwn(orders,sort),'Ordenação de documentos inválida.');
+ const [items,[totals]]=await Promise.all([
+  db.$queryRaw<any[]>(sql`${prefix} SELECT ${documentColumns} FROM facts ${where} ORDER BY ${orders[sort]},number,id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`),
+  db.$queryRaw<{total:number;volumes:number;weight:number|null}[]>(sql`${prefix} SELECT count(*)::int AS total,coalesce(sum(volumes),0)::float8 AS volumes,sum((data->>'AG')::numeric)::float8 AS weight FROM facts ${where}`),
  ]);
- return {items,total,page,pageSize};
+ return {items,total:totals.total,totals,page,pageSize};
 }
 export async function detail(actor:Actor, rawId:string) {
  const id=parse(uuid,rawId), branch=actor.branchId;
@@ -54,8 +58,8 @@ export async function detail(actor:Actor, rawId:string) {
  const {data,...document}=row;
  const tracking=await db.$queryRaw<any[]>`SELECT e.captured_at AS "capturedAt",e.observed_at AS "observedAt",e.data->>'location' AS location,e.data->'extra'->>'eta' AS eta,e.data->'extra'->>'etaScope' AS "etaScope",e.data->'extra'->>'latitude' AS latitude,e.data->'extra'->>'longitude' AS longitude FROM ssa_tracking_events e WHERE e.branch_id=${branch}::uuid AND (e.tracking_trip=trim(${String(data.BB||'')}) OR EXISTS(SELECT 1 FROM ssa_tracking_matches m WHERE m.branch_id=e.branch_id AND m.tracking_trip=e.tracking_trip AND m.trip=trim(${String(data.BB||'')}) AND m.captured_at=e.captured_at)) ORDER BY e.captured_at DESC,e.id DESC LIMIT 30`;
  const [additional]=privileged?await db.$queryRaw<{extra:Record<string,{label:string;value:unknown}>}[]>`SELECT extra FROM logistics_documents WHERE id=${id}::uuid AND branch_id=${branch}::uuid`:[];
- const changes=await documentChanges(actor,id);
- return {changes,document:{...document,sourceDivergence:!!document.localStatus&&String(document.localStatus).toLocaleLowerCase('pt-BR')!==String(document.status).toLocaleLowerCase('pt-BR')},versions,events,appointments,treatments,tracking,additionalFields:Object.entries(additional?.extra||{}).map(([column,v])=>({column,...v})),deadlineHistory:deadlineHistory(versions),fields:columns.map((column,i)=>({column,label:labels[column]||headers[i],value:!privileged&&sensitive.has(column)&&data[column]!=null?'Restrito':data[column]}))};
+ const [changes,sourceOccurrences]=await Promise.all([documentChanges(actor,id),documentOccurrenceSource(branch,id)]);
+ return {changes,sourceOccurrences,timing:documentTiming(data,bahiaDay()),document:{...document,sourceDivergence:!!document.localStatus&&String(document.localStatus).toLocaleLowerCase('pt-BR')!==String(document.status).toLocaleLowerCase('pt-BR')},versions,events,appointments,treatments,tracking,additionalFields:Object.entries(additional?.extra||{}).map(([column,v])=>({column,...v})),deadlineHistory:deadlineHistory(versions),fields:columns.map((column,i)=>({column,label:labels[column]||headers[i],value:!privileged&&sensitive.has(column)&&data[column]!=null?'Restrito':data[column]}))};
 }
 
 function tripEligibility(branchUnit:{code:string;name:string},q:any){
@@ -142,8 +146,8 @@ export async function trips(branch:string,q:any,all=false){
  const apisulSnapshotFresh=!apisul.stale;
  const activeTripRefs=[...groups.keys()];
  const trackingHistory=await db.$queryRaw<any[]>`SELECT DISTINCT ON (coalesce(m.trip,e.tracking_trip))
-   coalesce(m.trip,e.tracking_trip) AS trip,e.data->>'location' AS location,e.observed_at AS "observedAt",e.data->'extra' AS extra
-   FROM ssa_tracking_events e LEFT JOIN ssa_tracking_matches m
+   coalesce(m.trip,e.tracking_trip) AS trip,e.data->>'location' AS location,e.observed_at AS "observedAt",e.data->'extra' AS extra,e.data->'distanceKm' AS km,e.data->>'destination' AS destination,r.source,r.message
+   FROM ssa_tracking_events e JOIN apisul_tracking_history r ON r.id=e.run_id LEFT JOIN ssa_tracking_matches m
    ON m.branch_id=e.branch_id AND m.tracking_trip=e.tracking_trip AND m.captured_at=e.captured_at
    WHERE e.branch_id=${branch}::uuid
    ORDER BY coalesce(m.trip,e.tracking_trip),e.captured_at DESC,e.id DESC`;
@@ -151,7 +155,8 @@ export async function trips(branch:string,q:any,all=false){
  const candidates=[...groups.values()].filter(x=>tripStatus(x).key==='transfer').map(x=>({trip:x.trip,tractors:[x.tractor].filter(Boolean),trailers:[x.trailer1,x.trailer2].filter(Boolean),drivers:[x.driver].filter(Boolean),lines:[x.line].filter(Boolean)}));
  const trackers=new Map<string,any>(),trackingConflicts=new Set<string>();
  for(const t of tracking){
-   t.extra={...t.extra,distanceScope:apisulDistanceScope(t.distanceKm,t.destination,t.extra?.distanceScope,isVerifiedLogisticsRun(t.trackingSource,t.captureMessage))};
+   const verified=isVerifiedLogisticsRun(t.trackingSource,t.captureMessage);
+   t.extra={...t.extra,etaScope:apisulEtaScope(t.extra?.eta,t.destination,t.extra?.etaScope,verified),distanceScope:apisulDistanceScope(t.distanceKm,t.destination,t.extra?.distanceScope,verified)};
    const match=matchTracking(t as any,candidates,t.manual);
    for(const candidate of match.match==='conflict'?match.candidates:[])trackingConflicts.add(candidate);
    if(match.linkedTrip){if(trackers.has(match.linkedTrip)){trackers.set(match.linkedTrip,null);trackingConflicts.add(match.linkedTrip);}else trackers.set(match.linkedTrip,t);}
@@ -167,6 +172,14 @@ export async function trips(branch:string,q:any,all=false){
    g.reconciliation=state.key!=='transfer'?null:trackingConflict?'conflict':t?.trackingSource==='MANUAL'?'manual':!trackingLast?(trackingAttempt?.status==='FAILED'?'stale':'unavailable'):!apisulSnapshotFresh?'stale':compatible&&t?.trackingSource==='APISUL'?'monitored':'unconfirmed';
    g.reconciliationLabel=g.reconciliation?reconciliationLabels[g.reconciliation]:undefined;
    const lastKnown=lastKnownByTrip.get(g.trip);
+   if(state.key==='transfer'&&!compatible&&!trackingConflict&&!g.vehicleInconsistent&&lastKnown?.source==='APISUL'){
+     const verified=isVerifiedLogisticsRun(lastKnown.source,lastKnown.message);
+     const {km,destination,extra}=lastKnown;
+     g.lastReportedArrival={
+       distanceKm:apisulDistanceScope(km,destination||'',extra?.distanceScope,verified)==='destination'?km:null,
+       eta:apisulEtaScope(extra?.eta,destination||'',extra?.etaScope,verified)==='destination'?extra?.eta:null,
+     };
+   }
    const observedAt=compatible?t.observedAt:lastKnown?.observedAt||null;
    const gpsStale=state.key==='transfer'&&(!compatible||t?.trackingSource!=='MANUAL'&&!apisulSnapshotFresh||!observedAt||Date.now()-+observedAt>settings.apisulMinutes*3*60000||!!t?.extra?.gpsStatus&&t.extra.gpsStatus!=='ok');
    const resolvedLocation=resolveLocation({eligible:true,unitCode,unitName:unitDisplayName,statusKey:state.key,stage:g.stage,currentBranch:g.current_branch,tracking:compatible?t:null,gpsStale,trackingConflict,lastKnownLocation:compatible?t.location:lastKnown?.location||null});

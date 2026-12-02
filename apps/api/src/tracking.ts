@@ -100,6 +100,7 @@ export async function syncTracking(manual?:Actor,tower=false) {
   const collector=options.mode==='corporate'?undefined:availableCollector;
   if(!collector && !filename && !manual)return;
   ensure(collector||filename,'Configure a fonte Apisul no servidor.');
+  const captureOrigin=collector?'BROWSER':'SQLITE';
   const minutes=(await readSettings(branch.id)).apisulMinutes;
   const decision=await transaction(async tx=>{
     const [lock]=await tx.$queryRaw<{locked:boolean}[]>`SELECT pg_try_advisory_xact_lock(41705331) AS locked`;
@@ -113,7 +114,7 @@ export async function syncTracking(manual?:Actor,tower=false) {
     const failures=recent.findIndex(r=>r.status!=='FAILED');
     const delay=minutes*60000*2**(failures<0?recent.length:failures);
     if(!manual&&last&&Date.now()-+last.createdAt<delay)return;
-    const run=await tx.trackingRun.create({data:{branchId:branch.id,source:'APISUL',sourceVersion:'',status:'RUNNING',message:'Coleta em andamento.'}});
+    const run=await tx.trackingRun.create({data:{branchId:branch.id,source:'APISUL',sourceVersion:'',captureOrigin,status:'RUNNING',message:'Coleta em andamento.'}});
     return {status:'CLAIMED',id:run.id} as const;
   });
   if(decision?.status!=='CLAIMED')return decision;

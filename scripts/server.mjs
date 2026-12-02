@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import os from 'node:os';
+import {networkConfig} from './server-network.mjs';
+import { createRequire } from 'node:module';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 if (
@@ -18,9 +19,11 @@ await import('./setup.mjs');
 const { default: dotenv } = await import('dotenv');
 dotenv.config({ path: path.join(root, '.env'), quiet: true });
 const { default: pg } = await import('pg');
+const require = createRequire(import.meta.url);
 const children = [];
+let instanceLock;
 function launch(args, env = process.env, stdio = 'inherit') {
-  const child = spawn(process.execPath, args, { cwd: root, env, stdio, windowsHide: true });
+  const child = spawn(process.execPath, args, { cwd: root, env, stdio, detached: process.platform==='win32' && Array.isArray(stdio) && stdio.includes('ipc'), windowsHide: true });
   children.push(child);
   return child;
 }
@@ -29,7 +32,7 @@ async function finish(child) {
     child.once('error', reject);
     child.once('exit', resolve);
   });
-  if (status !== 0) throw new Error(`Comando encerrou com código ${status}.`);
+  if (status !== 0 && !stopping) throw new Error(`Comando encerrou com código ${status}.`);
 }
 async function connect() {
   const url = new URL(process.env.DATABASE_URL);
@@ -58,49 +61,33 @@ async function connect() {
   }
   return client;
 }
-async function stop() {
+let stopTask;
+function stop(){return stopTask??=stopChildren();}
+async function stopChildren() {
   for (const child of children.toReversed())
     if (child.exitCode === null) {
       if (child.connected) {
+        const closed=new Promise(resolve=>child.once('exit',resolve));
         child.send('stop');
-        await Promise.race([new Promise((r) => child.once('exit', r)), delay(5000)]);
+        await closed;
+        continue;
       }
       if (child.exitCode === null) child.kill('SIGTERM');
     }
 }
-function networkConfig() {
-  const port = Number(process.env.APP_PORT || 3000);
-  const host = process.env.APP_HOST || '0.0.0.0';
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new Error('APP_PORT deve ser uma porta válida.');
-  const tls = Boolean(process.env.TLS_CERT_PATH && process.env.TLS_KEY_PATH);
-  const protocol = tls ? 'https' : 'http';
-  const listenOnAll = ['0.0.0.0', '::'].includes(host);
-  const privateAddress = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
-  const virtualInterface = /virtual|vethernet|hyper-v|wsl|loopback|docker|vmware|vbox|tunnel/i;
-  const adapters = Object.entries(os.networkInterfaces());
-  const lanAdapters = adapters.filter(([name]) => !virtualInterface.test(name));
-  const lanIPs = listenOnAll
-    ? [...new Set(lanAdapters.flatMap(([, addresses]) => (addresses || [])
-        .filter(({ address, family, internal }) => family === 'IPv4' && !internal && privateAddress.test(address))
-        .map(({ address }) => address)))]
-    : [];
-  const origin = (name) => `${protocol}://${name.includes(':') && !name.startsWith('[') ? '[' + name + ']' : name}:${port}`;
-  const networkOrigins = lanIPs.map(origin);
-  const configuredUrl = process.env.APP_URL?.trim();
-  if (process.env.APP_ENV === 'production' && !configuredUrl?.startsWith('https://'))
-    throw new Error('Produção exige APP_URL com o endereço HTTPS definitivo.');
-  const url = configuredUrl || networkOrigins[0] || origin(listenOnAll ? 'localhost' : host);
-  const allowedOrigins = [url, origin('localhost'), origin('127.0.0.1'), ...networkOrigins];
-  return { port, host, url, allowedOrigins, networkOrigins };
+let stopping=false;
+async function shutdown(){
+  if(stopping)return;
+  stopping=true;
+  await stop();
+  process.exit(0);
 }
-for (const signal of ['SIGINT', 'SIGTERM'])
-  process.on(signal, async () => {
-    await stop();
-    process.exit(0);
-  });
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,shutdown);
+process.on('message',message=>{if(message==='stop')void shutdown();});
 try {
-  const { port, host, url, allowedOrigins, networkOrigins } = networkConfig();
+  const { port, host, url, allowedOrigins, networkOrigins } = await networkConfig();
+  Object.assign(process.env, { API_PORT: String(port), API_HOST: host, APP_URL: url });
+  require(path.join(root, 'apps/api/dist/config.js'));
   const dbHost = new URL(process.env.DATABASE_URL).hostname;
   if (process.env.DATABASE_MODE !== 'external' && !['localhost', '127.0.0.1'].includes(dbHost))
     throw new Error('No modo integrado, DATABASE_URL deve apontar para o PostgreSQL local.');
@@ -114,7 +101,7 @@ try {
       throw new Error(
         'PostgreSQL configurado indisponível. Verifique DATABASE_URL e a conexão de rede.',
       );
-    const database = launch(['scripts/local-db.mjs'], process.env, [
+    const database = launch(['scripts/local-db.mjs', '--prepared'], process.env, [
       'inherit',
       'inherit',
       'inherit',
@@ -131,7 +118,10 @@ try {
     }
     if (!client) throw new Error('Tempo esgotado aguardando o banco.');
   }
-  await client.end();
+  instanceLock=client;
+  client.on('error',()=>{if(!stopping){console.error('Conexão de controle com o PostgreSQL interrompida.');void shutdown();}});
+  const { rows:[instance] }=await client.query("SELECT pg_try_advisory_lock(hashtext('patrus-native-server'),hashtext(current_database())) AS acquired");
+  if(!instance.acquired) throw new Error('Já existe um servidor nativo usando este banco.');
   await finish(launch(['scripts/migrate-db.mjs']));
   const database = await connect();
   const users = await database.query('SELECT count(*)::int AS count FROM users');
@@ -146,14 +136,13 @@ try {
     APP_URL: url,
     APP_ALLOWED_ORIGINS: [...new Set(allowedOrigins)].join(','),
   };
-  const server = launch(['apps/api/dist/main.js'], env);
-  console.log(
-    `\nPatrus Portal Operacional\nEndereço: ${url}\nEscuta: ${host}:${port}\n${networkOrigins.length ? 'Acesso interno: ' + networkOrigins.join(' ou ') + '\n' : ''}Banco de dados local permanece privado.\nCtrl+C para encerrar.\n`,
-  );
+  if (networkOrigins.length) console.log('Endereços da rede interna: ' + networkOrigins.join(' ou '));
+  const server = launch(['apps/api/dist/main.js', '--native-server'], env);
   await finish(server);
 } catch (error) {
   console.error(`Não foi possível iniciar o portal: ${error.message}`);
   process.exitCode = 1;
 } finally {
+  await instanceLock?.end().catch(()=>{});
   await stop();
 }

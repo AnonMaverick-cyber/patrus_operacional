@@ -2,14 +2,12 @@ import {beforeAll,afterAll,it,expect,vi} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import {PassThrough} from 'node:stream';
 import ExcelJS from 'exceljs';
 vi.mock('../apisul-source', async (importOriginal) => ({
  ...(await importOriginal<typeof import('../apisul-source')>()),
  apisulSources: () => ({collector: 'fixture-collector', snapshot: undefined}),
 }));
-dotenv.config({path:'../../.env',quiet:true});
 const schema='ssa_relation_test_'+randomUUID().replaceAll('-',''),url=new URL(process.env.DATABASE_URL!);url.searchParams.set('schema',schema);process.env.DATABASE_URL=url.toString();
 const {db,transaction}=await import('../db');
 const {publishPositions}=await import('../tracking');

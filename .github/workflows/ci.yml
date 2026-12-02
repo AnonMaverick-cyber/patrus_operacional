@@ -10,14 +10,14 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm.cmd ci --no-fund
-      - run: npm.cmd run setup
       - run: npm.cmd run db:generate
-      - name: Iniciar PostgreSQL nativo
-        shell: pwsh
-        run: |
-          Start-Process -FilePath (Get-Command node).Source -ArgumentList 'scripts/local-db.mjs' -WindowStyle Hidden -RedirectStandardOutput '.local/database.log' -RedirectStandardError '.local/database-error.log'
-          Start-Sleep -Seconds 5
       - run: npm.cmd run build
       - run: npm.cmd test
       - run: npm.cmd run test:e2e
       - run: npm.cmd audit --omit=dev --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostico-playwright
+          path: .local/e2e-results-*/**/*.png
+          if-no-files-found: ignore

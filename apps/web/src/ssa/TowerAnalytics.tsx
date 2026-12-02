@@ -1,7 +1,7 @@
 import type {CSSProperties, ReactNode} from 'react';
-import {AlertTriangle, Box, CalendarClock, ChevronDown, FileText, Layers, Truck} from 'lucide-react';
+import {AlertTriangle, ArrowUpRight, Box, CalendarClock, ChevronDown, FileText, Layers, Truck} from 'lucide-react';
 import {number} from '../api';
-import {dateColumns, offsetDay, type DateColumn} from './tower-dates';
+import {dateColumns, offsetDay, planningDays, shortDay, type DateColumn} from './tower-dates';
 import {metricValue, statusIcons, towerMetrics, towerModuleNames, type TowerModule, type TowerSettings} from './TowerVisuals';
 import type {Row} from './common';
 
@@ -12,9 +12,36 @@ const metricIcons: Record<string,typeof FileText> = {
  volumes:Box,totalGeneral:Layers,overdue:AlertTriangle,today:CalendarClock,tomorrow:CalendarClock,
 };
 
+const deadlineMetrics=['overdue','today','tomorrow'];
+
+export function TowerDeadlines({data,settings,open}:{data:Row;settings:TowerSettings;open:OpenDocuments}) {
+ const days=planningDays(data.day);
+ const weekendPlanning=days.length===3;
+ const visible=[
+  {key:'overdue',label:towerMetrics.overdue.label,value:metricValue('overdue',data.totals),date:''},
+  ...days.map(({offset,label,date})=>{
+   const key=offset===0?'today':offset===1?'tomorrow':'monday';
+   return {key,label:weekendPlanning?label+' '+shortDay(date):towerMetrics[key].label,
+    value:data.totals.byDate?.[date]?.docs||0,date};
+  }),
+ ].filter(({key,value})=>(weekendPlanning&&key!=='overdue')||(settings.metrics.includes(key)&&(!settings.hideZeroMetrics||value>0)));
+ if(!visible.length)return null;
+ return <section className="tower-deadline-strip" aria-label="Documentos por urgência">
+  {visible.map(({key,label,value,date:day})=>{
+   const Icon=metricIcons[key]||CalendarClock;
+   return <button type="button" key={key} className={'tower-deadline-card '+key}
+    disabled={!value} aria-label={label+' · '+number(value)+' documentos'} onClick={()=>
+     open(label,key==='overdue'?{bucket:'overdue'}:{sliceFrom:day,sliceTo:day},'docs')}>
+    <span className="tower-deadline-title"><Icon size={17} aria-hidden="true"/>{label}</span>
+    <span className="tower-deadline-count"><strong>{number(value)}</strong>{value>0&&<ArrowUpRight size={17} aria-hidden="true"/>}</span>
+   </button>;
+  })}
+ </section>;
+}
+
 export function TowerMetrics({data,settings,unitLabel}:{data:Row;settings:TowerSettings;unitLabel:string}) {
  return <section className="tower-kpis" aria-label="Indicadores gerais">
-  {settings.metrics.map(key=>{
+  {settings.metrics.filter(key=>!deadlineMetrics.includes(key)).map(key=>{
    const definition=towerMetrics[key],value=metricValue(key,data.totals);
    if(!definition||(settings.hideZeroMetrics&&value===0))return null;
    const Icon=metricIcons[key]||FileText;

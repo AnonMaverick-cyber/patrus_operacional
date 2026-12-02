@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Clock3, Plus } from 'lucide-react';
 import { can, number, today } from '../api';
 import { usePortal } from '../App';
 import { Button, Field } from '../ui';
@@ -8,6 +8,7 @@ import { AppointmentForm } from './Local';
 import { Head, Pager, Result, root, stamp, useFilters, useRead, type Row } from './common';
 import './appointment-calendar.css';
 import {AppointmentSuggestions} from './AppointmentSuggestions';
+import {useMediaQuery} from '../layout/useMediaQuery';
 
 const statuses:Record<string,string>={identified:'Cliente identificado',needed:'Necessita agendamento',requested:'Solicitação enviada',pending:'Aguardando confirmação',confirmed:'Confirmado',reschedule:'Reagendamento',cancelled:'Cancelado',delivered:'Entregue'};
 const modes:Record<string,string>={day:'Dia',week:'Semana',month:'Mês',list:'Lista',timeline:'Linha do tempo',risk:'Agendamentos em risco'};
@@ -18,18 +19,27 @@ function interval(day:string,mode:string){
   if(mode==='month'){start=day.slice(0,7)+'-01';const next=new Date(start+'T12:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);end=next.toISOString().slice(0,10);}
   return {start,end};
 }
-const dayOf=(value?:string)=>value?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia'}).format(new Date(value)):'';
 const timeOf=(value?:string)=>value?new Date(value).toLocaleTimeString('pt-BR',{timeZone:'America/Bahia',hour:'2-digit',minute:'2-digit'}):'Sem horário';
 
 export function AppointmentCalendar(){
+  const compact=useMediaQuery('(max-width: 720px)');
   const {user}=usePortal(),{params,set,page}=useFilters();
+  const [,setParams]=useSearchParams();
   const mode=Object.hasOwn(modes,params.get('view')||'')?params.get('view')!:'month';
   const date=params.get('day')||today(),range=interval(/^\d{4}-\d\d-\d\d$/.test(date)?date:today(),mode);
   const query=new URLSearchParams(params);query.delete('view');query.delete('day');query.set('pageSize','100');
   if(['day','week','month','timeline'].includes(mode)){query.set('from',range.start+'T00:00:00-03:00');query.set('to',range.end+'T00:00:00-03:00');}
   if(mode==='risk')query.set('riskOnly','true');else query.delete('riskOnly');
+  const overview=mode==='month'||mode==='week';
+  if(overview){query.set('calendar','true');query.delete('page');}
+  else query.delete('calendar');
   const q=useRead('appointments?'+query),[editing,setEditing]=useState<Row|null>(null);
   const writable=can(user,'operational','schedule');
+  const openDay=(day:string)=>{
+    const next=new URLSearchParams(params);
+    next.set('view','day');next.set('day',day);next.delete('page');
+    setParams(next);
+  };
   const move=(direction:number)=>{if(mode==='month'){const d=new Date(date.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);set('day',d.toISOString().slice(0,10));}else set('day',shiftDay(date,direction*(mode==='week'?7:1)));};
   function card(row:Row){return <article key={row.id} className={'appointment-card '+row.status+(row.risk===true?' risk':'')}>
     <div className="appointment-card-heading"><strong>{row.details?.customer||row.document_numbers?.slice(0,2).join(' · ')||'Agendamento'}</strong><span>{statuses[row.status]||row.status}</span></div>
@@ -48,14 +58,26 @@ export function AppointmentCalendar(){
     <Result q={q}>{d=>{
       const days=Array.from({length:Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)},(_,index)=>shiftDay(range.start,index));
       const offset=(new Date(range.start+'T12:00:00Z').getUTCDay()+6)%7;
-      return <><div className="ssa-kpis">{[['needed','Necessitam agendamento'],['pending','Aguardam confirmação'],['confirmed','Confirmados'],['today','Hoje'],['tomorrow','Amanhã'],['reschedule','Reagendamentos']].map(([key,label])=><article className="panel ssa-kpi" key={key}><span>{label}</span><strong>{number(d.summary[key])}</strong></article>)}</div>
-        <p className="notice">{number(d.total)} agendamentos na consulta. {mode==='risk'?d.riskPopulation:'Contadores referentes ao intervalo e filtros selecionados.'} {['day','week','month','timeline'].includes(mode)&&'Agendamentos sem janela são consultados no modo Lista.'} {d.total>100&&'O calendário mostra uma página de até 100 registros; use a paginação para consultar todos.'}</p>
-        {['day','week','month'].includes(mode)?<section className={'appointment-calendar '+mode} aria-label="Calendário operacional">
+      const indicators=<div className="ssa-kpis">{[['needed','Necessitam agendamento'],['pending','Aguardam confirmação'],['confirmed','Confirmados'],['today','Hoje'],['tomorrow','Amanhã'],['reschedule','Reagendamentos']].map(([key,label])=><article className="panel ssa-kpi" key={key}><span>{label}</span><strong>{number(d.summary[key])}</strong></article>)}</div>;
+      return <>{compact?<details className="appointment-indicators"><summary>Indicadores de agendamento</summary>{indicators}</details>:indicators}
+        {overview?<p className="notice">{d.total?`${number(d.total)} agendamentos no período. Selecione um dia destacado para consultar as janelas.`:'Nenhum agendamento no período para os filtros selecionados.'}</p>:
+          d.rows.length>0&&<p className="notice">{number(d.total)} agendamentos na consulta. {mode==='risk'?d.riskPopulation:'Agendamentos sem janela estão no modo Lista.'}</p>}
+        {overview?<section className={'appointment-calendar '+mode} aria-label="Calendário operacional">
+          {mode==='month'&&<h2 className="calendar-month-title">{new Date(range.start+'T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'})}</h2>}
           {mode==='month'&&['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(label=><div className="appointment-weekday" key={label}>{label}</div>)}
           {mode==='month'&&Array.from({length:offset},(_,index)=><div className="appointment-gap" key={'gap'+index}/>)}
-          {days.map(day=>{const rows=d.rows.filter((row:Row)=>row.window_start&&dayOf(row.window_start)<=day&&dayOf(row.window_end||row.window_start)>=day);return <div className={'appointment-day '+(day===today()?'today':'')} key={day}><h2><CalendarDays size={14}/>{new Date(day+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',timeZone:'UTC'})}<small>{rows.length} nesta página</small></h2>{rows.map(card)}{!rows.length&&<p className="appointment-empty">Sem registros nesta página.</p>}</div>;})}
+          {days.map(day=>{
+            const count=d.days.find((item:{day:string})=>item.day===day)?.total||0;
+            const dateLabel=new Date(day+'T12:00:00Z').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+            const isToday=day===today();
+            const contents=<><time dateTime={day} aria-label={dateLabel} aria-current={isToday?'date':undefined}>{mode==='month'?Number(day.slice(-2)):dateLabel}</time>
+              {count>0&&<span className="calendar-count">{number(count)}<span> {count===1?'agendamento':'agendamentos'}</span></span>}</>;
+            return <div className={'appointment-day '+(isToday?'today':'')} key={day}>
+              {count>0?<button type="button" onClick={()=>openDay(day)} aria-label={`Ver ${count} ${count===1?'agendamento':'agendamentos'} de ${dateLabel}`}>{contents}</button>:contents}
+            </div>;
+          })}
         </section>:<section className={'appointment-list '+(mode==='timeline'?'timeline':'')} aria-label={modes[mode]}>{d.rows.map((row:Row)=><div className="appointment-list-entry" key={row.id}><time>{row.window_start?stamp(row.window_start):'Sem janela definida'}</time>{card(row)}</div>)}{!d.rows.length&&<p className="notice">Nenhum agendamento para os filtros selecionados.</p>}</section>}
-        <Pager total={d.total} page={page} size={d.pageSize} set={n=>set('page',String(n))}/>
+        {!overview&&d.total>d.pageSize&&<Pager total={d.total} page={page} size={d.pageSize} set={n=>set('page',String(n))}/>}
       </>;
     }}</Result>{writable&&<AppointmentSuggestions/>}{editing&&<AppointmentForm record={editing} close={()=>{setEditing(null);void q.refetch();}}/>}</>;
 }

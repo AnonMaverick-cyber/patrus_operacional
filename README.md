@@ -36,11 +36,11 @@ npm.cmd run db:migrate
 npm.cmd run dev
 ```
 
-No PowerShell, use `npm.cmd` caso a política do Windows bloqueie `npm.ps1`. Não é necessário alterar a política de execução. O servidor nativo reutiliza o banco já iniciado. Para um PostgreSQL corporativo existente, configure `DATABASE_MODE=external` e `DATABASE_URL`.
+No PowerShell, use `npm.cmd` caso a política do Windows bloqueie `npm.ps1`. O servidor nativo reutiliza o banco já iniciado. Em desenvolvimento, o padrão de escuta é `127.0.0.1`. Para um PostgreSQL corporativo existente, configure `DATABASE_MODE=external` e `DATABASE_URL`. Consulte [o modelo de ambiente](.env.example).
 
 ## Acesso na rede interna
 
-Configure `APP_ENV=intranet`, `APP_HOST=0.0.0.0` e `APP_PORT=3000` no `.env` da máquina de destino. Deixe `APP_URL=` em branco para detectar o IP da máquina ao iniciar. Se a TI fornecer um nome DNS fixo, informe a URL por esse nome. Os demais computadores acessam pelo navegador no endereço exibido no terminal. Consulte o [guia de implantação](docs/IMPLANTACAO.md).
+Configure `APP_ENV=intranet`, `APP_HOST=auto` e `APP_PORT=3000` no `.env` da máquina de destino. Deixe `APP_URL=` em branco para detectar o IP da máquina ao iniciar. Se a TI fornecer um nome DNS fixo, informe a URL por esse nome. Os demais computadores acessam pelo navegador no endereço exibido no terminal. Consulte o [guia de implantação](docs/IMPLANTACAO.md).
 
 A aplicação também oferece HTTPS nativo com certificado da TI, por `TLS_CERT_PATH` e `TLS_KEY_PATH`. Node.js portátil é aceito em `runtime/node.exe`; Python é opcional para iniciar, pois `iniciar-servidor.cmd` chama o Node diretamente.
 
@@ -57,13 +57,15 @@ A senha provisória nunca aparece em relatórios ou auditoria. Sessões usam coo
 ## Validação
 
 ```powershell
+npm.cmd ci
+npm.cmd run db:generate
 npm.cmd run build
 npm.cmd test
 npm.cmd run test:e2e
 npm.cmd audit --omit=dev
 ```
 
-Os testes da API usam o schema `patrus_test`; os testes de navegador usam `patrus_e2e` e o servidor nativo na porta 3100. **Esses schemas são exclusivos de teste.** A suíte da API limpa as tabelas de seu próprio schema antes da execução. Nunca configure dados reais neles. O navegador padrão dos testes Windows é Edge; em Linux, instale Chromium com Playwright e defina `PLAYWRIGHT_CHANNEL=chromium`.
+Cada comando de teste provisiona PostgreSQL, credenciais, porta e armazenamento descartáveis. Os testes conferem o diretório do banco antes de executar. O E2E abre uma porta local dinâmica e exige que o build esteja disponível. No Windows, o navegador padrão é Edge. Em Linux, instale Chromium pelo Playwright e defina `PLAYWRIGHT_CHANNEL=chromium`. A auditoria axe roda na suíte de navegador e as capturas ficam em `.local/ui-audit/`.
 
 As planilhas privadas usadas nas validações históricas ficam em `.local/fixtures/benner`. Esses casos são opcionais quando as planilhas de referência não estão disponíveis. As planilhas ficam fora do controle de versão.
 

@@ -279,14 +279,9 @@ export class PortalController {
     const target = path.join(config.storage, name);
     await fs.writeFile(target, file.buffer, { mode: 0o600 });
     try {
-      if (process.env.FILE_SCANNER_PATH) {
+      if (config.scanner) {
         try {
-          const args = JSON.parse(process.env.FILE_SCANNER_ARGS || '[]');
-          ensure(
-            Array.isArray(args) && args.every((v) => typeof v === 'string'),
-            'Configuração de verificação de arquivos inválida.',
-          );
-          await promisify(execFile)(process.env.FILE_SCANNER_PATH, [...args, target], {
+          await promisify(execFile)(config.scanner.executable, [...config.scanner.args, target], {
             windowsHide: true,
             timeout: 30000,
           });

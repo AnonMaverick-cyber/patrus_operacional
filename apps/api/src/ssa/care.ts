@@ -5,7 +5,7 @@ import { Actor,authorize,can } from '../access';
 import { db, transaction, Tx } from '../db';
 import { ensure, parse } from '../validation';
 import { recordEvent, requireTrip, tripField, noteField } from './yard';
-import { assessAppointments } from './appointment-risk';
+import { appointmentAssessment,assessAppointments } from './appointment-risk';
 import { bahiaDay, checkedDay } from './deadlines';
 
 const docIds=z.array(z.uuid()).min(1).max(500).transform(ids=>[...new Set(ids)]);
@@ -33,7 +33,9 @@ export async function appointments(a:Actor,query:any={}){
   const pageSize=parse(z.coerce.number().int().min(1).max(100),query.pageSize||100);
   const status=query.status?parse(fields.shape.status,query.status):null;
   const documentId=query.documentId?parse(z.uuid(),query.documentId):null;
-  const riskOnly=query.riskOnly==='true',today=bahiaDay();
+  const riskOnly=query.riskOnly==='true',today=bahiaDay(),calendar=query.calendar==='true';
+  if (calendar) ensure(from && to && !riskOnly && +to - +from <= 31 * 86400000,
+    'Informe um intervalo de até 31 dias para o calendário.');
   const where=Prisma.sql`WHERE p.branch_id=${a.branchId}::uuid
     AND (${from}::timestamptz IS NULL OR coalesce(p.window_end,p.window_start)>=${from})
     AND (${to}::timestamptz IS NULL OR p.window_start<${to})
@@ -47,6 +49,23 @@ export async function appointments(a:Actor,query:any={}){
     count(*) FILTER(WHERE (p.window_start AT TIME ZONE 'America/Bahia')::date=${today}::date)::int today,
     count(*) FILTER(WHERE (p.window_start AT TIME ZONE 'America/Bahia')::date=${today}::date+1)::int tomorrow,
     count(*) FILTER(WHERE p.status='reschedule')::int reschedule FROM ssa_appointments p ${where}`);
+  if (calendar) {
+    const days = await db.$queryRaw<{day:string; total:number}[]>(Prisma.sql`
+      WITH matching AS (
+        SELECT p.window_start,coalesce(p.window_end,p.window_start) window_end
+        FROM ssa_appointments p ${where}
+      ), days AS (
+        SELECT value::date AS calendar_date FROM generate_series(
+          date_trunc('day',${from}::timestamptz AT TIME ZONE 'America/Bahia'),
+          date_trunc('day',(${to}::timestamptz - interval '1 millisecond') AT TIME ZONE 'America/Bahia'),
+          interval '1 day') d(value)
+      )
+      SELECT calendar_date::text AS "day", count(m.window_start)::int AS total FROM days
+      LEFT JOIN matching m ON m.window_start < ((calendar_date+1)::timestamp AT TIME ZONE 'America/Bahia')
+        AND m.window_end >= (calendar_date::timestamp AT TIME ZONE 'America/Bahia')
+      GROUP BY calendar_date ORDER BY calendar_date`);
+    return {rows:[],page:1,pageSize,total:summary.total,summary,days};
+  }
   const fetchRows=(offset:number,limit:number)=>db.$queryRaw<any[]>(Prisma.sql`SELECT p.*,array_agg(d.id ORDER BY d.id) documents,array_agg(d.data->>'E' ORDER BY d.id) document_numbers,
     jsonb_agg(DISTINCT jsonb_build_object('trip',trim(d.data->>'BB'),'stage',local.status)) cargo,
     sum((d.data->>'AI')::int)::int volumes,sum(COALESCE(NULLIF(d.data->>'AG','')::numeric,0))::float8 weight,
@@ -55,17 +74,18 @@ export async function appointments(a:Actor,query:any={}){
     LEFT JOIN LATERAL (SELECT u.status FROM ssa_manifest m JOIN ssa_unloading u USING(branch_id,trip) WHERE m.document_id=d.id AND m.branch_id=p.branch_id ORDER BY u.arrived_at DESC LIMIT 1)local ON true
     ${where} GROUP BY p.id ORDER BY p.window_start NULLS LAST,p.id LIMIT ${limit} OFFSET ${offset}`);
   let rows:any[],total=summary.total;
-  if(riskOnly){
+  if(riskOnly && summary.total){
     rows=[];total=0;
+    const assess=await appointmentAssessment(a.branchId);
     for(let offset=0;offset<summary.total;offset+=250){
-      const candidates=await assessAppointments(a.branchId,await fetchRows(offset,250));
+      const candidates=assess(await fetchRows(offset,250));
       for(const candidate of candidates as any[]){
         if(candidate.risk!==true)continue;
         if(total>=(page-1)*pageSize&&rows.length<pageSize)rows.push(candidate);
         total++;
       }
     }
-  }else rows=await assessAppointments(a.branchId,await fetchRows((page-1)*pageSize,pageSize));
+  }else rows=summary.total?await assessAppointments(a.branchId,await fetchRows((page-1)*pageSize,pageSize)):[];
   if(a.role==='VIEWER')for(const row of rows){row.details={};row.note='';}
   return {rows,page,pageSize,total,summary:{...summary,risk:riskOnly?total:null},riskPopulation:riskOnly?'Janelas confirmadas com previsão operacional suficiente e risco calculado.':null};
 }

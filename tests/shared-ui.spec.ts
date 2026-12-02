@@ -2,8 +2,8 @@ import {test,expect} from '@playwright/test';
 import fs from 'node:fs';
 
 test('menu móvel, foco de modal, alteração não salva, tema e conexão',async({page,context})=>{
- const port=Number(process.env.E2E_PORT||3100);
- const credentials=JSON.parse(fs.readFileSync(port===3100?'.local/e2e-account.json':`.local/e2e-account-${port}.json`,'utf8'));
+
+ const credentials=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT + '/account.json','utf8'));
  await page.setViewportSize({width:390,height:844});
  await page.goto('/');
  await page.getByRole('button',{name:'Entrar no portal'}).click();
