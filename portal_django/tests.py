@@ -1,0 +1,49 @@
+from uuid import uuid4
+from django.conf import settings
+from django.db import connection
+from django.test import Client, TransactionTestCase
+from portal_django.views import HASHER
+
+
+class AccessFlow(TransactionTestCase):
+    def test_register_approve_and_sign_in(self):
+        # Django's runner creates and drops a separate database for this test.
+        self.assertTrue(connection.settings_dict["NAME"].startswith("test_"))
+        password = "Acesso!Seguro123"
+        branch, admin = uuid4(), uuid4()
+        with connection.cursor() as cur:
+            for file in sorted((settings.ROOT / "apps/api/prisma/migrations").glob("*/migration.sql")):
+                cur.execute(file.read_text(encoding="utf-8-sig"))
+            cur.execute("INSERT INTO branches(id,code,name,city) VALUES(%s,'SSA','Salvador','Salvador')", [branch])
+            cur.execute('''INSERT INTO users(id,name,email,username,"branchId",role,"passwordHash","mustChangePassword","updatedAt")
+                VALUES(%s,'Admin','admin@patrus.com.br','admin',%s,'ADMIN',%s,false,now())''', [admin,branch,HASHER.hash(password)])
+        client = Client(enforce_csrf_checks=True)
+        def post(path, data):
+            return client.post(path, {**data, "csrfmiddlewaretoken":client.cookies["csrftoken"].value})
+        client.get("/solicitar/")
+        self.assertEqual(client.post("/solicitar/", {}).status_code,403)
+        response = post("/solicitar/", {"name":"Pessoa Teste","email":"novo@patrus.com.br","branch":"SSA",
+            "registration":"123","position":"Conferente","department":"Operação","password":password})
+        self.assertEqual(response.status_code,302)
+        client.get("/entrar/")
+        self.assertContains(post("/entrar/",{"username":"novo","password":password}),"Credenciais inválidas")
+        self.assertEqual(post("/entrar/",{"username":"admin","password":password}).status_code,302)
+        self.assertContains(client.get("/"), "Pessoa Teste")
+        with connection.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE username='novo'")
+            user_id = cur.fetchone()[0]
+        self.assertEqual(post(f"/aprovar/{user_id}/",{"role":"OPERATOR"}).status_code,302)
+        self.assertEqual(post("/sair/",{}).status_code,302)
+        client.get("/entrar/")
+        self.assertEqual(post("/entrar/",{"username":"novo","password":password}).status_code,302)
+        self.assertContains(client.get("/"), "Pessoa Teste")
+        self.assertEqual(post(f"/aprovar/{admin}/",{"role":"OPERATOR"}).status_code,403)
+        with connection.cursor() as cur:
+            cur.execute('''UPDATE users SET "mustChangePassword"=true,
+                "temporaryExpiresAt"=now()+interval '1 hour' WHERE id=%s''', [user_id])
+        self.assertEqual(client.get("/").status_code,302)
+        result = post("/entrar/",{"username":"novo","password":password})
+        self.assertEqual(result.url,"/senha/")
+        self.assertEqual(post("/senha/",{"username":"novo","password":password,
+                                        "new_password":"Senha!Definitiva123"}).url,"/entrar/")
+        self.assertEqual(post("/entrar/",{"username":"novo","password":"Senha!Definitiva123"}).url,"/")

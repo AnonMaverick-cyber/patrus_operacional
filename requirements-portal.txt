@@ -1,0 +1,7 @@
+Django==5.2.20
+psycopg[binary]==3.3.9
+argon2-cffi==25.1.0
+cryptography==51.0.0
+pyotp==2.12.4
+python-dotenv==1.2.4
+waitress==3.0.2

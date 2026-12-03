@@ -1,43 +1,23 @@
-# Patrus Portal Operacional — SSA
+# Portal Patrus SSA
 
-Aplicação web com execução nativa no Windows, sem Docker, com banco PostgreSQL persistente, interface React/TypeScript e API NestJS. Usa as duas logos fornecidas. A base operacional inicia somente com a filial **SSA — Salvador**, sem motoristas, veículos ou saldos fictícios.
+## Executar o portal Python
 
-## Início rápido no Windows / PyCharm
-
-Abra `main.py` no PyCharm e clique em **Executar**. O inicializador usa o Node.js da pasta `runtime` ou o Node.js instalado no sistema. Para uma cópia nova do GitHub, use Python 3 e Node.js 24 LTS com npm. Na primeira execução é necessário acesso às dependências pelo npm.
-
-O Python prepara o arquivo `.env`, instala dependências quando necessário, gera o cliente do banco e compila a API e a interface. Depois inicia o PostgreSQL integrado, aplica as migrações e exibe o endereço do portal no console **Executar**. Se o projeto usa um PostgreSQL externo, o banco configurado precisa estar acessível.
-
-Em um banco novo, informe seu nome e e-mail corporativo no próprio console do PyCharm para criar o primeiro superadministrador. A senha temporária aparece uma vez e deve ser alterada no primeiro acesso. Nas próximas execuções, o portal utiliza os dados e as compilações existentes e recompila as partes alteradas.
-
-- Acesse a interface pelo endereço exibido no console. Com `APP_HOST=auto`, o inicializador procura um endereço da rede interna e uma porta disponível a partir de 3000.
-- A API compartilha esse endereço. A rota de saúde é `/api/health` e a documentação em desenvolvimento fica em `/api/docs`.
-- Banco local: `127.0.0.1:54329`; dados em `.local/postgres`, preservados ao encerrar.
-- Anexos, importações e a captura local do Apisul ficam em `storage`. Os scripts do coletor fazem parte deste projeto.
-
-Para preparar por comandos:
+Em um clone novo no Windows, abra o PowerShell na pasta do projeto e prepare o ambiente:
 
 ```powershell
-npm.cmd install
-npm.cmd run prepare:server
-npm.cmd start
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-portal.txt
 ```
 
-Para desenvolvimento com atualização automática, utilize terminais separados:
+Copie o `.env` por um canal interno seguro e configure o acesso ao PostgreSQL da instalação. Para uma mudança de servidor, restaure primeiro a base do portal e preserve a chave `SESSION_SECRET` usada no cadastro dos autenticadores. O Git distribui o código. Credenciais, contas, anexos e banco ficam na instalação.
 
-```powershell
-npm.cmd run db:local
-npm.cmd run db:migrate
-npm.cmd run dev
-```
+No PyCharm, selecione o interpretador da `.venv` e execute `main.py`. Para preparar outro interpretador, use `python -m pip install -r requirements-portal.txt`. O servidor Django usa Waitress e a base PostgreSQL existente configurada em `.env`.
 
-No PowerShell, use `npm.cmd` caso a política do Windows bloqueie `npm.ps1`. O servidor nativo reutiliza o banco já iniciado. Em desenvolvimento, o padrão de escuta é `127.0.0.1`. Para um PostgreSQL corporativo existente, configure `DATABASE_MODE=external` e `DATABASE_URL`. Consulte [o modelo de ambiente](.env.example).
+Com `APP_HOST=auto`, o console mostra o IPv4 da rede e a porta disponível a partir de `APP_PORT`. Compartilhe esse endereço com os colaboradores. A rota `/solicitar/` recebe pedidos de acesso e `/entrar/` abre o login. O administrador aprova pedidos na página inicial. Consulte [a implantação](docs/IMPLANTACAO.md).
 
-## Acesso na rede interna
+## Aplicação operacional anterior
 
-Configure `APP_ENV=intranet`, `APP_HOST=auto` e `APP_PORT=3000` no `.env` da máquina de destino. Deixe `APP_URL=` em branco para detectar o IP da máquina ao iniciar. Se a TI fornecer um nome DNS fixo, informe a URL por esse nome. Os demais computadores acessam pelo navegador no endereço exibido no terminal. Consulte o [guia de implantação](docs/IMPLANTACAO.md).
-
-A aplicação também oferece HTTPS nativo com certificado da TI, por `TLS_CERT_PATH` e `TLS_KEY_PATH`. Node.js portátil é aceito em `runtime/node.exe`; Python é opcional para iniciar, pois `iniciar-servidor.cmd` chama o Node diretamente.
+Os módulos React/NestJS descritos abaixo pertencem à versão anterior. O portal Django implementa o fluxo de acesso e aprovação. Os demais módulos continuam em `apps/`.
 
 ## Primeiro uso operacional
 

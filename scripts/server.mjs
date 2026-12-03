@@ -11,7 +11,7 @@ if (
   !fs.existsSync(path.join(root, 'apps/api/dist/main.js')) ||
   !fs.existsSync(path.join(root, 'apps/web/dist/index.html'))
 ) {
-  console.error('Prepare o projeto uma vez com preparar-servidor.cmd ou npm run prepare:server.');
+  console.error('Prepare o projeto uma vez com npm run prepare:server.');
   process.exit(1);
 }
 if (!process.argv.includes('--prepared')) await import('./setup.mjs');

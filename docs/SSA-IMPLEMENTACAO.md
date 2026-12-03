@@ -45,7 +45,7 @@ Eventos físicos pertencem ao portal. Uma importação que ainda indique aguarda
 
 ## Execução e homologação
 
-Use `iniciar-servidor.cmd` ou `npm.cmd start`. A configuração da instalação fica no `.env` da raiz. Consulte `OPERACAO.md` e `IMPLANTACAO.md`. Credenciais não devem ser incluídas no repositório. A integração externa depende de fonte, credenciais e fluxo autorizados pela TI. Nenhuma chamada corporativa foi realizada nesta validação.
+Use `npm start` na versão anterior. A configuração da instalação fica no `.env` da raiz. Consulte `OPERACAO.md` e `IMPLANTACAO.md`. Credenciais não devem ser incluídas no repositório. A integração externa depende de fonte, credenciais e fluxo autorizados pela TI. Nenhuma chamada corporativa foi realizada nesta validação.
 
 Pontos que exigem homologação operacional: agrupamento BB/BC/BD/BF/BG/BH, significado de 0/1 e percentuais Apisul, encerramento sem entrega confirmada, regras de dias úteis, capacidade das docas, parâmetros de prioridade e tempos previstos. Coordenadas e previsões para paradas intermediárias não são tratadas como posição ou ETA final de Salvador sem identificação confiável.
 

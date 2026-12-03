@@ -2,7 +2,7 @@
 
 ## Primeiro administrador
 
-O primeiro início pelo `main.py` ou `iniciar-servidor.cmd` solicita nome completo e e-mail corporativo no terminal quando não há usuários. A conta recebe login em minúsculas, extraído da parte anterior ao `@`, e senha temporária aleatória. Ela é exibida uma vez, vence em 24 horas por padrão e exige troca antes do acesso operacional. O cadastro inicial é exclusivo do terminal local, sem registro público pela internet ou pela tela de login.
+O primeiro início da aplicação anterior por `npm start` solicita nome completo e e-mail corporativo no terminal quando não há usuários. A conta recebe login em minúsculas, extraído da parte anterior ao `@`, e senha temporária aleatória. Ela é exibida uma vez, vence em 24 horas por padrão e exige troca antes do acesso operacional. O cadastro inicial é exclusivo do terminal local, sem registro público pela internet ou pela tela de login.
 
 ## Usuários
 

@@ -1,0 +1,12 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }} · Patrus</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17253b;font:1rem/1.5 system-ui,sans-serif}header{background:#a90037;color:white;padding:1rem max(1rem,6vw);font-weight:700}main{max-width:42rem;margin:clamp(1rem,4vw,3rem) auto;background:white;padding:clamp(1rem,4vw,2.5rem);border-radius:1rem}h1{line-height:1.15}form p{margin:.85rem 0}label,small,.helptext{display:block}input,select,button{font:inherit;padding:.65rem;border:1px solid #9baabd;border-radius:.45rem;max-width:100%}input{width:100%}button{background:#9b0032;color:white;cursor:pointer}a{color:#900331}.errorlist{color:#981636}article{padding:1rem 0;border-top:1px solid #dde2e9}article strong,article span{display:block;overflow-wrap:anywhere}article form{margin-top:.6rem}nav{margin-top:1rem}
+</style></head><body><header>Patrus · Portal Operacional</header><main><h1>{{ title }}</h1>
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if form %}<form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ action }}</button></form>
+<nav>{% if registration %}<a href="{% url 'login' %}">Voltar ao login</a>{% else %}<a href="{% url 'register' %}">Solicitar acesso</a>{% endif %}</nav>{% endif %}
+{% if account_name %}<p>{{ account_name }}</p>{% if admin %}<h2>Solicitações de acesso</h2>{% for row in requests %}
+<article><strong>{{ row.name }}</strong><span>{{ row.email }} · Matrícula {{ row.registration }}</span><span>{{ row.branch }} · {{ row.department }} · {{ row.position }}</span>
+<form action="{% url 'approve' row.id %}" method="post">{% csrf_token %}<label>Perfil de acesso <select name="role">{% for key,label in roles %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label><button>Aprovar cadastro</button></form></article>
+{% empty %}<p>Todos os pedidos foram revisados.</p>{% endfor %}{% endif %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form>{% endif %}
+</main></body></html>

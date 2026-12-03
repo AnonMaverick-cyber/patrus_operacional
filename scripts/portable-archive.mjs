@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const env = dotenv.parse(fs.readFileSync(path.join(root,'.env')));
 const entries = ['.env','.env.example','apps','runtime','node_modules','scripts','docs','storage',
-  'package.json','package-lock.json','main.py','iniciar-servidor.cmd','compactar-portal.cmd','README.md'];
+  'package.json','package-lock.json','main.py','portal_django','requirements-portal.txt','README.md'];
 if (env.DATABASE_MODE === 'external') throw new Error('Esta instalação usa banco externo. A cópia da pasta não inclui esse banco.');
 if (fs.existsSync(path.join(root,'.local/postgres/postmaster.pid')))
   throw new Error('Encerre o PostgreSQL pelo terminal do portal antes de compactar. Se houve queda de energia, inicie e encerre o portal normalmente.');

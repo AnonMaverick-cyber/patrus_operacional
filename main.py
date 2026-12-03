@@ -1,117 +1,118 @@
-﻿"""Inicia o portal, a API e o PostgreSQL pelo botão Executar do PyCharm."""
-from __future__ import annotations
-
+"""Inicia o portal Django da intranet."""
+import errno
 import os
-from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
+from ipaddress import IPv4Address, IPv4Network
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+PRIVATE = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 
 
-def console_options() -> dict:
-    if os.name != "nt":
-        return {}
-    # Give Node and its native descendants a hidden console to inherit. Keep
-    # prompts and logs on PyCharm's streams even when the IDE has no console.
-    startup = subprocess.STARTUPINFO()
-    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow = subprocess.SW_HIDE
-    return dict(creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup,
-                stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
-
-
-def node_runtime() -> Path:
-    executable = "node.exe" if os.name == "nt" else "node"
-    candidates = [ROOT / "runtime" / executable]
-    system = shutil.which("node")
-    if system:
-        candidates.append(Path(system))
-    if os.name == "nt":
-        candidates.append(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "nodejs" / executable)
-    for candidate in candidates:
-        if candidate.is_file():
-            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            version = subprocess.check_output([str(candidate), "--version"], text=True, creationflags=flags).strip()
-            if int(version.lstrip("v").split(".")[0]) >= 24:
-                return candidate.resolve()
-    raise RuntimeError("Instale o Node.js 24 LTS ou use o runtime portátil do projeto.")
-
-
-def prepare(node: Path) -> None:
-    modules = ROOT / "node_modules"
-    prisma = modules / "prisma/build/index.js"
-    typescript = modules / "typescript/bin/tsc"
-    vite = modules / "vite/bin/vite.js"
-
-    def run(label: str, *args: str | Path, cwd: Path = ROOT) -> None:
-        if label:
-            print(label, flush=True)
-        subprocess.run([str(node), *map(str, args)], cwd=cwd, check=True, **console_options())
-
-    installed = modules / ".package-lock.json"
-    lock = ROOT / "package-lock.json"
-    required = [prisma, typescript, vite, modules / "embedded-postgres/package.json",
-                modules / "pg/package.json", modules / "dotenv/package.json"]
-    needs_install = any(not path.is_file() for path in required)
-    if installed.exists() and lock.stat().st_mtime > installed.stat().st_mtime + 1:
-        needs_install = True
-    if needs_install:
-        folders = [node.parent]
-        npm = shutil.which("npm")
-        if npm:
-            folders.append(Path(npm).resolve().parent)
-        if os.name == "nt":
-            folders.append(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "nodejs")
-        cli = next((f / rel for f in folders for rel in
-                    ("node_modules/npm/bin/npm-cli.js", "../lib/node_modules/npm/bin/npm-cli.js", "npm-cli.js")
-                    if (f / rel).is_file()), None)
-        if cli is None:
-            raise RuntimeError("A instalação das dependências requer o npm que acompanha o Node.js 24 LTS.")
-        command = "install" if modules.exists() else "ci"
-        run("Instalando dependências do portal…", cli, command, "--include=dev", "--no-audit", "--no-fund")
-
-    run("", ROOT / "scripts/setup.mjs")
-    schema = ROOT / "apps/api/prisma/schema.prisma"
-    generated = modules / ".prisma/client/schema.prisma"
-    regenerate = needs_install or not generated.exists() or schema.stat().st_mtime > generated.stat().st_mtime
-    if regenerate:
-        run("Preparando cliente do banco…", prisma, "generate", cwd=ROOT / "apps/api")
-
-    for app, output in [("api", "dist/main.js"), ("web", "dist/index.html")]:
-        folder = ROOT / "apps" / app
-        target = folder / output
-        sources = [folder / "tsconfig.json", folder / "package.json", lock, *folder.joinpath("src").rglob("*")]
-        if app == "web":
-            sources.extend([folder / "index.html", folder / "vite.config.ts", *folder.joinpath("public").rglob("*")])
-        if not (regenerate or not target.exists() or
-                any(p.is_file() and p.stat().st_mtime > target.stat().st_mtime for p in sources)):
-            continue
-        run(f"Compilando {app}…", typescript, "-p", folder / "tsconfig.json", "--noEmitOnError")
-        if app == "web":
-            run("Gerando a interface…", vite, "build", "--configLoader", "runner", cwd=folder)
-
-
-def main() -> int:
+def lan_host():
+    configured = os.getenv("APP_HOST", "auto")
+    if configured != "auto":
+        ip = IPv4Address(configured)
+        if ip.is_loopback or any(ip in network for network in PRIVATE):
+            return str(ip)
+        raise ValueError("APP_HOST deve indicar o IPv4 interno deste computador.")
     try:
-        node = node_runtime()
-        os.environ["PATH"] = str(node.parent) + os.pathsep + os.environ.get("PATH", "")
-        print("Iniciando o portal…", flush=True)
-        prepare(node)
-        env = dict(os.environ, PATRUS_LAUNCHER_PID=str(os.getpid()))
-        process = subprocess.Popen([str(node), str(ROOT / "scripts/server.mjs"), "--prepared", *sys.argv[1:]],
-                                   cwd=ROOT, env=env, **console_options())
+        addresses = socket.gethostbyname_ex(socket.gethostname())[2]
+    except socket.gaierror:
+        addresses = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         try:
-            return process.wait()
-        except KeyboardInterrupt:
-            return 0
-    except KeyboardInterrupt:
-        return 0
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-        print(f"Falha ao iniciar o portal: {error}", file=sys.stderr)
-        return 1
+            route.connect(("192.0.2.1", 9))
+            addresses.insert(0, route.getsockname()[0])
+        except OSError:
+            pass
+    for address in addresses:
+        if any(IPv4Address(address) in network for network in PRIVATE):
+            return address
+    raise ValueError("Nenhum IP de intranet disponível. Confira a rede e APP_HOST.")
+
+
+def prepare_database(settings):
+    from django.db import connection, OperationalError
+
+    try:
+        connection.ensure_connection()
+        return
+    except OperationalError:
+        db = settings.DATABASES["default"]
+        if os.getenv("DATABASE_MODE") != "embedded" or db["HOST"] not in ("localhost", "127.0.0.1"):
+            raise
+    data = ROOT / ".local/postgres"
+    if not (data / "PG_VERSION").is_file():
+        raise ValueError("Configure DATABASE_URL para uma base do portal ou restaure a base local.")
+    folders = [ROOT / "runtime/postgres/bin", ROOT / "node_modules/@embedded-postgres/windows-x64/native/bin"]
+    if os.getenv("PG_BIN"):
+        folders.insert(0, Path(os.environ["PG_BIN"]))
+    search = os.pathsep.join([*(str(folder) for folder in folders), os.environ.get("PATH", "")])
+    ctl = shutil.which("pg_ctl", path=search)
+    if not ctl:
+        raise ValueError("Configure PG_BIN com o diretório de binários do PostgreSQL.")
+    status = subprocess.run([ctl, "status", "-D", str(data)], stdout=subprocess.DEVNULL)
+    if status.returncode == 3:
+        subprocess.run([ctl, "start", "-w", "-D", str(data), "-l", str(data.parent / "portal-postgres.log"),
+                        "-o", f"-p {int(db['PORT'])} -h 127.0.0.1"], check=True)
+    connection.ensure_connection()
+
+
+def main():
+    from dotenv import load_dotenv
+    from django.conf import settings
+    from django.core.wsgi import get_wsgi_application
+    from django.db import connection, DatabaseError
+    from waitress import create_server
+
+    load_dotenv(ROOT / ".env")
+    if any(not os.getenv(key) or "SUBSTITUA_" in os.environ[key]
+           for key in ("SESSION_SECRET", "DATABASE_URL")):
+        sys.exit("Configure DATABASE_URL e SESSION_SECRET no .env da instalação. "
+                 "Consulte docs/IMPLANTACAO.md para preparar uma cópia nova.")
+    port = int(os.getenv("APP_PORT", "3000"))
+    if not 1 <= port <= 65535:
+        raise ValueError("APP_PORT deve estar entre 1 e 65535.")
+    if os.getenv("TLS_CERT_PATH") or os.getenv("TLS_KEY_PATH"):
+        raise ValueError("Esta configuração exige HTTPS. Configure um proxy TLS antes de iniciar o Django.")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "portal_django.settings")
+    host = lan_host()
+    app = get_wsgi_application()
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
+    try:
+        prepare_database(settings)
+        with connection.cursor() as cur:
+            cur.execute('SELECT "pendingApproval" FROM users LIMIT 0')
+    except DatabaseError as exc:
+        sys.exit("Banco indisponível ou esquema desatualizado. Confira DATABASE_URL, "
+                 "o serviço PostgreSQL e a restauração da base do portal. "
+                 f"Diagnóstico: {type(exc).__name__}.")
+    finally:
+        connection.close()
+    for candidate in range(port, min(port + 31, 65536)):
+        try:
+            server = create_server(app, host=host, port=candidate)
+            break
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) not in (10013, 10048):
+                raise
+    else:
+        raise ValueError("Nenhuma porta disponível. Confira APP_PORT.")
+    print(f"Portal Django da intranet: http://{host}:{server.effective_port}", flush=True)
+    try:
+        server.run()
+    finally:
+        server.close()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        main()
+    except ImportError as exc:
+        sys.exit(f"{exc}. Prepare o interpretador com: python -m pip install -r requirements-portal.txt")
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"Falha ao iniciar o portal: {exc}")
