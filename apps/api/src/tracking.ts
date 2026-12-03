@@ -91,12 +91,13 @@ export async function publishPositions(tx:Tx,branchId:string,source:string,versi
 export async function syncTracking(manual?:Actor,tower=false) {
   if(manual)authorize(manual,tower?'operational':'apisul','import');
   if(process.env.APISUL_ENABLED==='false'){if(manual)ensure(false,'Sincronização desabilitada.');return;}
-  const { collector: availableCollector, snapshot: filename } = apisulSources();
-  if(!availableCollector && !filename && !manual)return;
+  const { collector: availableCollector, snapshot: availableSnapshot } = apisulSources();
+  if(!availableCollector && !availableSnapshot && !manual)return;
   const branch=await db.branch.findUnique({where:{code:'SSA'}});
   ensure(branch && (!manual||branch.id===manual.branchId),'Monitoramento disponível para a filial SSA.');
   const options=await integrationOptions(branch.id);
   if(options.enabled===false||options.mode==='manual'){if(manual)ensure(false,'Integração desativada pelo administrador.');return;}
+  const filename=options.mode==='browser'?undefined:availableSnapshot;
   const collector=options.mode==='corporate'?undefined:availableCollector;
   if(!collector && !filename && !manual)return;
   ensure(collector||filename,'Configure a fonte Apisul no servidor.');

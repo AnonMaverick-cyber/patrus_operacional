@@ -60,12 +60,21 @@ export function apisulSources() {
   const localPython = process.platform === 'win32' ? 'runtime/python/python.exe' : '.venv/bin/python';
   const python = process.env.APISUL_TI_AUTHORIZED === 'true' && projectFile(collectorScript) &&
     readablePath(browserDirectory, 'directory') && (process.platform === 'win32'
-      ? projectFile(process.env.APISUL_PYTHON_EXECUTABLE || localPython)
+      ? (process.env.APISUL_PYTHON_EXECUTABLE ? projectFile(process.env.APISUL_PYTHON_EXECUTABLE)
+        : projectFile(localPython) || projectFile('.venv/Scripts/python.exe'))
       : (process.env.APISUL_PYTHON_EXECUTABLE ? projectFile(process.env.APISUL_PYTHON_EXECUTABLE) : readablePath(localPython, 'file')));
   return {
     collector: python || undefined,
     snapshot: projectFile(process.env.APISUL_SOURCE_DB),
   };
+}
+export function apisulSetupIssue(mode?: 'browser'|'corporate'|'manual') {
+  if (process.env.APISUL_ENABLED === 'false') return 'Apisul desabilitado no servidor. Configure APISUL_ENABLED=true no .env e reinicie o portal.';
+  const { collector, snapshot } = apisulSources();
+  if (mode === 'corporate') return snapshot ? null : 'Configure APISUL_SOURCE_DB com uma captura SQLite existente dentro do projeto e reinicie o portal.';
+  if (mode === 'manual' || collector || (!mode && snapshot)) return null;
+  if (process.env.APISUL_TI_AUTHORIZED !== 'true') return 'O coletor requer autorização da TI. Após a autorização, configure APISUL_TI_AUTHORIZED=true no .env e reinicie o portal.';
+  return 'Coletor local incompleto. Execute preparar-coletor.cmd no Windows e confira APISUL_PYTHON_EXECUTABLE caso tenha configurado um caminho personalizado.';
 }
 export const apisulConfigured = () => {
   if (process.env.APISUL_ENABLED === 'false') return false;

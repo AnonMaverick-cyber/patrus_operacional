@@ -70,6 +70,7 @@ it('recalcula documentos e buckets de viagens pela referência de prazo selecion
 });
 it('configura credenciais criptografadas sem expor senha em status ou auditoria',async()=>{
  const secret='senha-sintetica-'+randomUUID();
+ await expect(configureIntegration(actor,{enabled:true,minutes:10,mode:'browser'})).rejects.toThrow('APISUL_ENABLED=true');
  const result=await configureIntegration(actor,{enabled:false,minutes:10,username:'conta-teste',password:secret});
  expect(result.passwordSet).toBe(true);expect(JSON.stringify(result)).not.toContain(secret);
  expect((await integrationCredentials(actor.branchId))?.password).toBe(secret);

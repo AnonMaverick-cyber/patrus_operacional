@@ -6,7 +6,7 @@ import { audit } from '../ledger';
 import { encryptSecret, decryptSecret } from '../mfa';
 import { ensure, parse } from '../validation';
 import { readSettings, writeSettings } from './settings';
-import { apisulSources } from '../apisul-source';
+import { apisulSetupIssue, apisulSources } from '../apisul-source';
 import { apisulAvailability } from './apisul-availability';
 
 export const apisulUrl='https://novoapisullog.apisul.com.br/VisaoLogistica';
@@ -42,12 +42,12 @@ export async function integrationStatus(actor:Actor) {
   ]);
   const last=await db.trackingRun.findFirst({where:{branchId:actor.branchId,source:'APISUL',status:'SUCCESS'},orderBy:{capturedAt:'desc'}});
   const { collector, snapshot } = apisulSources();
-  const configured=process.env.APISUL_ENABLED!=='false'&&Boolean(options.mode==='corporate'?snapshot:collector||snapshot);
+  const configured=process.env.APISUL_ENABLED!=='false'&&Boolean(options.mode==='corporate'?snapshot:options.mode==='browser'?collector:collector||snapshot);
   const recent=runs.slice(0,4),failures=recent.findIndex(r=>r.status!=='FAILED');
   const delay=settings.apisulMinutes*60000*2**(runs[0]?.status==='FAILED'?(failures<0?recent.length:failures):0);
   const availability=apisulAvailability(options,last,runs.find(run=>run.status!=='RUNNING')||null,settings.apisulMinutes);
   const state=availability.enabled&&runs[0]?.status==='RUNNING'&&availability.state!=='failed'?'running':availability.state;
-  return {url:options.url||process.env.APISUL_BASE_URL||apisulUrl,mode:options.mode||(collector?'browser':'corporate'),...availability,state,username:options.username||'',passwordSet:Boolean(options.password),
+  return {url:options.url||process.env.APISUL_BASE_URL||apisulUrl,mode:options.mode||(!collector&&snapshot?'corporate':'browser'),setupIssue:apisulSetupIssue(options.mode),...availability,state,username:options.username||'',passwordSet:Boolean(options.password),
     available:configured,minutes:settings.apisulMinutes,
     destination:'SALVADOR - SSA',last:last?.capturedAt||null,next:availability.enabled&&runs[0]&&runs[0].status!=='RUNNING'?new Date(+runs[0].createdAt+delay):null,
     lastOrigin:last?.captureOrigin==='BROWSER'?'Coletor autorizado':last?.captureOrigin==='SQLITE'?'Captura SQLite':last?'Origem anterior sem registro':null,
@@ -63,11 +63,10 @@ export async function configureIntegration(actor:Actor,input:unknown) {
     mode:z.enum(['browser','corporate','manual']).optional()}),input);
   ensure(!p.password||p.username,'Informe o usuário da credencial.');
   if(p.enabled){
-    const { collector, snapshot } = apisulSources();
-    ensure(p.mode!=='manual','Modo manual não executa sincronização automática.');
-    ensure(process.env.APISUL_ENABLED!=='false'&&(collector||snapshot),'Configure o coletor autorizado no servidor antes de ativar.');
-    if(p.mode==='browser')ensure(collector,'Configure o worker autorizado no servidor.');
-    if(p.mode==='corporate')ensure(snapshot,'Configure a exportação corporativa autorizada no servidor.');
+    const mode=p.mode ?? (await integrationOptions(actor.branchId)).mode;
+    ensure(mode!=='manual','Modo manual não executa sincronização automática.');
+    const issue=apisulSetupIssue(mode);
+    if(issue)ensure(false,issue);
   }
   await transaction(async tx=>{
     const before=await integrationOptions(actor.branchId);

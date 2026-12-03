@@ -21,7 +21,7 @@ export function apisulAvailability(
 ) {
   const { collector, snapshot } = apisulSources();
   const disabled = process.env.APISUL_ENABLED === 'false' || options.enabled === false || options.mode === 'manual';
-  const configured = Boolean(options.mode === 'corporate' ? snapshot : collector || snapshot);
+  const configured = Boolean(options.mode === 'corporate' ? snapshot : options.mode === 'browser' ? collector : collector || snapshot);
   const failed = attempt?.status === 'FAILED' && (!capture || attempt.createdAt > capture.createdAt);
   const recent = !!capture?.capturedAt && Date.now() - +capture.capturedAt <= minutes * 3 * 60000;
   let state: 'disabled' | 'not_configured' | 'failed' | 'waiting' | 'stale' | 'healthy';
