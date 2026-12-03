@@ -96,7 +96,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await expect(page.getByRole('row',{name:'Total desta página'})).toHaveCount(0);
  const matrix=page.getByRole('tabpanel',{name:'Resumo'});
  const urgent=page.getByRole('region',{name:'Documentos por urgência'});
- await urgent.getByRole('button',{name:/^(Vencem amanhã|Sábado \d{2}\/\d{2}) · 2 documentos$/}).click();
+ await urgent.getByRole('button',{name:/^(Vencem amanhã|Sábado \d{2}\/\d{2}) 2 documentos$/}).click();
  const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|Sábado)/});
  await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  await urgentDrawer.getByRole('button',{name:'Fechar janela'}).click();

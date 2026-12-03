@@ -506,7 +506,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
                 {unread > 0 && <i />}
               </Link>
               <div className="profile-wrap" ref={profileRef}>
-                <button ref={profileButton} type="button" className="profile-button" aria-expanded={profile}
+                <button ref={profileButton} type="button" className="profile-button" aria-label={user.name + " " + roleNames[user.role] + " · Menu do usuário"} aria-expanded={profile}
                   aria-controls={profile?'profile-options':undefined} onClick={() => setProfile(!profile)}>
                   <span className="avatar" aria-hidden="true">
                     {user.name

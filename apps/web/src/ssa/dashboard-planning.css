@@ -195,6 +195,7 @@
 .ops-deadline-summary { display: flex; align-items: center; gap: 12px; padding: 0 16px 12px; }
 .ops-deadline-summary > a { display: grid; flex: none; padding: 5px 9px; border-radius: 6px; background: var(--danger-soft); color: var(--danger); font-size: 10px; }
 .ops-deadline-summary > a strong { font-size: 18px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ops-deadline-summary > div > a { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
 .ops-deadline-summary > div { display: grid; gap: 5px; font-size: 10px; color: var(--muted); }
 .ops-deadline-bars { display: flex; align-items: stretch; gap: 5px; height: 160px; margin: 0 16px; border-bottom: 1px solid var(--border); background-image: repeating-linear-gradient(to top,transparent 0,transparent 32px,var(--border) 33px,transparent 34px); }
 .ops-deadline-bars > a { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: stretch; justify-content: end; text-align: center; font-size: 10px; color: var(--muted); gap: 4px; }
