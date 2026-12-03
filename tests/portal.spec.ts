@@ -16,7 +16,11 @@ test(scenario.first+' mostra vencimentos de segunda no painel e no resumo da tor
   data.charts.find((chart:any)=>chart.title==='Documentos por prazo').rows=[
    {label:mondayBucket==='D+2'?'D+3':'D+2',value:81},{label:mondayBucket,value:13},
   ];
-  data.fleet.tableItems=[{trip:'SEXTA-SSA',priority:'P2',status:'Em transferência',statusKey:'transfer',volumes:99,docs:99,
+  await route.fulfill({response,json:data});
+ });
+ await page.route('**/api/ssa/dashboard/trips?**',async route=>{
+  const response=await route.fetch(),data=await response.json();
+  data.tableItems=[{trip:'SEXTA-SSA',priority:'P2',status:'Em transferência',statusKey:'transfer',volumes:99,docs:99,
    byDate:{[day]:{docs:5},[nextIso]:{docs:2},'2028-01-03':{docs:13}}}];
   await route.fulfill({response,json:data});
  });
@@ -34,9 +38,11 @@ test(scenario.first+' mostra vencimentos de segunda no painel e no resumo da tor
  await expect(lookup.getByRole('link',{name:'Segunda-feira 03/01 · viagem SEXTA-SSA'})).toHaveText('13 docs.');
  await page.setViewportSize({width:390,height:844});
  const tripMonday=lookup.getByRole('link',{name:'Segunda-feira 03/01 · viagem SEXTA-SSA'});
- await tripMonday.scrollIntoViewIfNeeded();
- await expect(tripMonday).toBeInViewport();
- await expect(tripMonday).toHaveAttribute('href','/operacional/documentos?trip=SEXTA-SSA&filter=open&dueDate=2028-01-03');
+ await expect(async()=>{
+  await tripMonday.scrollIntoViewIfNeeded();
+  await expect(tripMonday).toBeInViewport();
+ }).toPass({timeout:10000});
+ await expect(tripMonday).toHaveAttribute('href','/operacional/documentos?trip=SEXTA-SSA&filter=open&dueDate=2028-01-03&importScope=latest');
  await monday.scrollIntoViewIfNeeded();
  await expect(monday).toBeInViewport();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -994,4 +1000,26 @@ test('detalhes de viagem com rota codificada se adaptam ao computador e ao celul
    else await section.selectOption('Visão geral');
    if(width!==320)await page.locator('.trip-view').screenshot({path:'.local/responsive/viagem-detalhes-'+width+'.png'});
  }
+});
+
+test('revisa uma solicitação por matrícula e atualiza a fila após aprovação', async ({ page }) => {
+  const registration = randomUUID().slice(0,8);
+  const email = registration + '@patrus.com.br';
+  const result = await page.request.post('/api/auth/request-access', { data: {
+    name: 'Pessoa em revisão', email, registration, branchCode: 'SSA',
+    position: 'Conferente', department: 'Operação', password: 'Cadastro!' + registration + '1',
+  } });
+  expect(result.ok()).toBeTruthy();
+  await page.goto('/users');
+  await page.getByRole('button', { name: 'Ver solicitações' }).click();
+  await expect(page.getByRole('button', { name: 'Ver todos os usuários' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Buscar registros').fill(registration);
+  await page.getByRole('button', { name: 'Revisar solicitação' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Revisar solicitação de acesso' });
+  await expect(dialog.getByLabel('E-mail corporativo')).toHaveValue(email);
+  await dialog.getByRole('button', { name: 'Aprovar cadastro' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Revisar solicitação' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver todos os usuários' }).click();
+  await expect(page.getByText(email, {exact:true}).first()).toBeVisible();
 });

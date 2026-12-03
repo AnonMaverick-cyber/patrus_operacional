@@ -339,7 +339,7 @@ export class Queries {
       users: {
         module: 'users',
         model: 'user',
-        fields: ['name', 'email', 'username'],
+        fields: ['name', 'email', 'username', 'registration'],
         order: { name: 'asc' },
         include: { branch: true, branches: { include: { branch: true } } },
       },
@@ -350,6 +350,8 @@ export class Queries {
     authorize(actor, m.module);
     if (['branches', 'pallet-types'].includes(type)) where = {};
     if (type === 'users' && actor.role === 'SUPERADMIN') where = {};
+    const pendingUsers = type === 'users' ? { ...where, pendingApproval: true } : undefined;
+    if (pendingUsers && q.approval === 'pending') where.pendingApproval = true;
     if (type === 'notifications')
       where = { branchId: actor.branchId, userId: actor.id, archived: false, NOT:{link:{startsWith:'/stock'}} };
     if (type === 'returns') {
@@ -415,7 +417,7 @@ export class Queries {
     if (q.active === 'true' && ['drivers', 'vehicles', 'branches', 'pallet-types'].includes(type))
       where.active = true;
     const model = (db as any)[m.model];
-    const [rows, total] = await Promise.all([
+    const [rows, total, pendingCount] = await Promise.all([
       model.findMany({
         where,
         ...p,
@@ -423,6 +425,7 @@ export class Queries {
         orderBy: m.order || { createdAt: 'desc' },
       }),
       model.count({ where }),
+      pendingUsers ? db.user.count({ where: pendingUsers }) : undefined,
     ]);
     return {
       rows: rows.map((r: any) => {
@@ -436,6 +439,7 @@ export class Queries {
         return r;
       }),
       total,
+      ...(pendingUsers ? { pendingCount } : {}),
     };
   }
   async stock(actor: Actor) {

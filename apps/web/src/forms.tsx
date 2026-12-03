@@ -1061,7 +1061,7 @@ export function OperationDialog({
   const { data: catalog } = useCatalogs();
   const done = async (r?: any) => {
     await refresh();
-    toast('Operação realizada com sucesso.');
+    toast(type === 'user' && record?.pendingApproval ? 'Cadastro aprovado. ' + record.name + ' já pode acessar o portal.' : 'Operação realizada com sucesso.');
     if (r?.temporaryPassword) {
       setResult(r);
       return;
@@ -1088,7 +1088,7 @@ export function OperationDialog({
     collectionHistory: 'Atualizar cobrança',
     collectionDetail: 'Extrato de cobrança',
     detail: 'Detalhes da movimentação',
-    user: 'Usuário e permissões',
+    user: record?.pendingApproval ? 'Revisar solicitação de acesso' : 'Usuário e permissões',
     userReset: 'Redefinir acesso',
     jackMove: 'Movimentar paleteira',
     qr: 'Identificação do equipamento',
@@ -1715,9 +1715,13 @@ export function OperationDialog({
     <Modal
       wide={!['userReset', 'reverse', 'approve', 'returnReceive', 'qr', 'account'].includes(type)}
       title={title[type] || `${record ? 'Editar' : 'Novo cadastro'} · ${type}`}
-      subtitle={record?.code || 'Patrus Portal Operacional · SSA'}
+      subtitle={type === 'user' && record?.pendingApproval ? 'Confira os dados e escolha o perfil de acesso antes de aprovar.' : record?.code || 'Patrus Portal Operacional · SSA'}
       onClose={onClose}
     >
+      {type === 'user' && record?.pendingApproval && <div className="approval-identity">
+        <span aria-hidden="true">{String(record.name).trim().split(/\s+/).slice(0,2).map(part => part[0]).join('')}</span>
+        <div><strong>{record.name}</strong><small>{[record.branch?.code,record.department,record.position].filter(Boolean).join(' · ')}</small></div>
+      </div>}
       {content}
     </Modal>
   );

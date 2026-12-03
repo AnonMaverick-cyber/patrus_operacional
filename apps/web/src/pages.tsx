@@ -39,6 +39,7 @@ import {
 import { api, save, query, number, date, can, iso, today, labels, roleNames } from './api';
 import { Badge, Button, ContentHeader, dataColumn as column, DataTable, Empty, Field, Select, Skeleton, useFeedback } from './ui';
 import { usePortal } from './App';
+import './approval.css';
 import { BasicForm } from './forms';
 export function Heading({
   title,
@@ -191,6 +192,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
   };
   const rows = data?.rows || [];
   const filterKeys = ['q', 'from', 'to', 'status', 'direction'];
+  const pendingOnly = type === 'users' && params.get('approval') === 'pending';
   const filtered = filterKeys.some(key => params.has(key));
   const clearFilters = () => {
     const next = new URLSearchParams(params);
@@ -296,7 +298,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
         iconButton(<Check size={16} />, 'Resolver divergência', () => open('resolve', r))}
       {type === 'users' && can(user, 'users', 'users') && (
         <>
-          {r.pendingApproval ? <button className="text-button" onClick={() => open('user', r)}>Revisar solicitação</button> : iconButton(<Edit3 size={16} />, 'Editar usuário', () => open('user', r))}
+          {r.pendingApproval ? <button className="review-request" onClick={() => open('user', r)}><ShieldCheck size={16} aria-hidden="true"/> Revisar solicitação</button> : iconButton(<Edit3 size={16} />, 'Editar usuário', () => open('user', r))}
           {iconButton(<RotateCcw size={16} />, 'Redefinir acesso', () => open('userReset', r))}
           {r.mfaEnabled &&
             iconButton(<ShieldCheck size={16} />, 'Recuperar autenticador', () =>
@@ -502,7 +504,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
       column('role', 'PERFIL', (r) => roleNames[r.role]),
       column('branch', 'FILIAL', (r) => r.branch.code),
       column('department', 'SETOR'),
-      column('active', 'SITUAÇÃO', (r) => r.pendingApproval ? 'Aguardando aprovação' : <Badge status={r.active ? 'AVAILABLE' : 'RETIRED'} />),
+      column('active', 'SITUAÇÃO', (r) => r.pendingApproval ? <span className="approval-status"><Clock3 size={14}/> Aguardando aprovação</span> : <Badge status={r.active ? 'AVAILABLE' : 'RETIRED'} />),
       column('mustChangePassword', 'PRIMEIRO ACESSO', (r) =>
         r.mustChangePassword ? 'Pendente' : 'Concluído',
       ),
@@ -616,6 +618,17 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
           <Link to="/discrepancies">Divergências</Link>
         </div>
       )}
+      {type === 'users' && can(user, 'users', 'users') && <section className="approval-overview" aria-labelledby="approval-heading">
+        <div className="approval-symbol"><ShieldCheck size={28} aria-hidden="true"/></div>
+        <div><h2 id="approval-heading">Solicitações de acesso</h2>
+          <p role="status">{data?.pendingCount == null ? (error ? 'Contagem indisponível.' : 'Consultando solicitações…') :
+            data.pendingCount === 0 ? 'Nenhuma solicitação aguardando aprovação.' :
+            data.pendingCount === 1 ? '1 pessoa aguarda aprovação.' : data.pendingCount + ' pessoas aguardam aprovação.'}</p>
+        </div>
+        <button type="button" className="review-request" aria-pressed={pendingOnly}
+          onClick={() => setFilter('approval', pendingOnly ? '' : 'pending')}>
+          {pendingOnly ? 'Ver todos os usuários' : 'Ver solicitações'}<ArrowRight size={16}/></button>
+      </section>}
       <ErrorMessage error={error} />
       <section className="panel data-panel">
         <div className="table-toolbar register-toolbar">
@@ -624,7 +637,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
             <input
               aria-label="Buscar registros"
               placeholder={
-                type === 'transfers'
+                type === 'users' ? 'Buscar nome, matrícula ou e-mail' : type === 'transfers'
                   ? 'Buscar RPS, carreta, motorista...'
                   : 'Buscar código, nome, placa ou documento...'
               }
@@ -714,7 +727,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
           page={page}
           onPage={(p) => setFilter('page', String(p))}
           loading={isPending}
-          empty={error ? <></> : filtered ? <Empty title="Nenhum registro atende aos filtros" description="" action={<Button variant="secondary" onClick={clearFilters}>Limpar filtros</Button>}/> : undefined}
+          empty={error ? <></> : filtered ? <Empty title="Nenhum registro atende aos filtros" description="" action={<Button variant="secondary" onClick={clearFilters}>Limpar filtros</Button>}/> : pendingOnly ? <Empty title="Solicitações em dia" description="Os novos pedidos de acesso aparecerão aqui."/> : undefined}
           sort={{key: params.get('sort') || 'date', direction: params.get('order') === 'asc' ? 'asc' : 'desc'}}
           onSort={(key) => {
             const p = new URLSearchParams(params);
