@@ -7,3 +7,7 @@
 5. Para o banco integrado existente, o inicializador pode chamar o executável nativo `pg_ctl`. Configure `PG_BIN` com a pasta de binários da mesma versão principal do cluster. O banco escuta em loopback e permanece disponível após o encerramento do servidor web. Para banco externo, configure `DATABASE_MODE=external`.
 
 O servidor publica HTTP. Para HTTPS, termine TLS em um proxy configurado pela TI.
+
+### Base de uma instalação anterior
+
+Antes de transferir a base, confira se a instalação de origem aplicou a migração `202612030001_access_requests`. Ela acrescenta a coluna `users."pendingApproval"` usada no cadastro e no login. Na instalação anterior com as dependências já preparadas, `npm run db:migrate` executa o procedimento de atualização com backup. Restaure a base atualizada conforme o [guia de backup e recuperação](BACKUP.md). Ao iniciar, o Django verifica a presença da coluna antes de aceitar conexões.
