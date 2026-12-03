@@ -127,12 +127,11 @@ function DeadlineSummary({data,period,specific,unitLabel,open}:{data:Row;period:
  </button>)}</div>;
 }
 
-export function TowerAnalytics({data,settings,period,specific,unitLabel,open,selected,toggle,collapse}:{data:Row;settings:TowerSettings;period:string;specific:string[];unitLabel:string;open:OpenDocuments;selected:(id:string)=>boolean;toggle:(id:string)=>void;collapse:(id:TowerModule)=>void}) {
- const visible=settings.modules.filter(id=>!settings.hiddenModules.includes(id));
+export function TowerAnalytics({data,settings,period,specific,unitLabel,open,collapse}:{data:Row;settings:TowerSettings;period:string;specific:string[];unitLabel:string;open:OpenDocuments;collapse:(id:TowerModule)=>void}) {
+ const visible=settings.modules.filter((id):id is Exclude<TowerModule,'status'>=>id!=='status'&&!settings.hiddenModules.includes(id));
  if(!visible.length)return null;
  const dates=dateColumns(data,period,{...settings,hideEmptyDates:false},specific,'docs');
- const content:Record<TowerModule,()=>ReactNode>={
-  status:()=> <TowerStatusFilters data={data} settings={settings} selected={selected} toggle={toggle}/>,
+ const content:Record<Exclude<TowerModule,'status'>,()=>ReactNode>={
   chart:()=> <DeadlineChart data={data} dates={dates} open={open}/>,
   summary:()=> <DeadlineSummary data={data} period={period} specific={specific} unitLabel={unitLabel} open={open}/>,
  };

@@ -177,7 +177,7 @@ async function main() {
   const app = await createApp();
   await app.listen(config.port, process.env.API_HOST || '127.0.0.1');
   if (nativeServer) {
-    console.log(`\nPortal disponível em ${config.url}\nEscuta: ${process.env.API_HOST}:${config.port}\nCtrl+C para encerrar.\n`);
+    console.log(`Portal disponível em ${config.url}`);
   } else {
     console.log(`API disponível na porta ${config.port}.`);
   }

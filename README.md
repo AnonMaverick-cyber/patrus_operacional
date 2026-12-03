@@ -4,19 +4,14 @@ Aplicação web com execução nativa no Windows, sem Docker, com banco PostgreS
 
 ## Início rápido no Windows / PyCharm
 
-Requisito: Node.js 24 LTS. Python é utilizado apenas pelo inicializador; os cálculos e a persistência pertencem à API e ao PostgreSQL.
+Abra `main.py` no PyCharm e clique em **Executar**. O inicializador usa o Node.js da pasta `runtime` ou o Node.js instalado no sistema. Para uma cópia nova do GitHub, use Python 3 e Node.js 24 LTS com npm. Na primeira execução é necessário acesso às dependências pelo npm.
 
-```powershell
-preparar-servidor.cmd
-iniciar-servidor.cmd
-```
+O Python prepara o arquivo `.env`, instala dependências quando necessário, gera o cliente do banco e compila a API e a interface. Depois inicia o PostgreSQL integrado, aplica as migrações e exibe o endereço do portal no console **Executar**. Se o projeto usa um PostgreSQL externo, o banco configurado precisa estar acessível.
 
-Na primeira preparação, o projeto cria o arquivo `.env` na raiz com segredos aleatórios e compila a aplicação. Edite esse arquivo para configurar a instalação. O inicializador abre o PostgreSQL nativo quando necessário, aplica migrations e solicita **seu próprio primeiro superadministrador** pelo terminal se ainda não houver usuários. Informe nome e e-mail corporativo reais. A senha temporária é apresentada uma vez; altere-a no primeiro login. Também é possível iniciar pelo botão Executar do `main.py` no PyCharm, ou por `npm.cmd start`.
+Em um banco novo, informe seu nome e e-mail corporativo no próprio console do PyCharm para criar o primeiro superadministrador. A senha temporária aparece uma vez e deve ser alterada no primeiro acesso. Nas próximas execuções, o portal utiliza os dados e as compilações existentes e recompila as partes alteradas.
 
-- Portal: http://localhost:3000
-- API e interface no mesmo servidor e porta: http://localhost:3000
-- Swagger, somente em desenvolvimento: http://localhost:3000/api/docs
-- Saúde da API: http://localhost:3000/api/health
+- Acesse a interface pelo endereço exibido no console. Com `APP_HOST=auto`, o inicializador procura um endereço da rede interna e uma porta disponível a partir de 3000.
+- A API compartilha esse endereço. A rota de saúde é `/api/health` e a documentação em desenvolvimento fica em `/api/docs`.
 - Banco local: `127.0.0.1:54329`; dados em `.local/postgres`, preservados ao encerrar.
 - Anexos, importações e a captura local do Apisul ficam em `storage`. Os scripts do coletor fazem parte deste projeto.
 

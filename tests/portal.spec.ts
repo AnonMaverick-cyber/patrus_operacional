@@ -87,7 +87,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await expect.poll(async()=>{const status=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();return ['PREVIEW','FAILED'].includes(status.status)?status.status:'PROCESSING';}).toMatch(/PREVIEW|FAILED/);const importState=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();expect(importState.status,JSON.stringify(importState)).toBe('PREVIEW');expect((await page.request.post('/api/ssa/imports/'+batch.id+'/publish',{headers:csrf,data:{}})).ok()).toBe(true);
  await page.goto('/operacional/torre?q=REL-'+stamp);
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
- await expect(page.getByRole('row',{name:'Total desta página'})).toContainText('2');
+ await expect(page.getByRole('row',{name:'Total desta página'})).toHaveCount(0);
  const matrix=page.getByRole('tabpanel',{name:'Resumo'});
  const urgent=page.getByRole('region',{name:'Documentos por urgência'});
  await urgent.getByRole('button',{name:/^(Vencem amanhã|Sábado \d{2}\/\d{2}) · 2 documentos$/}).click();
@@ -109,9 +109,10 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await expect(page.getByRole('columnheader',{name:/^Localização/})).toBeVisible();
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await expect(page).toHaveURL(new RegExp('q=REL-'+stamp));
- await page.getByRole('button',{name:'Mostrar linhas da página'}).click();
+ await expect(page.getByRole('button',{name:/Mostrar linhas da página|Limitar altura/})).toHaveCount(0);
  await expect(page.getByRole('region',{name:'Tabela operacional'})).toHaveCSS('max-height','none');
- await page.getByRole('button',{name:'Limitar altura'}).click();
+ const viewport=page.getByRole('region',{name:'Tabela operacional'});
+ expect(await viewport.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
  await page.getByRole('tab',{name:'Resumo'}).click();
  await page.getByLabel('Agrupamento',{exact:true}).selectOption('status');
  const transferGroup=page.getByRole('button',{name:/^Em transferência 1 viagens/});
@@ -127,6 +128,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await advanced.getByRole('button',{name:'Concluir'}).click();
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await page.getByRole('button',{name:'Remover Vencimento a partir de'}).click();
+ await page.getByText('Análise dos prazos',{exact:true}).click();
  const plot=page.getByRole('region',{name:'Gráfico de documentos por vencimento'});
  await plot.getByRole('button',{name:/^Amanhã .* 2 documentos$/}).click();
  const docsDrawer=page.getByRole('dialog',{name:/^Amanhã/});
@@ -187,7 +189,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
   await page.getByLabel('Senha', { exact: true }).fill(account.password);
   await page.getByRole('button', { name: 'Entrar no portal' }).click();
-  await expect(page.getByRole('heading', { name: 'Central de Inteligência Operacional' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
 });
 test('estoque físico: saída, retorno parcial e conferência dos saldos', async ({ page }) => {
   const account=await (await page.request.get('/api/account')).json();
@@ -311,7 +313,7 @@ test('navega em todos os módulos sem erros de aplicação e funciona no celular
   expect(errors).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Central de Inteligência Operacional' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBeTruthy();
@@ -321,91 +323,171 @@ test('navega em todos os módulos sem erros de aplicação e funciona no celular
   await expect(page.getByRole('heading', { name: 'Gestão de paletes',exact:true })).toBeVisible();
   await page.screenshot({ path: '.local/mobile.png', fullPage: true });
 });
-test('dashboard alterna a unidade do gráfico e identifica a etapa da carreta no celular', async ({page}) => {
-  const stage={key:'waiting',label:'Aguardando descarregamento',color:'#CA8A04',icon:'Truck',count:1};
+test('dashboard destaca gráficos no topo e calcula proporções sem perder os demais status', async ({page}) => {
   await page.route('**/api/ssa/dashboard',async route=>{
-    const response=await route.fetch();
-    const dashboard=await response.json();
-    const chart=dashboard.charts.find((item:{title:string})=>item.title==='Volumes por status');
-    chart.rows=[{label:'Em trânsito',documents:3,volumes:11,path:'/operacional/documentos'},
-      {label:'Distribuído',documents:2,volumes:13,path:'/operacional/documentos'}];
-    dashboard.fleet={...dashboard.fleet,statusOptions:[stage],statusSummary:[stage],counts:{waiting:1},
-      tableItems:[{trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA'}]};
-    await route.fulfill({response,json:dashboard});
+    const response=await route.fetch(),data=await response.json();
+    const labels=['Aguardando distribuição','Distribuído','Em trânsito','Em transferência','Pendente','Aguardando descarga','Em conferência'];
+    const docs=[400,250,150,100,50,30,20],volumes=[800,600,450,400,200,100,50];
+    data.charts.find((chart:any)=>chart.title==='Volumes por status').rows=labels.map((label,index)=>({
+      label,documents:docs[index],volumes:volumes[index],path:'/operacional/armazem?status='+encodeURIComponent(label),
+    }));
+    data.charts.find((chart:any)=>chart.title==='Mercadorias por filial atual').rows=[
+      {label:'Salvador - SSA',value:700,path:'/operacional/armazem?branch=SSA'},
+      {label:'São Paulo - SAO',value:150,path:'/operacional/armazem?branch=SAO'},
+      {label:'Feira de Santana - FEC',value:100,path:'/operacional/armazem?branch=FEC'},
+      {label:null,value:50},
+    ];
+    data.charts.find((chart:any)=>chart.title==='Documentos por prazo').rows=[{label:'Sem prazo',value:1000}];
+    for(const metric of data.metrics){
+      if(metric.key==='open'||metric.key==='noDeadline')metric.value=1000;
+      if(metric.key==='volumes')metric.value=2600;
+    }
+    await route.fulfill({response,json:data});
   });
   await page.goto('/operacional/dashboard');
-  await expect(page.locator('.status-donut-total strong')).toHaveText('5');
-  await expect(page.locator('.status-donut .recharts-sector')).toHaveCount(2);
-  await page.locator('.ct-status-chart').getByRole('button',{name:'Volumes',exact:true}).click();
-  await expect(page.locator('.status-donut-total strong')).toHaveText('24');
-  await expect(page.locator('.status-ranking li').first()).toContainText('Distribuído');
-  await expect(page.getByRole('img',{name:'Viagens por etapa. Aguardando descarregamento 1'})).toBeVisible();
-  for(const width of [1440,390]){
-    await page.setViewportSize({width,height:900});
-    const row=page.locator('.fleet-status-row');
-    await expect(row.locator('.fleet-state:visible')).toHaveText(stage.label);
-    await expect(row.locator('.ct-priority:visible')).toHaveText('P1');
-    await expect(row.locator('th')).toHaveCSS('box-shadow',/rgb\(202, 138, 4\)/);
+  const status=page.locator('.ops-status'),location=page.locator('.ops-location');
+  const summary=page.getByRole('region',{name:'Consulta de documentos Benner'});
+  await expect(summary.locator('strong')).toHaveText(['1.000','700','250']);
+  await expect(summary.locator('small')).toHaveText(['70%','25%']);
+  await expect(status.locator('.benner-ring strong')).toHaveText('1.000');
+  const distribution=status.getByRole('img',{name:/Distribuição dos documentos por status/});
+  await expect(distribution).toHaveAttribute('aria-label',/Em conferência: 20 \(2%\)/);
+  await expect(location.getByRole('img',{name:/Distribuição da localização/})).toHaveAttribute('aria-label',/Em SSA: 700 \(70%\).*Outras filiais: 250 \(25%\).*Filial não informada: 50 \(5%\)/);
+  const leaders=location.getByRole('region',{name:'Principais filiais fora de SSA'});
+  await expect(leaders.locator('li > span')).toHaveText(['São Paulo - SAO','Feira de Santana - FEC']);
+  await expect(leaders.locator('li > strong')).toHaveText(['150 docs.','100 docs.']);
+  await expect(location.locator('.location-chart-number')).toHaveText('70%');
+  await expect(location.getByRole('link',{name:/Filial não informada 50/})).toHaveAttribute('href',/currentBranches=/);
+  await expect(status.locator('.ops-status-legend')).toHaveCount(0);
+  await status.getByRole('button',{name:'Volumes',exact:true}).click();
+  await expect(status.locator('.benner-ring strong')).toHaveText('2.600');
+  await expect(status.getByRole('img',{name:/Distribuição dos volumes/})).toHaveAttribute('aria-label',/Em conferência: 50/);
+  await status.getByRole('button',{name:'Documentos',exact:true}).click();
+  fs.mkdirSync('.local/responsive',{recursive:true});
+  for(const width of [1440,768,390,320]){
+    await page.setViewportSize({width,height:1000});
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    const summary=(await page.getByRole('region',{name:'Planejamento de prazos'}).boundingBox())!;
+    const charts=(await page.locator('.ops-analytics-grid').boundingBox())!;
+    if (width > 720) {
+      const left = (await status.boundingBox())!, right = (await location.boundingBox())!;
+      expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(left.height - right.height)).toBeLessThanOrEqual(1);
+      expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(1);
+    }
+    const trips=(await page.locator('.ops-main-grid').boundingBox())!;
+    expect(charts.y).toBeGreaterThanOrEqual(summary.y+summary.height);
+    expect(charts.y+charts.height).toBeLessThanOrEqual(trips.y);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if(width===1440||width===390)await location.screenshot({path:'.local/responsive/localizacao-benner-'+width+'.png'});
+    if(width===1440||width===390)await page.screenshot({path:'.local/responsive/dashboard-graficos-topo-'+width+'.png'});
   }
-  const total=page.locator('.status-donut-total');
-  await expect(total).toHaveCSS('animation-name','none');
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  await page.getByRole('button',{name:'Documentos',exact:true}).click();
-  await expect(total).toHaveCSS('animation-name','dispatch-appear');
-  await expect(total.locator('strong')).toHaveText('5');
-  await page.getByRole('button',{name:'Ver detalhes da viagem SSA-123'}).click();
-  await expect(page.locator('.fleet-more')).toHaveCSS('animation-name','dispatch-appear');
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.locator('.fleet-more')).toHaveCSS('animation-name','none');
 });
 
-test('dashboard mostra rastreamento completo ao lado da torre no desktop', async ({page}) => {
-  const location = 'Rua Haeckel Ben-Hur Salvador, Contagem/MG/Brasil, via marginal sentido norte';
-  const rows = Array.from({length: 4}, (_, index) => ({
-    id: `gps-${index}`, trip: `TRIP-${index}`, tractor: `ABC1D2${index}`,
-    origin: 'São Paulo - SAO', destination: 'Salvador - SSA', location,
-    driver: 'Maria da Silva', trailer: 'BRA9E99', nextStop: 'Feira de Santana',
-    distanceKm: 1375, distanceScope: 'destination', eta: '2026-12-02T19:39:00Z',
-    etaScope: 'destination', observedAt: '2026-12-02T14:13:00Z',
-    latitude: -19.93, longitude: -44.05, alerts: ['Previsão alterada'],
-  }));
-  await page.route(/\/api\/ssa\/tracking(?:\?page=2)?$/, async route => {
-    const second = new URL(route.request().url()).searchParams.get('page') === '2';
-    await route.fulfill({json: {rows: second ? [{...rows[0], trip: 'TRIP-OUTRA', tractor: 'DEF4G56'}] : rows, hasMore: !second}});
+test('dashboard filtra viagens por placa e prioridade e alterna unidades com movimento reduzido', async ({page}) => {
+  const stages=[{key:'waiting',label:'Aguardando descarregamento',color:'#CA8A04',count:1},{key:'transfer',label:'Em transferência',color:'#2563EB',count:1}];
+  await page.route('**/api/ssa/dashboard',async route=>{
+    const response=await route.fetch(),data=await response.json();
+    data.charts.find((item:any)=>item.title==='Volumes por status').rows=[
+      {label:'Em trânsito',documents:3,volumes:11,path:'/operacional/documentos'},
+      {label:'Distribuído',documents:2,volumes:13,path:'/operacional/documentos'},
+    ];
+    const rows=[
+      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{[data.day]:{docs:4}}},
+      {trip:'SSA-456',statusKey:'transfer',priority:'P3',line:'SAO → SSA',trailer1:'GHI7J89',byDate:{}},
+    ];
+    data.fleet={...data.fleet,statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows};
+    await route.fulfill({response,json:data});
   });
   await page.goto('/operacional/dashboard');
-  const tower = page.getByRole('heading', {name: 'Torre de Controle de Viagens'});
-  const tracking = page.locator('.ct-tracking');
-  const list = tracking.getByRole('list', {name: 'Viagens rastreadas'});
+  const status=page.locator('.ops-status');
+  await expect(status.locator('.benner-ring strong')).toHaveText('5');
+  await status.getByRole('button',{name:'Volumes',exact:true}).click();
+  await expect(status.locator('.benner-ring strong')).toHaveText('24');
+  await expect(status.locator('.benner-share').first()).toContainText('Distribuído');
+  await expect(page.getByRole('img',{name:/Viagens por etapa/})).toBeVisible();
+  const board=page.getByRole('region',{name:'Viagens da operação'});
+  fs.mkdirSync('.local/responsive',{recursive:true});
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900});
+    await expect(board.getByText('ABC1D23',{exact:true})).toBeVisible();
+    await expect(board.getByText('DEF4G56',{exact:true})).toBeVisible();
+    const search=board.getByRole('searchbox',{name:'Buscar viagem'});
+    await search.fill('DEF4G56');
+    await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toBeVisible();
+    await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
+    await search.fill('');
+    await board.getByRole('button',{name:/Críticas/}).click();
+    await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
+    await board.getByRole('button',{name:/Todas/}).click();
+    await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    await page.screenshot({path:'.local/responsive/dashboard-redesign-validation-'+width+'.png',fullPage:true});
+  }
+  const priorities=(await page.getByRole('region',{name:'Prioridades de hoje'}).boundingBox())!;
+  const trips=(await page.locator('.ops-trips').boundingBox())!;
+  expect(priorities.y).toBeLessThan(trips.y);
+  await board.getByRole('button',{name:'Filtros',exact:true}).click();
+  await board.getByLabel('Filtrar etapa da viagem').selectOption('transfer');
+  await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
+  await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
+  await board.getByRole('searchbox',{name:'Buscar viagem'}).fill('INEXISTENTE');
+  await expect(board.getByText('Nenhuma viagem corresponde à busca.')).toBeVisible();
+  await board.getByRole('button',{name:'Limpar busca e filtros'}).click();
+  await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toBeVisible();
+  await board.getByRole('button',{name:'Ver detalhes da viagem SSA-123'}).click();
+  await expect(board.locator('.ops-trip-details')).toContainText('ABC1D23 / DEF4G56');
+  await expect(page.locator('.ops-metric-copy strong').first()).toHaveCSS('animation-name','none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(page.locator('.ops-metric-copy strong').first()).toHaveCSS('animation-name','ops-number-in');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.locator('.ops-ranking .ops-bar-track i').first()).toHaveCSS('animation-name','none');
+});
+
+test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
+  const location='Rua Haeckel Ben-Hur Salvador, Contagem/MG/Brasil, via marginal sentido norte';
+  const rows=Array.from({length:4},(_,index)=>({
+    id:'gps-'+index,trip:'TRIP-'+index,tractor:'ABC1D2'+index,origin:'São Paulo - SAO',destination:'Salvador - SSA',
+    location,driver:'Maria da Silva',trailer:'BRA9E99',trailer2:'SEG1A23',nextStop:'Feira de Santana',
+    distanceKm:1375,distanceScope:'destination',eta:'2026-12-02T19:39:00Z',etaScope:'destination',
+    observedAt:'2026-12-02T14:13:00Z',latitude:-19.93,longitude:-44.05,alerts:['Previsão alterada'],
+  }));
+  await page.route(/\/api\/ssa\/tracking(?:\?page=2)?$/,async route=>{
+    const second=new URL(route.request().url()).searchParams.get('page')==='2';
+    await route.fulfill({json:{rows:second?[{...rows[0],trip:'TRIP-OUTRA',tractor:'DEF4G56'}]:rows,hasMore:!second}});
+  });
+  await page.goto('/operacional/dashboard');
+  const tracking=page.locator('.ops-tracking'),list=tracking.getByRole('list',{name:'Viagens rastreadas'});
   await expect(list.getByRole('listitem')).toHaveCount(4);
-  const lastTrip = list.getByRole('listitem').last();
-  for (const text of [location, 'TRIP-3', 'Maria da Silva', 'Salvador - SSA', '1.375 km', '16:39', '11:13', 'Previsão alterada']) {
-    await expect(lastTrip.getByText(text, {exact: false}).first()).toBeVisible();
+  const last=list.getByRole('listitem').last();
+  await expect(last.getByText('BRA9E99',{exact:true})).toBeVisible();
+  await expect(last.getByText('SEG1A23',{exact:true})).toBeVisible();
+  await expect(last.getByText('Maria da Silva')).not.toBeVisible();
+  await last.locator('summary').click();
+  for(const text of [location,'TRIP-3','Maria da Silva','Salvador - SSA','1.375 km','16:39','11:13','Previsão alterada']){
+    await expect(last.getByText(text,{exact:false}).first()).toBeVisible();
   }
-  for (const width of [1366, 390]) {
-    await page.setViewportSize({width, height: 900});
-    const towerBox = (await tower.boundingBox())!;
-    const trackingBox = (await tracking.boundingBox())!;
-    if (width > 390) {
-      expect(trackingBox.x).toBeGreaterThan(towerBox.x + towerBox.width);
-      expect(Math.abs(trackingBox.y - towerBox.y)).toBeLessThan(30);
-      const cards = list.getByRole('listitem');
-      const firstCard = (await cards.nth(0).boundingBox())!;
-      const secondCard = (await cards.nth(1).boundingBox())!;
-      expect(secondCard.x).toBeGreaterThan(firstCard.x + firstCard.width);
-      expect(secondCard.y).toBe(firstCard.y);
-    } else {
-      expect(trackingBox.y).toBeGreaterThan(towerBox.y + towerBox.height);
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  }
-  await tracking.getByRole('button', {name: 'Ver mapa das posições'}).click();
+  await tracking.getByRole('button',{name:'Ver mapa das posições'}).click();
   await expect(tracking.getByLabel('Veículo com GPS')).toBeVisible();
-  await tracking.getByRole('button', {name: 'Próximas viagens'}).click();
-  await expect(list.getByRole('link', {name: 'DEF4G56'})).toBeVisible();
-  await tracking.getByRole('button', {name: 'Viagens anteriores'}).click();
+  await tracking.getByRole('button',{name:'Próximas viagens'}).click();
+  await list.locator('summary').click();
+  await expect(list.getByRole('link',{name:'Abrir detalhes de DEF4G56'})).toBeVisible();
+  await tracking.getByRole('button',{name:'Viagens anteriores'}).click();
   await expect(list.getByRole('listitem')).toHaveCount(4);
+  for(const width of [320,390,768,1280,1440,1920]){
+    await page.setViewportSize({width,height:900});
+    const tripsBox=(await page.locator('.ops-main-grid > .ops-trips').boundingBox())!;
+    const trackingBox=(await tracking.boundingBox())!;
+    if(width>=1440){
+      expect(trackingBox.x).toBeGreaterThanOrEqual(tripsBox.x+tripsBox.width);
+      expect(Math.abs(trackingBox.y-tripsBox.y)).toBeLessThanOrEqual(1);
+    }else if(width<=390){
+      expect(trackingBox.y).toBeGreaterThanOrEqual(tripsBox.y+tripsBox.height);
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(page.getByRole('heading',{name:'Dashboard operacional',exact:true})).toBeVisible();
+  }
 });
 
 test('login é responsivo e não existe cadastro público', async ({ page }) => {
@@ -720,7 +802,7 @@ test('armazém regional cruza filiais e abre os documentos da célula no celular
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
 });
 
-test('dashboard compacto pagina posições e mantém acesso a cada viagem',async({page},info)=>{
+test('dashboard compacto exibe todas as posições e mantém acesso a cada viagem',async({page},info)=>{
  const day='2026-11-28';
  await page.route('**/api/ssa/dashboard',async route=>{
    const response=await route.fetch(),data=await response.json();
@@ -732,61 +814,68 @@ test('dashboard compacto pagina posições e mantém acesso a cada viagem',async
      ['Salvador - SSA','São Paulo - SPO','Unidade Sul','Unidade Norte','Vitória - VIX',null].map((label,i)=>({
        label,value:10-i,path:'/operacional/armazem?filter=open&branch='+encodeURIComponent(label||''),
      }));
-   data.fleet.tableItems=Array.from({length:19},(_,i)=>({
+   await route.fulfill({response,json:data});
+ });
+ await page.route("**/api/ssa/dashboard/trips?**",async route=>{
+   const tableItems=Array.from({length:19},(_,i)=>({
      trip:'2026/4794'+String(i).padStart(2,'0')+'-11',priority:'P2',line:'FEC → SSA',status:'Em transferência',statusKey:'transfer',volumes:9,docs:3,byDate:{[day]:{docs:3}},
    }));
-   data.fleet.counts={all:19,transfer:19};
-   await route.fulfill({response,json:data});
+   await route.fulfill({json:{tableItems,counts:{all:19,transfer:19}}});
  });
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/operacional/dashboard');
- const board=page.getByRole('region',{name:'Viagens da operação'}),panel=page.locator('.ct-trip-panel');
+ const board=page.getByRole('region',{name:'Viagens da operação'}),panel=page.locator('.ops-trips');
  const table=board.getByRole('table');
- await expect(table.locator('tbody tr')).toHaveCount(6);
- const charts=page.locator('.ct-chart-grid');
- const locations=charts.locator('.ct-location-chart');
- await expect(locations.locator('.ct-location-bars a')).toHaveCount(4);
- await locations.getByRole('button',{name:'Consultar todas as filiais'}).click();
- const search=locations.getByRole('searchbox');
- await search.fill('vitoria');
- await expect(locations.locator('.ct-location-bars a')).toHaveCount(1);
- await expect(locations.getByRole('link',{name:/Vitória/})).toHaveAttribute('href',/branch=Vit%C3%B3ria/);
- await search.fill('inexistente');
- await expect(locations.getByRole('status')).toContainText('Nenhuma filial');
- await search.fill('informada');
- await expect(locations.getByRole('link',{name:/Filial não informada/})).toHaveAttribute('href',/currentBranches=%5B%22%22%5D/);
- await locations.getByRole('button',{name:'Recolher filiais'}).click();
- const ranking=charts.locator('.status-ranking');
- await expect(ranking.getByRole('link')).toHaveCount(4);
- await expect(ranking.getByRole('link').first()).toContainText('Status 0');
- await ranking.getByRole('button',{name:/Ver todos os status/}).click();
- await expect(ranking.getByRole('link')).toHaveCount(5);
+ await expect(table.locator('tbody tr')).toHaveCount(19);
+ const charts=page.locator('.ops-analytics-grid');
+ const locations=charts.locator('.ops-location');
+ await expect(locations.locator('.branch-directory')).toHaveCount(0);
+ const ranking=charts.locator('.benner-share').first();
+ await expect(ranking).toContainText('Status 0');
  await charts.getByRole('button',{name:'Volumes',exact:true}).click();
- await expect(ranking.getByRole('link').first()).toHaveAttribute('href','/operacional/documentos?status=4');
- await ranking.getByRole('button',{name:'Mostrar menos'}).click();
- await expect(page.locator('.portal-brand-wordmark')).toBeVisible();
+ await expect(ranking).toContainText('Status 4');
+ await expect(page.locator('.portal-brand-wordmark:visible').first()).toBeVisible();
  await page.screenshot({path:info.outputPath('dashboard-desktop.png')});
- const chartTops=await charts.locator(':scope > section').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().top));
- expect(chartTops).toHaveLength(3);
- expect(Math.max(...chartTops)-Math.min(...chartTops)).toBeLessThan(2);
- const planning=page.getByRole('region',{name:'Planejamento de prazos'});
- expect(await charts.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual((await planning.boundingBox())!.y);
- expect((await panel.boundingBox())!.height).toBeLessThan(450);
- expect((await table.locator('tbody tr').first().boundingBox())!.height).toBeLessThan(55);
  await panel.screenshot({path:info.outputPath('viagens-desktop.png')});
- await expect(board.getByRole('status')).toHaveText('1–6 de 19 viagens');
- await board.getByRole('button',{name:'Próxima página de viagens'}).click();
- await expect(board.getByRole('status')).toHaveText('7–12 de 19 viagens');
+ await expect(board.getByRole('status')).toHaveText('19 de 19 viagens');
+ await expect(table.locator('tbody .ops-row-sum').first()).toHaveText('3');
+ await expect(table.locator('tfoot .ops-row-sum')).toHaveText('57');
+ await expect(table.locator('tfoot .ops-date-column').first()).toHaveText('57');
  await board.getByRole('searchbox').fill('479418');
+ await expect(table.locator('tfoot .ops-row-sum')).toHaveText('3');
  await expect(table.locator('tbody tr')).toHaveCount(1);
  await board.getByRole('button',{name:/Ver detalhes/}).click();
- await expect(board.getByText('Carreta / cavalo')).toBeVisible();
+ await expect(board.getByText('Carretas',{exact:true})).toBeVisible();
  await board.getByRole('button',{name:/Recolher detalhes/}).click();
  await board.getByRole('searchbox').fill('');
  await page.setViewportSize({width:390,height:844});
- await expect(board.getByRole('link',{name:'Segunda-feira 30/11 · viagem 2026/479400-11'})).toBeVisible();
+ await expect(board.locator('.ops-mobile-trip')).toHaveCount(19);
+ await expect(board.locator('.ops-mobile-sum')).toContainText('57 docs.');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ const deadline=panel.getByLabel('Status do prazo original');
+ const position=()=>deadline.evaluate(el=>{const r=el.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width];});
+ for(const width of [390,1440]){
+   await page.setViewportSize({width,height:900});
+   await deadline.scrollIntoViewIfNeeded();
+   const initial=await position();
+   for(const value of ['today','overdue','']){
+     await deadline.selectOption(value);
+     await expect(board.getByRole('status')).toHaveText('19 de 19 viagens');
+     expect(await position()).toEqual(initial);
+   }
+ }
+ await page.setViewportSize({width:390,height:844});
  await panel.screenshot({path:info.outputPath('viagens-celular.png')});
+ await page.getByRole('button',{name:'Importar planilha',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Importar planilha'});
+ await page.route('**/api/ssa/imports/upload',route=>route.fulfill({json:{id:'teste-modal'}}));
+ await page.route('**/api/ssa/imports/teste-modal',route=>route.fulfill({json:{id:'teste-modal',filename:'consulta.csv',status:'PROCESSING',stats:{}}}));
+ await dialog.getByLabel('Selecione a planilha').setInputFiles({name:'consulta.csv',mimeType:'text/csv',buffer:Buffer.from('Documento,Volumes\n123,4')});
+ await expect(dialog.getByRole('heading',{name:'consulta.csv'})).toBeVisible();
+ await expect(dialog.getByLabel('Processamento em andamento')).toBeVisible();
+ await expect(page).toHaveURL(/operacional\/dashboard$/);
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
 });
 
 test('consultas operacionais filtram por vencimento e o quadro permite focar uma etapa',async({page})=>{
@@ -827,4 +916,82 @@ test('permite repetir a saida depois de uma falha no servidor', async ({ page })
   await expect(page.getByText('Servidor indisponivel')).toBeVisible();
   await sair.click();
   await expect(page.getByRole('heading', { name: 'Acesse sua conta' })).toBeVisible();
+});
+test('painel sinaliza carregamento e atualização manual e concentra ações no celular', async ({page}) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let fail = false;
+  await page.route('**/api/ssa/dashboard/trips?**', async route => {
+    await gate;
+    if (fail) await route.fulfill({status:503,json:{message:'Consulta indisponível'}});
+    else await route.continue();
+  });
+  await page.goto('/operacional/dashboard');
+  const loading = page.locator('.ops-trips .skeleton-group[data-variant=table]');
+  try { await expect(loading).toBeVisible(); } finally { release(); }
+  await expect(loading).toHaveCount(0);
+  const refresh = page.locator('.ops-heading-actions').getByRole('button',{name:'Atualizar'});
+  await expect(page.locator('.toast-stack .toast')).toHaveCount(0);
+  await refresh.click();
+  await expect(page.locator('.toast-stack')).toContainText('Painel atualizado.');
+  fail = true;
+  await refresh.click();
+  await expect(page.locator('.toast-stack').getByRole('alert')).toContainText('Falha ao atualizar');
+  await page.setViewportSize({width:390,height:844});
+  const more = page.getByLabel('Mais ações do dashboard');
+  await more.click();
+  await expect(page.locator('.ops-more').getByRole('link',{name:'Relatórios operacionais'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await expect(page.locator('.ops-more')).not.toHaveAttribute('open','');
+});
+
+test('dashboard revela as seções na rolagem e destaca os atalhos com o mouse', async ({page}) => {
+  await page.setViewportSize({width:1280,height:600});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto('/operacional/dashboard');
+  const docks=page.locator('.ops-docks');
+  await expect(docks).toBeAttached();
+  await expect(docks).not.toHaveClass(/ops-revealed/);
+  await docks.scrollIntoViewIfNeeded();
+  await expect(docks).toHaveClass(/ops-revealed/);
+  await expect(docks).toHaveCSS('animation-name','ops-section-entry');
+  const shortcut=page.locator('.benner-summary a').first();
+  await shortcut.hover();
+  await expect(shortcut).not.toHaveCSS('box-shadow','none');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(docks).toHaveCSS('animation-name','none');
+});
+test('detalhes de viagem com rota codificada se adaptam ao computador e ao celular', async ({page})=>{
+ const trip='2026/479545-11';
+ await page.route(/\/api\/ssa\/trips\/2026%2F479545-11\?/i,route=>route.fulfill({json:{
+   trip:{status:'Em descarregamento',line:'FEC → SSA',priority:'P0',docs:26,volumes:1191},documents:{items:[],total:26,pageSize:30},
+   events:[],appointments:[],tracking:[],treatments:[],sources:{Documentos:'Benner'},
+ }}));
+ await page.goto('/operacional/viagens/'+encodeURIComponent(trip));
+ await expect(page.getByRole('heading',{name:'Viagem '+trip})).toBeVisible();
+ for(const width of [1440,390,320]){
+   await page.setViewportSize({width,height:900});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   const section=page.getByRole('combobox',{name:'Detalhes da viagem'});
+   for(const tab of ['Documentos','Descarga','Histórico','Visão geral']){
+     if(width===1440)await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:tab,exact:true}).click();
+     else await section.selectOption(tab);
+     await expect(page.locator('.trip-content > h2')).toHaveText(tab);
+   }
+   await expect(page.locator('.trip-metrics dd').first()).toHaveText('26');
+   await expect(page.getByText('Fontes das informações')).toHaveCount(0);
+   const search=page.getByRole('search',{name:'Pesquisar documentos da viagem'});
+   await search.getByRole('searchbox').fill('NF '+width);
+   const requested=page.waitForRequest(req=>req.url().includes('/api/ssa/trips/')&&new URL(req.url()).searchParams.get('q')==='NF '+width);
+   await search.getByRole('button',{name:'Pesquisar'}).click();
+   await requested;
+   await expect(page.locator('.trip-content > h2')).toHaveText('Documentos');
+   if(width===1440)await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:'Volumes',exact:true}).click();
+   else await section.selectOption('Volumes');
+   await expect(page.getByText('Volumes nos documentos encontrados')).toBeVisible();
+   if(width===1440)await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:'Visão geral',exact:true}).click();
+   else await section.selectOption('Visão geral');
+   if(width!==320)await page.locator('.trip-view').screenshot({path:'.local/responsive/viagem-detalhes-'+width+'.png'});
+ }
 });

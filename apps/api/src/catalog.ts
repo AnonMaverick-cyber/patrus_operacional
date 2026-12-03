@@ -160,6 +160,7 @@ export class Catalog {
         throw new ConflictException('Usuário alterado por outro administrador. Atualize a lista.');
       if (before) {
         scope(actor, before.branchId);
+        if (before.pendingApproval) ensure(['ADMIN', 'SUPERADMIN'].includes(actor.role), 'Aprovação restrita à administração.');
         if (actor.role !== 'SUPERADMIN')
           ensure(!['ADMIN', 'SUPERADMIN'].includes(before.role), 'Conta administrativa protegida.');
         ensure(before.id !== actor.id || data.active, 'Você não pode desativar sua própria conta.');
@@ -180,7 +181,7 @@ export class Catalog {
       const user = id
         ? await tx.user.update({
             where: { id, version },
-            data: { ...base, version: { increment: 1 } },
+            data: { ...base, ...(base.active ? { pendingApproval: false } : {}), version: { increment: 1 } },
           })
         : await tx.user.create({
             data: {

@@ -51,3 +51,16 @@
 [data-theme=dark] .import-state.pending {background:#203451;color:#aacfff}
 @media(max-width:840px){.import-overview{grid-template-columns:1fr}.import-filters{width:100%}}
 @media(max-width:520px){.import-filters{display:grid;grid-template-columns:1fr}.import-filters input,.import-filters select{width:100%}.import-history-heading{padding:14px}.import-drop{min-height:125px}.import-detail-heading{align-items:flex-start}}
+
+.import-entry, .import-current { gap: 10px; }
+.import-metrics { gap: 4px; border: 0; padding-top: 4px; }
+.import-metrics > div, .import-metrics div + div {
+  min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
+  text-align: center; border: 0; border-radius: 6px; background: var(--soft); padding: 6px 3px;
+}
+.import-metrics dd { font-size: clamp(15px,2vw,24px); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .import-drop { transition: background-color .18s, border-color .18s; }
+  .import-upload-icon { transition: transform .18s ease; }
+  .import-drop:is(.dragging,:focus-within) .import-upload-icon { transform: translateY(-3px); }
+}

@@ -18,7 +18,7 @@ async function login(page:Page){
  await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
  await page.getByLabel('Senha',{exact:true}).fill(account.password);
  await page.getByRole('button',{name:'Entrar no portal'}).click();
- await expect(page.getByRole('heading',{name:'Central de Inteligência Operacional'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
 }
 
 test('auditoria visual do portal por rota, largura e tema',async({page})=>{

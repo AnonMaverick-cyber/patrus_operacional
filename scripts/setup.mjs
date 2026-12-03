@@ -26,7 +26,7 @@ if (!fs.existsSync(target)) {
       { mode: 0o600 },
     );
     console.log('Chave local de backup criada. Demais configurações preservadas.');
-  } else console.log('.env existente preservado.');
+  }
 }
 fs.mkdirSync(path.join(root, '.local'), { recursive: true });
 fs.mkdirSync(path.join(root, 'storage'), { recursive: true });

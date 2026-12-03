@@ -22,9 +22,21 @@ function scenario(count=26){
 test.beforeEach(async({page})=>{
  const account=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT+'/account.json','utf8'));
  await page.goto('/');await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);await page.getByLabel('Senha',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Entrar no portal'}).click();
- await expect(page.getByRole('heading',{name:'Central de Inteligência Operacional'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
 });
 const panel=async(page:Page,title:string)=>{await page.mouse.move(4,4);await page.getByRole('navigation',{name:'Painéis de TV'}).getByRole('button',{name:title,exact:true}).click();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();};
+
+test('Tela de TV abre direto no cabeçalho do desktop e do celular', async ({page}) => {
+ for (const width of [1440, 360]) {
+   await page.setViewportSize({width, height: 800});
+   await page.goto('/operacional/dashboard');
+   const shortcut = page.getByRole('link', {name: 'Tela de TV', exact: true});
+   await expect(shortcut).toBeInViewport();
+   await shortcut.click();
+   await expect(page).toHaveURL(/\/operacional\/tv$/);
+   await expect(page.locator('.operational-tv')).toBeVisible();
+ }
+});
 
 test('TV usa todas as viagens reais importadas e mantém os totais do dashboard',async({page})=>{
  const account=await(await page.request.get('/api/account')).json(),headers={'x-csrf-token':account.csrf};

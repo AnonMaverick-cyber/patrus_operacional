@@ -2,7 +2,7 @@ import os from 'node:os';
 import net from 'node:net';
 import dgram from 'node:dgram';
 
-export async function networkConfig() {
+export async function networkConfig(findFreePort = true) {
   let port = Number(process.env.APP_PORT || 3000);
   let host = process.env.APP_HOST || 'auto';
   const automatic = host === 'auto';
@@ -29,7 +29,7 @@ export async function networkConfig() {
     });
     host=lanIPs.includes(preferred)?preferred:(lanIPs[0]||'127.0.0.1');
     lanIPs=lanIPs.includes(host)?[host]:[];
-    if(!process.env.APP_URL?.trim()){
+    if(findFreePort && !process.env.APP_URL?.trim()){
       for(const last=Math.min(port+30,65535);;port++){
         const free=await new Promise((resolve,reject)=>{
           const probe=net.createServer();

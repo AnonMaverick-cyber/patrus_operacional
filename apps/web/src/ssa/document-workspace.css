@@ -35,3 +35,14 @@
   .document-workspace .ssa-toolbar .field { min-width: 0; }
   .document-result-total { grid-column: 1/-1; margin: 0; }
 }
+
+.document-workspace .document-result-total {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin-block: 0; padding: 6px 10px;
+  border-inline-start: 3px solid var(--info); border-radius: 4px; background: var(--soft);
+}
+.document-result-total dt { color: var(--muted); font-size: 11px; }
+.document-result-total dd { margin: 0; color: var(--text); font-size: 14px; font-weight: 700; }
+@media (max-width: 720px) {
+  .document-workspace .ssa-toolbar > .field:first-child { grid-column: 1 / -1; }
+  .document-workspace .document-result-total { justify-content: space-between; }
+}

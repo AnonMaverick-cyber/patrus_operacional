@@ -107,6 +107,7 @@ export const safeUser = (u: any) => ({
   permissions: u.permissions,
   mustChangePassword: u.mustChangePassword,
   active: u.active,
+  pendingApproval: u.pendingApproval,
   registration: u.registration,
   position: u.position,
   department: u.department,

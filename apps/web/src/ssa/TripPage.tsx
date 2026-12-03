@@ -1,21 +1,66 @@
+import {Search, ArrowLeft, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, Boxes, History, LayoutDashboard} from 'lucide-react';
+import './trip-page.css';
 import {useState} from 'react';
 import {Link,useParams,useSearchParams} from 'react-router-dom';
 import {usePortal} from '../App';
 import {can,number} from '../api';
 import {Button} from '../ui';
-import {Grid,Head,Pager,Result,display,dayLabel,root,stamp,useRead,type Row} from './common';
+import {Grid,Pager,Result,display,dayLabel,root,stamp,useRead,type Row} from './common';
 import {TripActions} from './Local';
 import {OperationalTable,type OperationalColumn} from './OperationalTable';
 
 const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Agendamentos','Descarga','Ocorrências','Tratamentos','Paletes','Histórico'];
+const tabIcons=[LayoutDashboard,FileText,Package,MapPin,Clock3,CalendarDays,Warehouse,TriangleAlert,ListChecks,Boxes,History];
 export function TripPage(){
- const {trip=''}=useParams(),[params,setParams]=useSearchParams(),page=Number(params.get('page')||1),tab=params.get('tab')||'Visão geral',q=useRead('trips/'+encodeURIComponent(trip)+'?page='+page+(tab==='Ocorrências'?'&documentFilter=occurrence':'')),[operate,setOperate]=useState(false),{user}=usePortal();
- const change=(key:string,value:string)=>{const next=new URLSearchParams(params);next.set(key,value);if(key==='tab')next.delete('page');setParams(next);};
+ const {trip=''}=useParams(),[params,setParams]=useSearchParams(),page=Number(params.get('page')||1),tab=params.get('tab')||'Visão geral';
+ const relation=['Documentos','Volumes','Prazos','Ocorrências'].includes(tab);
+ const term=relation ? params.get('q')||'' : '';
+ const query=new URLSearchParams({page:String(page)});
+ if(term)query.set('q',term);
+ if(tab==='Volumes')query.set('documentSort','volumes');
+ if(tab==='Ocorrências')query.set('documentFilter','occurrence');
+ const q=useRead('trips/'+encodeURIComponent(trip)+'?'+query),[operate,setOperate]=useState(false),{user}=usePortal();
+ const change=(key:string,value:string)=>{const next=new URLSearchParams(params);next.set(key,value);if(key==='tab'){next.delete('page');next.delete('q');}setParams(next);};
+ const search=(value:string)=>{
+   const next=new URLSearchParams(params);
+   if(!relation)next.set('tab','Documentos');
+   next.delete('page');
+   if(value.trim())next.set('q',value.trim());else next.delete('q');
+   setParams(next);
+ };
  return <Result q={q}>{d=>{const r=d.trip,docs=d.documents.items,session=d.session;
  const columns:OperationalColumn[]=[{id:'number',label:'Documento',cell:x=><Link to={root+'documentos/'+x.id}>{x.number}</Link>},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original',cell:x=>dayLabel(x.originalDue)},{id:'currentDue',label:'Prazo atualizado',cell:x=>dayLabel(x.currentDue)},{id:'priority',label:'Prioridade'},{id:'physical',label:'Confirmação física'}];
- return <><Head title={'Viagem '+trip} sub={[r.status,r.line,r.origin].filter(Boolean).join(' · ')}><Link to={root+'torre'}>Voltar à torre</Link>{can(user,'operational','create')&&<Button onClick={()=>setOperate(true)}>Operar viagem</Button>}</Head><section className="panel ssa-block"><dl className="ssa-facts">{[['Prioridade',r.priority],['Motorista',r.driver],['Cavalo',r.tractor],['Carreta 1',r.trailer1],['Carreta 2',r.trailer2],['Origem',r.origin],['Previsão a SSA',r.etaScope==='destination'?stamp(r.eta):'Sem previsão confirmada para o destino']].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl><nav className="ssa-tabs" aria-label="Detalhes da viagem">{tabs.map(t=><button key={t} aria-current={t===tab?'page':undefined} onClick={()=>change('tab',t)}>{t}</button>)}</nav>
- {tab==='Visão geral'&&<><div className="ssa-kpis">{[['Documentos',r.docs??d.documents.total],['Volumes previstos',r.volumes??session?.expected],['Volumes registrados',session?.confirmed],['CT-es',r.cte],['RPS',r.rps]].map(([k,v])=><article className="panel ssa-kpi" key={k}><span>{k}</span><strong>{v==null?'—':number(Number(v))}</strong></article>)}</div><h2>Critérios de prioridade</h2><ul>{(r.reasons||['Nenhum critério adicional registrado.']).map((reason:string)=><li key={reason}>{reason}</li>)}</ul><h2>Fontes das informações</h2><dl className="ssa-facts">{Object.entries(d.sources||{}).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl></>}
- {['Documentos','Volumes','Prazos','Ocorrências'].includes(tab)&&<><p>{number(d.documents.total)} documentos {tab==='Ocorrências'?'com ocorrência registrada nesta viagem':'na viagem'}. A paginação abaixo pertence a esta relação.</p><OperationalTable persistSettings={false} rows={docs} columns={tab==='Ocorrências'?[...columns,{id:'occurrence',label:'Ocorrência'}]:columns}/><Pager total={d.documents.total} page={page} size={d.documents.pageSize} set={n=>change('page',String(n))}/></>}
+ const facts=[['Motorista',r.driver],['Cavalo',r.tractor],['Carreta 1',r.trailer1],['Carreta 2',r.trailer2],['Origem',r.origin],['Previsão a SSA',r.etaScope==='destination'?stamp(r.eta):'Sem previsão confirmada']];
+ const metrics=[['Documentos',r.docs??d.documents.total],['Volumes previstos',r.volumes??session?.expected],['Volumes registrados',session?.confirmed],['CT-es',r.cte],['RPS',r.rps]];
+ return <div className="trip-view">
+   <header className="trip-hero">
+     <Link to={root+'torre'}><ArrowLeft size={15}/>Voltar à torre</Link>
+     <div className="trip-title"><Truck size={26} aria-hidden="true"/><h1>Viagem {trip}</h1>
+       {can(user,'operational','create')&&<Button onClick={()=>setOperate(true)}>Operar viagem</Button>}
+     </div>
+     <div className="trip-context">{r.line&&<strong><MapPin size={15}/>{r.line}</strong>}{r.status&&<span>{r.status}</span>}{r.priority&&<span>Prioridade {r.priority}</span>}</div>
+   </header>
+   <dl className="trip-facts">{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}</dl>
+   <section className="panel trip-work">
+     <nav className="trip-tabs" aria-label="Detalhes da viagem">{tabs.map((t,i)=>{const Icon=tabIcons[i];return <button type="button" key={t} aria-current={t===tab?'page':undefined} onClick={()=>change('tab',t)}><Icon size={15} aria-hidden="true"/>{t}</button>;})}</nav>
+     <label className="trip-switch">Detalhes da viagem<select value={tab} onChange={event=>change('tab',event.target.value)}>{tabs.map(t=><option key={t}>{t}</option>)}</select></label>
+     <div className="trip-content" key={tab}><h2>{tab}</h2>
+     {tab==='Visão geral'&&<>
+       <dl className="trip-metrics">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value==null?'—':number(Number(value))}</dd></div>)}</dl>
+       {!!r.reasons?.length && <div className="trip-priority"><h3><ClipboardList size={16}/>Critérios de prioridade</h3>
+         <ul>{r.reasons.map((reason:string)=><li key={reason}>{reason}</li>)}</ul>
+       </div>}
+     </>}
+ {(relation||tab==='Visão geral')&&<form className="trip-search" role="search" aria-label="Pesquisar documentos da viagem" onSubmit={event=>{event.preventDefault();search(String(new FormData(event.currentTarget).get('term')||''));}}>
+   <label><Search size={16} aria-hidden="true"/><input key={term} type="search" name="term" maxLength={150} defaultValue={term} aria-label="Documento, nota fiscal ou destinatário" placeholder="Documento, NF ou destinatário"/></label>
+   <Button type="submit">Pesquisar</Button>{term&&<button className="text-button" type="button" onClick={()=>search('')}>Limpar</button>}
+ </form>}
+ {relation&&<>
+   {tab==='Volumes'&&<dl className="trip-metrics"><div><dt>Volumes nos documentos encontrados</dt><dd>{display(d.documents.totals?.volumes)}</dd></div><div><dt>Registrados na descarga da viagem</dt><dd>{display(session?.confirmed)}</dd></div></dl>}
+   <p>{number(d.documents.total)} {d.documents.total===1?'documento':'documentos'}</p>
+   <OperationalTable persistSettings={false} key={tab} rows={docs} columns={tab==='Volumes'?columns.filter(c=>['number','customer','volumes','physical'].includes(c.id)):tab==='Prazos'?columns.filter(c=>['number','originalDue','currentDue','priority'].includes(c.id)):tab==='Ocorrências'?[...columns,{id:'occurrence',label:'Ocorrência'}]:columns}/>
+   <Pager total={d.documents.total} page={page} size={d.documents.pageSize} set={n=>change('page',String(n))}/>
+ </>}
  {tab==='Rastreamento'&&<><p>Previsões e posições conservam a referência da captura. Uma posição GPS não confirma uma chegada física.</p><Grid rows={d.tracking} cols={[[ 'Captura',x=>stamp(x.capturedAt)],['Última posição',x=>stamp(x.observedAt)],['Localização',x=>display(x.data?.location)],['Distância',x=>display(x.data?.distanceKm)],['Referência da distância',x=>display(x.data?.extra?.distanceScope)],['Previsão',x=>stamp(x.data?.extra?.eta)],['Referência da previsão',x=>display(x.data?.extra?.etaScope)]]}/><Link to={root+'apisul?q='+encodeURIComponent(trip)}>Conferir correspondência de rastreamento</Link></>}
  {tab==='Agendamentos'&&<><Grid rows={d.appointments} cols={[[ 'Situação','status'],['Início',x=>stamp(x.window_start)],['Fim',x=>stamp(x.window_end)],['Protocolo','protocol']]}/><Link to={root+'agendamentos'}>Abrir central de agendamentos</Link></>}
  {tab==='Descarga'&&(session?<><dl className="ssa-facts">{[['Etapa',session.status],['Chegada confirmada',stamp(session.arrived_at)],['Início',stamp(session.started_at)],['Conclusão',stamp(session.finished_at)],['Liberação',stamp(session.released_at)],['Previstos',session.expected],['Registrados',session.confirmed]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl><Link to={root+'descargas'}>Consultar operação física e docas</Link></>:<p>Não há chegada física confirmada nesta viagem.</p>)}
@@ -26,7 +71,7 @@ export function TripPage(){
  ]}/></>}
  {tab==='Tratamentos'&&<Grid rows={d.treatments} cols={[[ 'Documento','document'],['Situação','status'],['Responsável','assignee'],['Justificativa','note'],['Próxima ação','nextAction'],['Registro',x=>stamp(x.createdAt)]]}/>}
  {tab==='Paletes'&&<><p>Somente transferências vinculadas pela equipe são apresentadas. RPS logísticas não geram movimentações de paletes automaticamente.</p><Grid rows={d.pallets?.rows||[]} cols={[[ 'RPS',x=><Link to={'/transfers?q='+encodeURIComponent(x.rps)}>{x.rps}</Link>],['Situação','status'],['Paletes',x=>(x.items||[]).reduce((n:number,item:Row)=>n+item.quantity,0)]]}/></>}
- {tab==='Histórico'&&<><p>Eventos registrados no Portal Operacional, com data de recebimento e sua fonte.</p><Grid rows={d.events} cols={[[ 'Data',x=>stamp(x.createdAt)],['Evento','kind'],['Fonte','source'],['Responsável','userName']]}/></>}
- </section>{operate&&<TripActions trip={r} close={()=>setOperate(false)}/>}</>;
+ {tab==='Histórico'&&<><Grid rows={d.events} cols={[[ 'Data',x=>stamp(x.createdAt)],['Evento','kind'],['Fonte','source'],['Responsável','userName']]}/></>}
+ </div></section>{operate&&<TripActions trip={r} close={()=>setOperate(false)}/>}</div>;
  }}</Result>;
 }

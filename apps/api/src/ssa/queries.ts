@@ -133,7 +133,7 @@ export async function trips(branch:string,q:any,all=false){
    FROM ssa_unloading y LEFT JOIN ssa_docks d ON d.id=y.dock_id
    LEFT JOIN LATERAL(SELECT priority,note FROM ssa_priority_overrides WHERE branch_id=${branch}::uuid AND trip=y.trip ORDER BY created_at DESC,id DESC LIMIT 1)p ON true
    WHERE y.branch_id=${branch}::uuid`;
- for(const row of physical)if(!groups.has(row.trip)&&!['type','client','clientCnpj','epp','branch','from','to','origin','destination','documentNumber','occurrenceText','appointment','withVolumes','dueDates','dueBefore','dueAfter','dueDate','dueFrom','dueTo'].some(k=>q[k])){const [trailer1,trailer2]=String(row.trailers||'').split(' / ');groups.set(row.trip,{...row,trailer1,trailer2,docs:0,cte:0,rps:0,volumes:0,weight:0,appointments:0,criticalDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0,priority:'P4',physicalOnly:true});}
+ for(const row of physical)if(!groups.has(row.trip)&&q.importScope!=='latest'&&!q.reportDeadline&&!['type','client','clientCnpj','epp','branch','from','to','origin','destination','documentNumber','occurrenceText','appointment','withVolumes','dueDates','dueBefore','dueAfter','dueDate','dueFrom','dueTo'].some(k=>q[k])){const [trailer1,trailer2]=String(row.trailers||'').split(' / ');groups.set(row.trip,{...row,trailer1,trailer2,docs:0,cte:0,rps:0,volumes:0,weight:0,appointments:0,criticalDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0,priority:'P4',physicalOnly:true});}
  const [tracking,trackingLast,trackingAttempt,apisulOptions]=await Promise.all([db.$queryRaw<any[]>`SELECT p.*,r.source AS "trackingSource",r.message AS "captureMessage",e.extra,m.trip AS manual FROM apisul_current_tracking p
    JOIN apisul_tracking_history r ON r.id=p."runId"
    LEFT JOIN ssa_tracking_current_detail e ON e.branch_id=p."branchId" AND e.trip=p.trip AND e.run_id=r.id
@@ -334,7 +334,7 @@ export async function tripDetail(actor:Actor,reference:string,q:any={}) {
   ensure(reference.length>0&&reference.length<=160,'Número da viagem inválido.');
   const b=actor.branchId;
   const [fleet,docs,sessions,events,tracking,appointments,treatments]=await Promise.all([
-    trips(b,{trip:reference,pageSize:1,deadlineMode:q.deadlineMode,horizon:q.horizon||7,includeDistributed:'true'}),documents(b,{page:q.page,pageSize:q.pageSize,deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference,includeDelivered:'true'}),
+    trips(b,{trip:reference,pageSize:1,deadlineMode:q.deadlineMode,horizon:q.horizon||7,includeDistributed:'true'}),documents(b,{q:q.q,documentSort:q.documentSort,page:q.page,pageSize:q.pageSize,deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference,includeDelivered:'true'}),
     db.$queryRaw<any[]>`SELECT * FROM ssa_unloading WHERE branch_id=${b}::uuid AND trip=${reference}`,
     db.$queryRaw<any[]>`SELECT e.seq::text AS id,e.kind,e.created_at AS "createdAt",e.created_at AS "receivedAt",e.detail,u.name AS "userName",'Portal Operacional' AS source FROM ssa_events e JOIN users u ON u.id=e.user_id WHERE e.branch_id=${b}::uuid AND e.trip=${reference} ORDER BY e.seq DESC LIMIT 100`,
     db.$queryRaw<any[]>`SELECT e.captured_at AS "capturedAt",e.observed_at AS "observedAt",e.data FROM ssa_tracking_events e WHERE e.branch_id=${b}::uuid AND e.tracking_trip=${reference} ORDER BY e.id DESC LIMIT 50`,

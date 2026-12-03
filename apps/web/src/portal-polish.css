@@ -395,3 +395,21 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
   .login .login-panel { min-height: auto; padding: 40px 24px 72px; }
   .login-wordmark { margin-bottom: 1.75rem; }
 }
+
+.login .login-panel { flex-direction: column; gap: 1.5rem; padding: clamp(1.25rem, 4vw, 4rem); }
+.login .login-bottom { position: static; flex-wrap: wrap; justify-content: center; }
+.login .login-form { box-sizing: border-box; width: min(100%, 30rem); padding: clamp(1rem, 3vw, 2.25rem); }
+.login .access-trigger { width: 100%; min-height: 44px; margin-top: .75rem; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+.login .access-request { display: grid; gap: .85rem; }
+.login .access-request .field { margin: 0; }
+.login .access-request small { color: var(--muted); line-height: 1.5; }
+.login .login-form input { font-size: 1rem; }
+@media (orientation: portrait), (max-width: 760px), (max-height: 540px) {
+  .login { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
+  .login .login-story { display: flex; min-height: auto; padding: 1.25rem clamp(1.25rem,5vw,4rem); }
+  .login .login-story-title { display: block; max-width: none; margin: 0; font-size: clamp(1.45rem,4vw,2.25rem); }
+  .login .login-story-footer, .login .login-story-text > p + p { display: none; }
+  .login .login-panel { min-height: auto; justify-content: flex-start; padding: clamp(1rem,4vw,3rem) 1rem; background: var(--soft); }
+  .login .login-form { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; box-shadow: var(--shadow); }
+  .login .login-wordmark { margin-bottom: 1rem; }
+}

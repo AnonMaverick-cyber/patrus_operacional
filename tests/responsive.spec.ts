@@ -14,7 +14,7 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
   await page.getByLabel('Senha', { exact: true }).fill(account.password);
   await page.getByRole('button', { name: 'Entrar no portal' }).click();
-  await expect(page.getByRole('heading', { name: 'Central de Inteligência Operacional' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
 
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
@@ -68,10 +68,38 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
     }
   }
 
+  for (const width of [320, 768, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [route, selector] of [
+      ['produtividade', '.workspace-heatmap'], ['agendamentos', '.appointment-controls'],
+      ['documentos', '.document-workspace'], ['importacoes', '.import-history'],
+    ]) {
+      await page.goto('/operacional/' + route);
+      const section = page.locator(selector);
+      await expect(section).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
+      if (route === 'produtividade') await expect(section.locator('strong')).toHaveCount(24);
+      if (width !== 768) await section.screenshot({ path: '.local/responsive/' + route + '-' + width + '.png' });
+    }
+  }
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Central de Inteligência Operacional' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
   await page.screenshot({ path: '.local/responsive/dashboard-390x844.png' });
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.screenshot({ path: '.local/responsive/dashboard-1366x768.png' });
+});
+
+test('login e solicitação de acesso cabem em retrato e paisagem', async ({ page }) => {
+  await page.goto('/');
+  for (const [width, height] of [[320,568],[844,390],[1076,1788],[1440,900]]) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole('button', { name: 'Solicitar acesso' }).click();
+    await expect(page.getByLabel('Matrícula')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: 'Voltar ao login' }).click();
+    await expect(page.getByLabel('Usuário ou e-mail corporativo')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });

@@ -9,7 +9,7 @@ test('central de importações, busca global e saúde usam a base publicada',asy
  await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
  await page.getByPlaceholder('Digite sua senha',{exact:true}).fill(account.password);
  await page.getByRole('button',{name:'Entrar no portal'}).click();
- await expect(page.getByRole('heading',{name:'Central de Inteligência Operacional'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
  const user=await(await page.request.get('/api/account')).json();
  const number='CENTRAL-'+Date.now().toString(36);
  const cells=Array(65).fill('');

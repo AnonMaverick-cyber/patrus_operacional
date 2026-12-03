@@ -174,6 +174,28 @@ export function BackupPanel() {
           {!data.jobs.length && <Empty title="Nenhuma execução registrada" />}
         </div>
       </section>
+      <section className="panel settings-panel">
+        <h3>Reset do banco de dados</h3>
+        <p>Apaga permanentemente os dados operacionais de todas as filiais, incluindo importações Benner, rastreamento Apisul, saldos e movimentações. Usuários, filiais, configurações, auditoria e backups são preservados.</p>
+        <Button type="button" busy={busy} onClick={async () => {
+          const confirmation = window.prompt('Para limpar todas as filiais, digite LIMPAR TODAS AS BASES');
+          if (confirmation === null) return;
+          if (confirmation !== 'LIMPAR TODAS AS BASES') {
+            toast('Texto de confirmação incorreto. Operação cancelada.', true);
+            return;
+          }
+          setBusy(true);
+          try {
+            await save('/system/reset', { confirmation });
+            await refresh();
+            toast('Bases operacionais de todas as filiais limpas.');
+          } catch (error) {
+            toast(error instanceof Error ? error.message : 'Falha ao limpar as bases.', true);
+          } finally {
+            setBusy(false);
+          }
+        }}>Limpar todas as bases operacionais</Button>
+      </section>
     </>
   );
 }

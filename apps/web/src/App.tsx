@@ -20,6 +20,7 @@ import {
   LockKeyhole,
   Menu,
   Maximize,
+  MoreHorizontal,
   RadioTower,
   KeyRound,
   X,
@@ -68,6 +69,8 @@ function Login({ onLogin }: { onLogin: () => void }) {
   const [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [recover, setRecover] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [received, setReceived] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [errors,setErrors]=useState<{username?:string;password?:string;code?:string}>({});
   const submitting=useRef(false);
@@ -118,12 +121,43 @@ function Login({ onLogin }: { onLogin: () => void }) {
       <main className="login-panel">
         <div className="login-form">
           <div className="login-wordmark"><img src="/patrus-logo.png" width={630} height={290} alt="Patrus Transportes" /></div>
-          <h1>{reset ? 'Recupere seu acesso' : 'Acesse sua conta'}</h1>
+          <h1>{reset ? 'Recupere seu acesso' : requesting ? 'Solicitar acesso' : 'Acesse sua conta'}</h1>
           {reset && <p>Defina uma nova senha para sua conta.</p>}
           {reset ? (
             <PasswordForm reset={reset} />
+          ) : requesting ? (
+            <form key="request" className="access-request" onSubmit={async event => {
+              event.preventDefault();
+              if (submitting.current) return;
+              const data = Object.fromEntries(new FormData(event.currentTarget));
+              submitting.current = true;
+              setBusy(true);
+              try {
+                await save('/auth/request-access', data);
+                setReceived(true);
+                setRequesting(false);
+              } catch (error) {
+                toast(error instanceof Error ? error.message : 'Falha ao solicitar acesso.', true);
+              } finally {
+                submitting.current = false;
+                setBusy(false);
+              }
+            }}>
+              {[
+                ['name','Nome completo','name'], ['email','E-mail corporativo','email'],
+                ['registration','Matrícula','off'], ['branchCode','Código da filial','off'],
+                ['position','Cargo','organization-title'], ['department','Setor','off'],
+              ].map(([name,label,autoComplete]) => <Field key={name} label={label}><input name={name}
+                type={name === 'email' ? 'email' : 'text'} autoComplete={autoComplete}
+                required maxLength={name === 'email' ? 200 : 120} placeholder={name === 'branchCode' ? 'Ex.: SSA' : undefined}/></Field>)}
+              <Field label="Crie sua senha"><input name="password" type="password" required minLength={12}
+                maxLength={128} autoComplete="new-password" aria-describedby="access-password-help"/></Field>
+              <small id="access-password-help">Use 12 a 128 caracteres, com maiúscula, minúscula, número e símbolo.</small>
+              <Button type="submit" busy={busy}>Enviar solicitação</Button>
+              <button className="text-button" type="button" disabled={busy} onClick={() => setRequesting(false)}>Voltar ao login</button>
+            </form>
           ) : (
-            <form onSubmit={submit} noValidate>
+            <form key="login" onSubmit={submit} noValidate>
               <Field label="Usuário ou e-mail corporativo" error={errors.username}>
                 <input
                   name="username"
@@ -172,12 +206,14 @@ function Login({ onLogin }: { onLogin: () => void }) {
               </Button>
             </form>
           )}
+          {!reset && !requesting && <button type="button" className="access-trigger" onClick={() => { setReceived(false); setRequesting(true); }}>Solicitar acesso</button>}
+          {received && <p role="status">Solicitação recebida. Após a aprovação, entre com seu e-mail e senha.</p>}
           <div className="restricted">
             <LockKeyhole size={17} />
             <span>
               Ambiente corporativo de acesso restrito.
               <br />
-              Utilize as credenciais fornecidas pelo administrador.
+              O administrador da filial aprova os novos cadastros.
             </span>
           </div>
         </div>
@@ -367,19 +403,32 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   useEffect(() => {
     save('/notifications/sync/check', {}).catch(() => {});
   }, []);
+  const dashboardMode = location.pathname === '/operacional/dashboard' || (location.pathname === '/' && user.branch.code === 'SSA' && can(user,'operational'));
   const available = accessibleModules(user);
-  const resolvedPath=location.pathname.startsWith('/operacional/documentos/')?'/operacional/documentos':location.pathname.startsWith('/operacional/viagens/')?'/operacional/torre':location.pathname;
+  const resolvedPath=dashboardMode?'/operacional/dashboard':location.pathname.startsWith('/operacional/documentos/')?'/operacional/documentos':location.pathname.startsWith('/operacional/viagens/')?'/operacional/torre':location.pathname;
   const current = available.find(m=>m.sections.some(s=>s.pages.some(p=>p[0]===resolvedPath)));
   const currentPage=current?.sections.flatMap(s=>s.pages).find(p=>p[0]===resolvedPath)?.[1]||'Operação';
   const open = (type: string, record?: any) => setDialog({ type, record });
   const refresh = async () => {
     await client.invalidateQueries();
   };
+  const headerTools = <>
+
+              <button className="icon-button shell-fullscreen" type="button" title="Alternar tela cheia" aria-label="Alternar tela cheia" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{toast('O navegador não permitiu alternar a tela cheia.',true);}}}><Maximize size={19}/></button>
+              <button
+                className="icon-button"
+                title={dark ? 'Usar tema claro' : 'Usar tema escuro'}
+                aria-label={dark ? 'Usar tema claro' : 'Usar tema escuro'}
+                onClick={toggleTheme}
+              >
+                {dark ? <Sun size={19} /> : <Moon size={19} />}
+              </button>
+  </>;
   const unread = notifications?.unread || 0;
   return (
     <Portal.Provider value={{ user, open, refresh, dark, toggleTheme }}>
       <a className="skip-link" href="#portal-main">Pular para o conteúdo</a>
-      <div className={`app ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <div className={`app ${dashboardMode ? 'ops-shell' : ''} ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <aside id="portal-sidebar" ref={sidebarRef} tabIndex={-1} inert={compact&&!mobileOpen}
           role={mobileOpen?'dialog':undefined} aria-modal={mobileOpen||undefined}
           aria-label={mobileOpen?'Menu principal':undefined} className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>
@@ -401,7 +450,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
             {!sidebarCollapsed && online&&<span className="workspace-dot" title="Ambiente conectado" />}
           </div>
           {mobileOpen&&<div className="shell-mobile-branch"><ContextSwitcher/></div>}
-          <ShellNavigation modules={available} current={current} pathname={resolvedPath} collapsed={sidebarCollapsed} closed={closedGroups} setClosed={value=>{setClosedGroups(value);persistPreference({navigationGroups:value});}}/>
+          <ShellNavigation focused={dashboardMode} modules={available} current={current} pathname={resolvedPath} collapsed={sidebarCollapsed} closed={closedGroups} setClosed={value=>{setClosedGroups(value);persistPreference({navigationGroups:value});}}/>
           <div className="sidebar-foot">
             <div className="sidebar-help">
               <ShieldCheck size={17} />
@@ -439,22 +488,15 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
               >
                 <Menu size={21} />
               </button>
+              <Link className="ops-mobile-brand" to="/" aria-label="Patrus início"><span className="portal-brand-wordmark"><img src="/patrus-logo.png" width="630" height="290" alt="Patrus Transportes"/></span></Link>
               <nav className="shell-breadcrumb" aria-label="Caminho de navegação"><Link to="/">Portal Operacional</Link><span aria-hidden="true">/</span><span aria-current="page">{currentPage}</span></nav>
             </div>
-            <OperationalClock online={online}/>
+            {!dashboardMode&&<OperationalClock online={online}/>}
             <div className="header-right">
               <ContextSwitcher />
               <button className="shell-search-trigger" type="button" aria-label="Buscar no portal" aria-keyshortcuts="Control+K Meta+K" onClick={()=>setSearchOpen(true)}><Search size={16} aria-hidden="true"/><span>Buscar no portal</span><kbd aria-hidden="true">Ctrl K</kbd></button>
-              {user.branch.code==='SSA'&&can(user,'operational')&&<button className="icon-button" type="button" aria-label="Consultar status das integrações" onClick={()=>setSourcesOpen(true)}><RadioTower size={19}/></button>}
-              <button className="icon-button shell-fullscreen" type="button" title="Alternar tela cheia" aria-label="Alternar tela cheia" onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{toast('O navegador não permitiu alternar a tela cheia.',true);}}}><Maximize size={19}/></button>
-              <button
-                className="icon-button"
-                title={dark ? 'Usar tema claro' : 'Usar tema escuro'}
-                aria-label={dark ? 'Usar tema claro' : 'Usar tema escuro'}
-                onClick={toggleTheme}
-              >
-                {dark ? <Sun size={19} /> : <Moon size={19} />}
-              </button>
+              {user.branch.code==='SSA'&&can(user,'operational')&&<button className="icon-button" type="button" aria-label="Status da Apisul e do Benner" title="Status da Apisul e do Benner" onClick={()=>setSourcesOpen(true)}><RadioTower size={19}/></button>}
+              {dashboardMode ? <details className="ops-shell-tools"><summary aria-label="Mais ferramentas do portal"><MoreHorizontal size={20}/></summary><div><ContextSwitcher/>{headerTools}</div></details> : headerTools}
               <Link
                 to="/notifications"
                 className="icon-button notification-bell"
@@ -512,7 +554,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
           </header>
           <main id="portal-main" className={['/operacional/torre','/operacional/transferencias'].includes(location.pathname)?'tower-module-route':undefined} tabIndex={-1}>
             {!online&&<div className="offline-banner" role="status"><WifiOff size={17} aria-hidden="true"/>Sem conexão. As informações exibidas podem estar desatualizadas.</div>}
-            <ModuleNav user={user}/>
+            {!dashboardMode&&<ModuleNav user={user}/>}
             <div className="route-content" ref={routeRef}>
             <Suspense fallback={<div className="route-loading" role="status"><Skeleton/></div>}>
             <Routes>

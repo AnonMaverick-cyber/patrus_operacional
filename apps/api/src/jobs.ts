@@ -8,6 +8,7 @@ import {
   Post,
   Req,
   Body,
+  ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { spawn } from 'node:child_process';
@@ -250,6 +251,90 @@ export class SystemController {
     const time = await networkTime();
     if (!time) throw new ServiceUnavailableException('Horário de rede indisponível.');
     return time;
+  }
+
+  @Post('reset') async reset(@Req() r: any, @Body() input: unknown) {
+    authorize(r.actor, 'settings', 'edit');
+    if (r.actor.role !== 'SUPERADMIN') throw new ForbiddenException();
+    parse(z.object({ confirmation: z.literal('LIMPAR TODAS AS BASES') }), input);
+    await transaction(async (tx) => {
+      await tx.$executeRaw`TRUNCATE TABLE
+        apisul_current_tracking,
+        apisul_tracking_history,
+        attachments,
+        collection_history,
+        collection_requests,
+        data_import_batches,
+        data_import_errors,
+        data_import_staging,
+        drivers,
+        idempotency_keys,
+        import_batches,
+        import_changes,
+        import_records,
+        logistics_document_identities,
+        logistics_document_invoices,
+        logistics_document_observations,
+        logistics_documents,
+        notifications,
+        obligation_adjustments,
+        operational_sequences,
+        pallet_compensations,
+        pallet_dispatch_items,
+        pallet_dispatches,
+        pallet_jack_maintenance,
+        pallet_jack_movements,
+        pallet_jacks,
+        pallet_obligation_movements,
+        pallet_obligations,
+        pallet_return_allocations,
+        pallet_returns,
+        pallet_stock_locations,
+        pallet_transfer_items,
+        pallet_transfers,
+        pallet_trip_accountings,
+        pallet_trip_issues,
+        pallet_types,
+        ssa_alert_states,
+        ssa_appointment_documents,
+        ssa_appointments,
+        ssa_attachments,
+        ssa_content,
+        ssa_customer_procedures,
+        ssa_daily_snapshots,
+        ssa_discrepancies,
+        ssa_dock_reservations,
+        ssa_docks,
+        ssa_events,
+        ssa_manifest,
+        ssa_occurrence_source_rows,
+        ssa_occurrence_sources,
+        ssa_pallet_links,
+        ssa_priority_overrides,
+        ssa_snapshot_members,
+        ssa_tracking_current_detail,
+        ssa_tracking_events,
+        ssa_tracking_matches,
+        ssa_treatments,
+        ssa_unload_baseline_documents,
+        ssa_unload_baselines,
+        ssa_unload_progress,
+        ssa_unloading,
+        ssa_volume_records,
+        ssa_yard_queue,
+        stock_actions,
+        stock_adjustments,
+        stock_movements,
+        transfer_discrepancies,
+        transfer_receipts,
+        vehicles`;
+      await tx.setting.deleteMany({ where: { OR:
+        ['migration:', 'ssa-summary:', 'notify:', 'ssa-last-reconcile:', 'ssa-last-alert-check:']
+          .map(prefix => ({ key: { startsWith: prefix } }))
+      } });
+      await audit(tx, r.actor, 'DATABASE_RESET', 'settings', 'operational');
+    });
+    return { success: true };
   }
 
   @Get('backup') async status(@Req() r: any) {

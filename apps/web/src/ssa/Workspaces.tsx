@@ -39,6 +39,19 @@ export function CustomerWorkspace(){
   </>;
 }
 
+function HourlyCompletions({ rows }: { rows: Row[] }) {
+  const peak = Math.max(1, ...rows.map(row => Number(row.completed) || 0));
+  return <div className="workspace-heatmap">{Array.from({ length: 24 }, (_, hour) => {
+    const point = rows.find(row => row.hour === hour);
+    const count = Number(point?.completed) || 0;
+    const shade = count ? 8 + Math.round(24 * count / peak) : 0;
+    return <div key={hour} title={hour + 'h: ' + number(count) + ' descargas, ' + number(point?.volumes || 0) + ' volumes'}
+      style={{ background: 'color-mix(in srgb, var(--orange) ' + shade + '%, var(--surface))' }}>
+      <span>{String(hour).padStart(2,'0')}h</span><strong>{number(count)}</strong>
+    </div>;
+  })}</div>;
+}
+
 export function Productivity(){
   const {user}=usePortal(),{params,set}=useFilters(),q=useRead('productivity?'+params),{run,busy}=useWrite();
   const [editing,setEditing]=useState(false);
@@ -47,7 +60,7 @@ export function Productivity(){
     <Result q={q}>{d=><><p className="notice">{d.scope}</p><div className="ssa-kpis">{d.definitions.map((metric:Row)=><article className="panel ssa-kpi" key={metric.key} title={metric.formula}><span>{metric.label}</span><strong>{d.current[metric.key]==null?'—':number(d.current[metric.key])}</strong><small>{metric.unit} · anterior ({d.previousDay}): {d.previous[metric.key]==null?'—':number(d.previous[metric.key])}</small></article>)}</div>
       <div className="workspace-chart-grid"><section className="panel ssa-block"><h2>Evolução das descargas registradas</h2><p>Até 30 dias com registros; dias sem operação registrada são omitidos.</p><ResponsiveContainer width="100%" height={240}><LineChart data={d.series}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3"/><XAxis dataKey="day" tick={{fontSize:11,fill:'var(--muted)'}}/><YAxis tick={{fill:'var(--muted)'}}/><Tooltip contentStyle={{background:'var(--surface)',color:'var(--text)',borderColor:'var(--border)'}}/><Line name="Descargas concluídas" dataKey="completed" stroke="var(--red)" strokeWidth={2}/></LineChart></ResponsiveContainer></section>
       <section className="panel ssa-block"><h2>Volumes por turno de conclusão</h2><ResponsiveContainer width="100%" height={240}><BarChart data={d.shifts}><CartesianGrid stroke="var(--border)" vertical={false}/><XAxis dataKey="shift" tick={{fontSize:11,fill:'var(--muted)'}}/><YAxis tick={{fill:'var(--muted)'}}/><Tooltip contentStyle={{background:'var(--surface)',color:'var(--text)',borderColor:'var(--border)'}}/><Bar name="Volumes conferidos" dataKey="volumes" fill="var(--orange)" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></section></div>
-      <section className="panel ssa-block"><h2>Conclusões por horário</h2><div className="workspace-heatmap">{Array.from({length:24},(_,hour)=>{const point=d.heatmap.find((x:Row)=>x.hour===hour);return <div key={hour} title={`${hour}h: ${point?.completed||0} descargas, ${point?.volumes||0} volumes`} style={{background:point?'var(--soft)':'transparent',borderColor:point?'var(--orange)':'var(--border)'}}><span>{String(hour).padStart(2,'0')}h</span><strong>{number(point?.completed||0)}</strong></div>;})}</div></section>
+      <section className="panel ssa-block"><h2>Conclusões por horário</h2><HourlyCompletions rows={d.heatmap}/></section>
       <section className="panel ssa-block"><div className="ssa-actions"><h2>Metas cadastradas pela administração</h2>{['ADMIN','SUPERADMIN'].includes(user.role)&&can(user,'operational','edit')&&<Button variant="secondary" onClick={()=>setEditing(true)}><Target size={16}/>Configurar metas</Button>}</div>{d.goals.length?<Grid rows={d.goals} cols={[[ 'Indicador',r=>d.definitions.find((x:Row)=>x.key===r.metric)?.label],['Meta',r=>(r.direction==='atMost'?'Até ':'Pelo menos ')+number(r.target)],['Resultado',r=>d.current[r.metric]==null?'Sem duração válida':number(d.current[r.metric])],['Acompanhamento',r=>d.current[r.metric]==null?'Indisponível':(r.direction==='atMost'?d.current[r.metric]<=r.target:d.current[r.metric]>=r.target)?'Meta atingida':'Em acompanhamento']]}/>:<p>Nenhuma meta corporativa cadastrada.</p>}</section>
       <section className="panel ssa-block"><h2>Fórmulas e população elegível</h2><dl className="ssa-facts">{d.definitions.map((m:Row)=><div key={m.key}><dt>{m.label} ({m.unit})</dt><dd>{m.formula}</dd></div>)}</dl></section>
       {editing&&<Modal title="Metas operacionais" wide onClose={()=>setEditing(false)}><form className="ssa-form" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);const goals=d.definitions.filter((m:Row)=>form.get(m.key+'-enabled')==='on').map((m:Row)=>({metric:m.key,target:Number(form.get(m.key)),direction:form.get(m.key+'-direction')}));void run(async()=>{await save('/ssa/productivity/goals',goals);setEditing(false);await q.refetch();},'Metas atualizadas.');}}>{d.definitions.map((m:Row)=>{const goal=d.goals.find((g:Row)=>g.metric===m.key);return <fieldset key={m.key}><legend>{m.label}</legend><label><input type="checkbox" name={m.key+'-enabled'} defaultChecked={!!goal}/>Acompanhar esta meta</label><Field label={'Meta · '+m.unit}><input name={m.key} type="number" min={0} max={100000000} step="any" defaultValue={goal?.target??''}/></Field><Field label="Critério"><select name={m.key+'-direction'} defaultValue={goal?.direction||'atLeast'}><option value="atLeast">Pelo menos</option><option value="atMost">Até</option></select></Field></fieldset>;})}<Button busy={busy}>Salvar metas</Button></form></Modal>}

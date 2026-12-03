@@ -74,6 +74,18 @@ export const filters:Record<string,Prisma.Sql> = {
 };
 export function conditions(q:any) {
   const and:Prisma.Sql[]=[];
+  if(q.importScope==='latest'){
+    and.push(sql`id IN (SELECT document_id FROM logistics_document_observations WHERE NOT missing AND batch_id=(
+      SELECT id FROM data_import_batches WHERE branch_id=facts.branch_id AND status='PUBLISHED' AND mode<>'historical'
+      ORDER BY reference_at DESC,published_at DESC,id DESC LIMIT 1))`);
+  }
+  if(q.reportDeadline){
+    // The workbook's Prazo column uses the original delivery forecast (Benner W).
+    const days=sql`left(nullif(data->>'W',''),10)::date-${bahiaDay()}::date`;
+    const windows:Record<string,Prisma.Sql>={current:sql`${days}>=0`,today:sql`${days}=0`,tomorrow:sql`${days}=1`,later:sql`${days}>1`,overdue:sql`coalesce(${days}<0,true)`};
+    if(!Object.hasOwn(windows,q.reportDeadline))throw new BadRequestException('Prazo do relatório inválido.');
+    and.push(windows[q.reportDeadline]);
+  }
   if(q.currentBranches){
     let branches:unknown;
     try { branches=JSON.parse(String(q.currentBranches)); } catch { throw new BadRequestException('Seleção de filiais inválida.'); }

@@ -203,6 +203,32 @@ beforeEach(async () => {
     update: { value: { settleDamaged: true } },
   });
 });
+it('protege e confirma o reset das bases operacionais', async () => {
+  const auth = await login();
+  const confirmation = 'LIMPAR TODAS AS BASES';
+  await db.user.update({ where: { id: actor.id }, data: { role: 'ADMIN' } });
+  expect((await http('/system/reset', { confirmation }, auth)).response.status).toBe(403);
+  await db.user.update({ where: { id: actor.id }, data: { role: 'SUPERADMIN' } });
+  expect((await http('/system/reset', { confirmation: '' }, auth)).response.ok).toBe(false);
+  expect(await db.driver.count({ where: { id: driver.id } })).toBe(1);
+  expect((await http('/system/reset', { confirmation }, auth)).response.ok).toBe(true);
+  expect(await db.driver.count()).toBe(0);
+  expect(await db.user.count({ where: { id: actor.id } })).toBe(1);
+  expect(await db.auditLog.count({ where: { userId: actor.id, action: 'DATABASE_RESET' } })).toBe(1);
+});
+it('libera o cadastro solicitado somente após aprovação administrativa', async () => {
+  const email = 'novo' + Date.now() + '@patrus.com.br';
+  const profile = { email, name: 'Colaborador novo', registration: '123', department: 'Operação', position: 'Conferente' };
+  const request = await http('/auth/request-access', { ...profile, branchCode: branch.code, password: secret, role: 'SUPERADMIN' });
+  expect(request.response.ok).toBe(true);
+  const account = await db.user.findUniqueOrThrow({ where: { email } });
+  expect(account).toMatchObject({ pendingApproval: true, active: false, role: 'VIEWER' });
+  expect((await http('/auth/login', { username: email, password: secret })).response.ok).toBe(false);
+  const auth = await login();
+  const approval = await http('/users/' + account.id, { ...profile, branchId: branch.id, active: true, role: 'OPERATOR', version: account.version }, auth, 'PATCH');
+  expect(approval.response.ok).toBe(true);
+  expect((await http('/auth/login', { username: email, password: secret })).response.ok).toBe(true);
+});
 describe('API request limits', () => {
   it('allows frontend requests while keeping the API limit enforced', async () => {
     const isolated = await createApp();

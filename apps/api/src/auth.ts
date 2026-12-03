@@ -69,6 +69,27 @@ export async function allowedDomains() {
 
 @Controller('auth')
 export class AuthController {
+  @Post('request-access')
+  async requestAccess(@Body() input: unknown, @Req() req: Request) {
+    rateLimit('request-access:' + req.ip, 8);
+    const field = z.string().trim().min(1).max(120);
+    const { branchCode, password, email, ...profile } = parse(z.object({
+      name: field.min(3), registration: field, position: field, department: field,
+      email: z.email().max(200).transform(value => value.toLowerCase()),
+      branchCode: field, password: z.string().max(128),
+    }), input);
+    validatePassword(password);
+    ensure((await allowedDomains()).includes(email.split('@')[1]), 'Use um e-mail corporativo autorizado.');
+    const branch = await db.branch.findFirst({ where: { code: branchCode.toUpperCase(), active: true } });
+    ensure(branch, 'Confira o código da filial.');
+    await db.user.createMany({ skipDuplicates: true, data: [{
+      ...profile, email, username: email.split('@')[0], branchId: branch!.id,
+      active: false, pendingApproval: true, mustChangePassword: false, role: 'VIEWER',
+      passwordHash: await passwordHash(password),
+    }] });
+    return { received: true };
+  }
+
   @Post('login')
   @HttpCode(200)
   async login(@Body() input: any, @Req() req: Request, @Res({ passthrough: true }) res: Response) {

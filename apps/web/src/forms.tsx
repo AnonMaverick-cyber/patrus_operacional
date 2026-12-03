@@ -940,7 +940,7 @@ function UserForm({ record, done }: { record?: any; done: (r: any) => void }) {
             .filter(([k]) => user.role === 'SUPERADMIN' || !['SUPERADMIN', 'ADMIN'].includes(k))
             .map(([value, label]) => ({ value, label })),
         },
-        { key: 'active', label: 'Conta ativa', type: 'checkbox' },
+        ...(record?.pendingApproval ? [] : [{ key: 'active', label: 'Conta ativa', type: 'checkbox' }]),
       ]}
       defaults={{
         branchId: user.branchId,
@@ -955,6 +955,7 @@ function UserForm({ record, done }: { record?: any; done: (r: any) => void }) {
             record ? `/users/${record.id}` : '/users',
             {
               ...data,
+              ...(record?.pendingApproval ? { active: true } : {}),
               permissions,
               ...(user.role === 'SUPERADMIN'
                 ? { branchIds: [...new Set([...branchIds, data.branchId])] }
@@ -964,7 +965,7 @@ function UserForm({ record, done }: { record?: any; done: (r: any) => void }) {
           ),
         )
       }
-      submit={record ? 'Salvar usuário' : 'Cadastrar e gerar credencial'}
+      submit={record?.pendingApproval ? 'Aprovar cadastro' : record ? 'Salvar usuário' : 'Cadastrar e gerar credencial'}
     >
       {user.role === 'SUPERADMIN' && (
         <fieldset className="branch-grants">

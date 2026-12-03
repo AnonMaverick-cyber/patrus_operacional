@@ -25,6 +25,9 @@ function administrator(r:any){
 export class TowerController{
  @Get('search') search(@Req() r:any,@Query('q') q:string){return operationalSearch(towerAccess(r),q);}
  @Get('dashboard') overview(@Req() r:any){return dashboard(towerAccess(r).branchId);}
+ @Get('dashboard/trips') dashboardTrips(@Req() r:any,@Query('importScope') importScope?:string,@Query('reportDeadline') reportDeadline?:string){
+   return trips(towerAccess(r).branchId,{importScope,reportDeadline,groupBy:'status'},true);
+ }
  @Get('summaries') summaries(@Req() r:any,@Query('day') day?:string){return generatedSummaries(towerAccess(r).branchId,day);}
  @Get('history') history(@Req() r:any,@Query('day') day:string){return historyDay(towerAccess(r).branchId,day);}
  @Get('history/records') historyRecords(@Req() r:any,@Query() q:any){return snapshotRecords(towerAccess(r),q);}

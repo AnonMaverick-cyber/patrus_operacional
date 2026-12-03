@@ -23,13 +23,17 @@ try{
  await database.query(`SET search_path TO "${schema}"`);
  const migrations=await fs.readdir(path.join(root,'apps/api/prisma/migrations'),{withFileTypes:true});
  const ledger=(await database.query("SELECT to_regclass('_prisma_migrations') AS name")).rows[0].name;
- const applied=ledger?(await database.query('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')).rows:[];
- const known=new Set(applied.map(row=>row.migration_name));
- if(known.size&&migrations.some(item=>item.isDirectory()&&!known.has(item.name))){
+ const applied=ledger?(await database.query('SELECT migration_name, finished_at FROM _prisma_migrations WHERE rolled_back_at IS NULL')).rows:[];
+ const known=new Set(applied.filter(row=>row.finished_at).map(row=>row.migration_name));
+ const directories=migrations.filter(item=>item.isDirectory());
+ const pending=directories.some(item=>!known.has(item.name));
+ if(known.size&&pending){
    console.log('Gerando backup criptografado antes de aplicar migrations pendentes.');
    await run(['scripts/backup.mjs']);
  }
- await run(['node_modules/prisma/build/index.js','migrate','deploy','--schema','apps/api/prisma/schema.prisma']);
+ const current=known.size>0 && known.size===directories.length && !pending && applied.every(row=>row.finished_at);
+ if(!process.argv.includes('--startup') || !current)
+   await run(['node_modules/prisma/build/index.js','migrate','deploy','--schema','apps/api/prisma/schema.prisma']);
 }finally{
  await database.end();
 }

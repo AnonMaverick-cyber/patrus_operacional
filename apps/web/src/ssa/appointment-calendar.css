@@ -55,3 +55,18 @@
   .appointment-controls .ssa-tabs { gap: 5px; }
   .appointment-controls .ssa-tabs button { min-height: 40px; }
 }
+
+.appointment-controls .ssa-tabs button[aria-current=page] { background: var(--text); color: var(--surface); }
+.appointment-weekday { padding-block: 4px; background: var(--soft); border-radius: 4px; }
+.calendar-count { display: inline-flex; gap: 3px; align-items: center; padding: 1px 5px; background: var(--surface); border-radius: 5px; }
+@media (max-width: 720px) {
+  .appointment-controls .ssa-toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; align-items: end; }
+  .appointment-controls .ssa-toolbar > :nth-child(n+4) { grid-column: 1 / -1; }
+  .appointment-controls .field, .appointment-controls input, .appointment-controls select { min-width: 0; width: 100%; }
+  .appointment-controls .ssa-toolbar > a { overflow-wrap: anywhere; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .appointment-day button { transition: box-shadow .16s ease; }
+  .appointment-card { animation: appointment-appear .18s ease-out; }
+  @keyframes appointment-appear { from { opacity: .6; transform: translateY(3px); } }
+}

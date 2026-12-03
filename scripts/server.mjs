@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
 import {networkConfig} from './server-network.mjs';
 import { createRequire } from 'node:module';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,7 +14,7 @@ if (
   console.error('Prepare o projeto uma vez com preparar-servidor.cmd ou npm run prepare:server.');
   process.exit(1);
 }
-await import('./setup.mjs');
+if (!process.argv.includes('--prepared')) await import('./setup.mjs');
 const { default: dotenv } = await import('dotenv');
 dotenv.config({ path: path.join(root, '.env'), quiet: true });
 const { default: pg } = await import('pg');
@@ -23,7 +22,10 @@ const require = createRequire(import.meta.url);
 const children = [];
 let instanceLock;
 function launch(args, env = process.env, stdio = 'inherit') {
-  const child = spawn(process.execPath, args, { cwd: root, env, stdio, detached: process.platform==='win32' && Array.isArray(stdio) && stdio.includes('ipc'), windowsHide: true });
+  // The database worker must pass the launcher's existing console down to
+  // initdb and postgres. Detaching it makes Windows allocate a visible one.
+  const databaseWorker = Array.isArray(stdio) && stdio.includes('ipc');
+  const child = spawn(process.execPath, args, { cwd: root, env, stdio, windowsHide: !databaseWorker });
   children.push(child);
   return child;
 }
@@ -84,8 +86,14 @@ async function shutdown(){
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,shutdown);
 process.on('message',message=>{if(message==='stop')void shutdown();});
-try {
-  const { port, host, url, allowedOrigins, networkOrigins } = await networkConfig();
+const launcherPid = Number(process.env.PATRUS_LAUNCHER_PID);
+if (launcherPid > 0) setInterval(() => {
+  try { process.kill(launcherPid, 0); }
+  catch (error) { if (error.code === 'ESRCH') void shutdown(); }
+}, 1000).unref();
+async function start() {
+  const configured = await networkConfig(false);
+  const { port, host, url, allowedOrigins } = await networkConfig();
   Object.assign(process.env, { API_PORT: String(port), API_HOST: host, APP_URL: url });
   require(path.join(root, 'apps/api/dist/config.js'));
   const dbHost = new URL(process.env.DATABASE_URL).hostname;
@@ -107,26 +115,44 @@ try {
       'inherit',
       'ipc',
     ]);
-    for (let attempts = 0; attempts < 90; attempts++) {
-      if (database.exitCode !== null)
-        throw new Error(
-          'PostgreSQL local não iniciou. Confira a porta e as permissões da pasta .local.',
-        );
-      client = await connect();
-      if (client) break;
-      await delay(500);
+    const progress = setTimeout(() => console.log('O banco local ainda está iniciando…'), 30000);
+    try {
+      await new Promise((resolve, reject) => {
+        const failed = code => reject(new Error(`O PostgreSQL local encerrou durante a inicialização (código ${code}).`));
+        database.once('exit', failed);
+        database.once('error', reject);
+        database.once('message', message => {
+          database.off('exit', failed);
+          database.off('error', reject);
+          if (message === 'ready') resolve();
+          else reject(new Error('Resposta inesperada do inicializador do banco.'));
+        });
+      });
+    } finally {
+      clearTimeout(progress);
     }
-    if (!client) throw new Error('Tempo esgotado aguardando o banco.');
+    client = await connect();
+    if (!client) throw new Error('O PostgreSQL iniciou, mas a conexão com o banco configurado falhou.');
   }
   instanceLock=client;
   client.on('error',()=>{if(!stopping){console.error('Conexão de controle com o PostgreSQL interrompida.');void shutdown();}});
   const { rows:[instance] }=await client.query("SELECT pg_try_advisory_lock(hashtext('patrus-native-server'),hashtext(current_database())) AS acquired");
-  if(!instance.acquired) throw new Error('Já existe um servidor nativo usando este banco.');
-  await finish(launch(['scripts/migrate-db.mjs']));
-  const database = await connect();
-  const users = await database.query('SELECT count(*)::int AS count FROM users');
-  await database.end();
-  if (users.rows[0].count === 0 || process.argv.includes('--admin'))
+  if(!instance.acquired) {
+    for (let candidate = configured.port; candidate <= port; candidate++) {
+      const address = new URL(configured.url);
+      if (candidate !== configured.port) address.port = String(candidate);
+      const health = await fetch(new URL('/api/health', address), {signal: AbortSignal.timeout(1500)})
+        .then(response => response.ok ? response.json() : null).catch(() => null);
+      if (health?.status === 'ok' && health.database === 'connected') {
+        console.log('Portal já está em execução: ' + address.origin);
+        return;
+      }
+    }
+    throw new Error('Já existe um servidor usando este banco. A API ainda não respondeu à verificação de saúde.');
+  }
+  await finish(launch(['scripts/migrate-db.mjs', '--startup']));
+  const users = await client.query('SELECT EXISTS (SELECT 1 FROM users) AS populated');
+  if (!users.rows[0].populated || process.argv.includes('--admin'))
     await finish(launch(['apps/api/dist/admin.js']));
   const env = {
     ...process.env,
@@ -136,9 +162,11 @@ try {
     APP_URL: url,
     APP_ALLOWED_ORIGINS: [...new Set(allowedOrigins)].join(','),
   };
-  if (networkOrigins.length) console.log('Endereços da rede interna: ' + networkOrigins.join(' ou '));
   const server = launch(['apps/api/dist/main.js', '--native-server'], env);
   await finish(server);
+}
+try {
+  await start();
 } catch (error) {
   console.error(`Não foi possível iniciar o portal: ${error.message}`);
   process.exitCode = 1;

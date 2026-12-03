@@ -3,3 +3,10 @@
 .workspace-heatmap>div { display:grid;gap:8px;text-align:center;padding:12px 5px;border:1px solid var(--border);border-radius:8px; }
 .workspace-heatmap span { color:var(--muted);font-size:12px; }.workspace-heatmap strong {font-size:18px;}
 @media(max-width:850px){.workspace-chart-grid{grid-template-columns:minmax(0,1fr)}.workspace-heatmap{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+.workspace-chart-grid > section { min-width: 0; }
+.workspace-heatmap { gap: 4px; }
+.workspace-heatmap > div { padding: 6px 2px; gap: 1px; font-variant-numeric: tabular-nums; }
+@media (max-width: 410px) {
+  .workspace-heatmap { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}

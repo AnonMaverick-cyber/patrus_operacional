@@ -2,7 +2,7 @@ import {useMediaQuery} from '../layout/useMediaQuery';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link,useSearchParams} from 'react-router-dom';
-import {CalendarDays,ChevronsDownUp,ChevronsUpDown,Ellipsis,FileDown,FileText,Filter,LayoutList,MapPin,Maximize,Minimize,Moon,RefreshCw,Search,Settings2,Star,Sun,Table2,Truck,X} from 'lucide-react';
+import {CalendarDays,Ellipsis,FileDown,FileText,Filter,LayoutList,MapPin,Maximize,Minimize,Moon,RefreshCw,Search,Settings2,Star,Sun,Table2,Truck,X} from 'lucide-react';
 import {usePortal} from '../App';
 import {download,number,save} from '../api';
 import {uuid} from '../id';
@@ -92,7 +92,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const [tripDetail,showTrip]=useState(''),[selection,select]=useState<Row|null>(null),[collapsedGroups,setCollapsedGroups]=useState<string[]>([]);
  const [drawer,openDrawer]=useState<{query:URLSearchParams;title:string}|null>(null);
  const [search,setSearch]=useState(params.get('q')||'');
- const [matrixTab,setMatrixTab]=useState<MatrixTab>('summary'),[expandedRows,setExpandedRows]=useState(false);
+ const [matrixTab,setMatrixTab]=useState<MatrixTab>('summary');
  const matrixId=useId(),relationId=matrixId+'-relacao',matrixPanel=useRef<HTMLDivElement>(null);
  const selectMatrixTab=(tab:MatrixTab)=>{
   setMatrixTab(tab);
@@ -308,7 +308,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     const totals=d.groupSummary?.[id];
     const label=settings.groupBy==='status'?d.statusOptions.find((status:Row)=>status.key===id)?.label||row.status
      :settings.groupBy==='eta'&&id?dayLabel(id):id;
-    grouped.set(id,{id,label:label||'Informação indisponível',rows:[],count:totals?.trips||0,
+    grouped.set(id,{id,tone:settings.groupBy==='status'?row.statusColor:undefined,label:label||'Informação indisponível',rows:[],count:totals?.trips||0,
      docs:totals?.docs||0,volumes:totals?.volumes||0,totalGeneral:totals?.totalGeneral,
      cte:totals?.cte,rps:totals?.rps,tractor:totals?.tractor,trailer1:totals?.trailer1,trailer2:totals?.trailer2,
      totals:totals?flatten(totals):undefined});
@@ -331,17 +331,10 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  };
  const compact=useMediaQuery("(max-width: 720px)");
  const [actionsOpen,setActionsOpen]=useState(false);
- const overview=<>
-  {!d&&q.isPending&&<div className="tower-overview-loading" role="status" aria-label="Carregando indicadores">
-   <div className="tower-kpis" aria-hidden="true">{settings.metrics.map(key=><div key={key} className="tower-kpi tower-kpi-placeholder"><div className="skeleton"/></div>)}</div>
-   {settings.mode==='analytical'&&settings.modules.some(id=>!settings.hiddenModules.includes(id)&&!settings.collapsedModules.includes(id))&&
-    <div className="tower-analytics-placeholder" aria-hidden="true"/>}
-  </div>}
-  {d&&<TowerMetrics data={d} settings={settings} unitLabel={unitLabel}/>}
-  {d&&settings.mode==='analytical'&&<TowerAnalytics data={d} settings={settings} period={period} specific={specific} unitLabel={unitLabel}
-   open={openDocuments} selected={isSelected} toggle={toggleStatus}
-   collapse={id=>settingsPatch({collapsedModules:settings.collapsedModules.includes(id)?settings.collapsedModules.filter(item=>item!==id):[...settings.collapsedModules,id]})}/>}
-</>;
+ const metrics=d ? <TowerMetrics data={d} settings={settings} unitLabel={unitLabel}/> : q.isPending && <div className="tower-overview-loading" role="status" aria-label="Carregando indicadores"><div className="skeleton"/></div>;
+ const analytical=settings.mode==='analytical';
+ const toggleModule=(id:typeof settings.modules[number])=>settingsPatch({collapsedModules:settings.collapsedModules.includes(id)?settings.collapsedModules.filter(item=>item!==id):[...settings.collapsedModules,id]});
+ const charts=d&&analytical&&settings.modules.some(id=>id!=='status'&&!settings.hiddenModules.includes(id))&&<TowerAnalytics data={d} settings={settings} period={period} specific={specific} unitLabel={unitLabel} open={openDocuments} collapse={toggleModule}/>;
  return <div ref={container} className={'tower-workspace tower-mode-'+settings.mode+(full?' tower-fullscreen':'')}>
   <header className="tower-header">
    <div><h1>{transfer?'Mercadorias em transferência':'Torre de Controle — SSA (Salvador)'}</h1>
@@ -364,6 +357,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    <span><Star size={13} aria-hidden="true"/>{active.name}</span>
   </nav>
   {d&&<TowerDeadlines data={d} settings={settings} open={openDocuments}/>}
+  {!compact&&metrics}
+  {(compact||charts)&&<details className="tower-mobile-overview tower-analysis-drawer"><summary>{compact?'Indicadores e análises':'Análise dos prazos'}</summary>{compact&&metrics}{charts}</details>}
   {settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
    <div className="tower-filterbar">
     <label className="field tower-trip-search">Buscar viagem, placa ou motorista
@@ -398,9 +393,12 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      setSearch('');update(Object.fromEntries([...Object.keys(filterLabels),'statuses','critical'].map(key=>[key,''])));
     }}>Limpar filtros</button>}
    </div>
-   {d&&!settings.hiddenModules.includes('status')&&<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}
+   {d&&!settings.hiddenModules.includes('status')&&(analytical?<div className="tower-stage-controls">
+     <button type="button" className="tower-stage-trigger" aria-expanded={!settings.collapsedModules.includes('status')} onClick={()=>toggleModule('status')}>Situação das viagens</button>
+     {!settings.collapsedModules.includes('status')&&<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}
+   </div>:<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>)}
   </section>}
-  <Result q={q}>{data=><section id={relationId} tabIndex={-1} className={'tower-relation tower-matrix'+(expandedRows?' tower-matrix-expanded':'')} aria-label="Relação operacional de viagens">
+  <Result q={q}>{data=><section id={relationId} tabIndex={-1} className="tower-relation tower-matrix" aria-label="Relação operacional de viagens">
    {data.reconciliation?.apisul?.stale&&<p className="ssa-source stale" role="status">
     {data.reconciliation.apisul.label}
     {data.reconciliation.snapshotAt&&' · Última captura válida: '+stamp(data.reconciliation.snapshotAt)}
@@ -410,9 +408,6 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     {settings.mode!=='monitor'&&<div className="tower-matrix-tools">
      <Field label="Agrupamento"><select value={settings.groupBy} onChange={e=>{settingsPatch({groupBy:e.target.value as TowerSettings['groupBy']});update({page:''});}}>{towerGroupOptions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
      <Button variant="secondary" onClick={()=>setDatesOpen(true)}><CalendarDays size={14}/>Colunas de datas</Button>
-     <Button className="tower-expand-rows" variant="secondary" onClick={()=>setExpandedRows(value=>!value)}>
-      {expandedRows?<ChevronsDownUp size={14}/>:<ChevronsUpDown size={14}/>} {expandedRows?'Limitar altura':'Mostrar linhas da página'}
-     </Button>
     </div>}
    </div>
    <div className="tower-matrix-tabs" role="tablist" aria-label="Colunas da relação de viagens">
@@ -426,18 +421,16 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     onConfiguration={next=>settingsPatch({widths:next.widths,order:next.order,pinned:[...next.pinned,...settings.pinned.filter(id=>!left.includes(id))],
      rightPinned:[...next.rightPinned,...settings.rightPinned.filter(id=>!right.includes(id))]})}
     sort={p.get('sort')||settings.sort} onSort={sort=>update({sort})} totals={flatten(data.totals)} pageTotals={flatten(data.pageTotals)}
-    showPageTotals={settings.pageTotals} showQueryTotals={settings.queryTotals}
+    showPageTotals={settings.pageTotals&&(!settings.queryTotals||data.total>data.items.length)} showQueryTotals={settings.queryTotals}
     grouping={groupKey?{groups:[...grouped.values()],collapsed:collapsedGroups,onToggle:id=>setCollapsedGroups(old=>old.includes(id)?old.filter(value=>value!==id):[...old,id])}:undefined}
     mobilePrimaryCell={row=>columns[0].cell!(row)} mobileHighlights={matrixHighlights}
     mobileTotals={<div className="tower-mobile-totals">
-     {settings.pageTotals&&<div>Total desta página <strong>{number(data.pageTotals.totalGeneral)}</strong><small>{number(data.pageTotals.trips)} viagens</small></div>}
+     {settings.pageTotals&&(!settings.queryTotals||data.total>data.items.length)&&<div>Total desta página <strong>{number(data.pageTotals.totalGeneral)}</strong><small>{number(data.pageTotals.trips)} viagens</small></div>}
      {settings.queryTotals&&<div>Total geral da consulta <strong>{number(data.totals.totalGeneral)}</strong><small>{number(data.total)} viagens</small></div>}
     </div>}/>
    <Pager total={data.total} page={data.page} size={data.pageSize} set={page=>update({page:String(page)})}/>
    </div>
   </section>}</Result>
-  {!compact&&overview}
-  {compact&&<details className="tower-mobile-overview"><summary>Indicadores e análises</summary>{overview}</details>}
   {advanced&&<div className="op-drawer tower-filter-drawer"><Modal title="Filtros avançados" onClose={()=>setAdvanced(false)}>
    <AdvancedTowerFilters params={p} update={update} data={d} transfer={transfer}>
     {!transfer&&<label className="tower-filter-check"><input type="checkbox" checked={p.get('includeDistributed')==='true'}

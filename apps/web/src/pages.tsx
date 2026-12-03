@@ -296,7 +296,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
         iconButton(<Check size={16} />, 'Resolver divergência', () => open('resolve', r))}
       {type === 'users' && can(user, 'users', 'users') && (
         <>
-          {iconButton(<Edit3 size={16} />, 'Editar usuário', () => open('user', r))}
+          {r.pendingApproval ? <button className="text-button" onClick={() => open('user', r)}>Revisar solicitação</button> : iconButton(<Edit3 size={16} />, 'Editar usuário', () => open('user', r))}
           {iconButton(<RotateCcw size={16} />, 'Redefinir acesso', () => open('userReset', r))}
           {r.mfaEnabled &&
             iconButton(<ShieldCheck size={16} />, 'Recuperar autenticador', () =>
@@ -502,7 +502,7 @@ export function ModulePage({fixedType, transit=false}:{fixedType?:string; transi
       column('role', 'PERFIL', (r) => roleNames[r.role]),
       column('branch', 'FILIAL', (r) => r.branch.code),
       column('department', 'SETOR'),
-      column('active', 'SITUAÇÃO', (r) => <Badge status={r.active ? 'AVAILABLE' : 'RETIRED'} />),
+      column('active', 'SITUAÇÃO', (r) => r.pendingApproval ? 'Aguardando aprovação' : <Badge status={r.active ? 'AVAILABLE' : 'RETIRED'} />),
       column('mustChangePassword', 'PRIMEIRO ACESSO', (r) =>
         r.mustChangePassword ? 'Pendente' : 'Concluído',
       ),

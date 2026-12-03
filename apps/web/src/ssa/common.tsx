@@ -49,12 +49,12 @@ export function stamp(value?: string){return value ? new Date(value).toLocaleStr
 export function dayLabel(value?:string){return value ? value.slice(0,10).split('-').reverse().join('/') : '—';}
 export function display(v:any):string{return v==null||v===''?'—':typeof v==='number'?number(v):typeof v==='boolean'?(v?'Sim':'Não'):String(v);}
 export function Access({user,action='view',children}:{user:User,action?:string,children:ReactNode}){return can(user,'operational',action)?<>{children}</>:null;}
-export function Result({q,children}:{q:{isPending:boolean;isFetching?:boolean;error:Error|null;data?:any;refetch?:()=>unknown},children:(data:any)=>ReactNode}){
+export function Result({q,children,loadingVariant='content'}:{loadingVariant?:'content'|'table';q:{isPending:boolean;isFetching?:boolean;error:Error|null;data?:any;refetch?:()=>unknown},children:(data:any)=>ReactNode}){
   const failure=q.error&&<div className="query-state" role="alert"><span>{q.error.message}</span>
    {q.refetch&&<Button type="button" variant="secondary" busy={q.isFetching} onClick={()=>void q.refetch?.()}>Tentar novamente</Button>}
   </div>;
   if(failure&&q.data==null)return failure;
-  if(q.isPending)return <Skeleton/>;
+  if(q.isPending)return <Skeleton variant={loadingVariant}/>;
   return <>{failure}{children(q.data)}</>;
 }
 export function Head({title,children,sub}:{title:string,children?:ReactNode,sub?:string}){return <div className="page-heading"><div><h1>{title}</h1>{sub&&<p>{sub}</p>}</div><div className="ssa-actions">{children}</div></div>;}

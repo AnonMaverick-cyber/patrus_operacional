@@ -109,3 +109,56 @@
   .portal-brand-wordmark { display: none; }
   .portal-brand-symbol { display: block; }
 }
+
+/* Compact shell for the operational dashboard; other workspaces keep their tools. */
+.ops-mobile-brand { display: none; }
+.ops-shell .header.shell-header { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: 'breadcrumb actions'; min-height: 64px; }
+.ops-shell .shell-header .header-right { gap: 10px; }
+.ops-shell .header-right > .context-switcher { display: none; }
+.ops-shell .profile-name { display: none; }
+.ops-shell .shell-search-trigger { min-width: 260px; }
+.ops-shell .shell-search-trigger > span { display: block; }
+.ops-shell .shell-navigation .nav-group > p { display: none; }
+.ops-shell .shell-navigation .nav-group { margin-top: 8px; }
+.ops-shell .shell-navigation .shell-nav-section { border: 0; margin: 2px 0 2px 18px; padding-left: 6px; }
+.ops-shell .shell-navigation .ct-nav-links a { min-height: 40px; font-size: 12px; display: flex; align-items: center; }
+.ops-shell .shell-navigation .shell-nav-heading > a { min-height: 44px; }
+.ops-shell .ops-nav-section-heading { display: flex; align-items: center; gap: 4px; }
+.ops-shell .ops-nav-section-heading > a { min-width: 0; flex: 1; min-height: 40px; display: flex; align-items: center; padding: 8px; font-size: 12px; }
+.ops-shell .ops-nav-section-heading > button { flex: none; }
+.app.ops-shell .shell-navigation a.active { background: var(--brand-action); color: #fff; box-shadow: none; }
+.ops-shell-tools { position: relative; }
+.ops-shell-tools > summary { list-style: none; display: grid; place-items: center; width: 40px; height: 40px; cursor: pointer; border-radius: 7px; color: var(--muted); }
+.ops-shell-tools > summary::-webkit-details-marker { display: none; }
+.ops-shell-tools[open] > summary { background: var(--soft); color: var(--text); }
+.ops-shell-tools > div { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 32px); width: 235px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-raised); }
+.ops-shell-tools .shell-fullscreen { display: grid; }
+.ops-shell-tools .context-switcher { flex-basis: 100%; display: flex; }
+@media (min-width: 951px) {
+  .ops-shell:not(.collapsed) .sidebar { width: 224px; }
+  .ops-shell:not(.collapsed) .app-main { margin-left: 224px; }
+}
+@media (max-width: 1100px) {
+  .ops-shell .header .shell-search-trigger { min-width: 40px; width: 40px; }
+  .ops-shell .shell-search-trigger > span { display: none; }
+}
+@media (max-width: 720px) {
+  .ops-shell .header.shell-header { grid-template-columns: minmax(0,1fr) auto; grid-template-areas: 'breadcrumb actions'; min-height: 64px; padding: 8px 12px; gap: 4px; }
+  .ops-shell .header-left { gap: 4px; }
+  .ops-shell .shell-breadcrumb { display: none; }
+  .ops-shell .ops-mobile-brand { display: flex; width: 90px; min-width: 0; height: 44px; align-items: center; }
+  .ops-shell .ops-mobile-brand .portal-brand-wordmark { transform: scale(.75); transform-origin: left center; width: 114px; flex: none; }
+  .ops-shell .header.shell-header .header-right { gap: 2px; }
+  .ops-shell .header :is(.icon-button,.shell-search-trigger,.ops-shell-tools > summary) { width: 40px; min-width: 40px; height: 44px; min-height: 44px; }
+  .ops-shell .header .profile-button { padding: 3px; min-width: 40px; min-height: 44px; }
+  .ops-shell .header .profile-button > svg { display: none; }
+  .ops-shell .header .profile-button .avatar { width: 30px; height: 30px; }
+  .ops-shell .shell-navigation .shell-nav-toggle { min-width: 44px; min-height: 44px; }
+  .ops-shell .ops-nav-section-heading > a, .ops-shell .shell-navigation .ct-nav-links a { min-height: 44px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ops-shell .sidebar, .ops-shell .app-main { transition: none; }
+}
+
+.ops-shell .header .ops-shell-tools .icon-button { display:flex; align-items:center; justify-content:flex-start; gap:10px; width:100%; min-width:0; padding:8px; min-height:40px; }
+.ops-shell-tools .icon-button::after { content:attr(aria-label); font-size:12px; }

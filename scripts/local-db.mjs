@@ -24,6 +24,15 @@ const pg = new EmbeddedPostgres({
   onLog: () => {},
   onError: () => {},
 });
+let ready = false;
+let stopping = false;
+let stopRequested = false;
+function requestStop() {
+  stopRequested = true;
+  if (ready) void shutdown();
+}
+process.on('message', message => { if (message === 'stop') requestStop(); });
+process.on('disconnect', requestStop);
 if (!fs.existsSync(path.join(databaseDir, 'PG_VERSION'))) await pg.initialise();
 await pg.start();
 const client = pg.getPgClient();
@@ -33,10 +42,9 @@ if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new Error('Nome de banco local invál
 const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
 await client.end();
 if (!existing.rows.length) await pg.createDatabase(name);
-console.log(
+if (!prepared) console.log(
   `PostgreSQL local em 127.0.0.1:${url.port}, banco ${name}.${prepared ? '' : ' Ctrl+C para parar.'} Dados preservados em .local/postgres.`,
 );
-let stopping=false;
 async function shutdown(){
   if(stopping)return;
   stopping=true;
@@ -47,6 +55,7 @@ async function shutdown(){
   process.exit(0);
 }
 for(const signal of ['SIGINT','SIGTERM'])process.prependListener(signal,()=>void shutdown());
-process.on('message',message=>{if(message==='stop')void shutdown();});
-process.on('disconnect',()=>void shutdown());
+ready = true;
+if (stopRequested) await shutdown();
+else if (process.connected) process.send('ready');
 setInterval(() => {}, 60000);
