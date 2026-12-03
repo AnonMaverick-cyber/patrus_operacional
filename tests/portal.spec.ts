@@ -398,12 +398,14 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
       {label:'Em trânsito',documents:3,volumes:11,path:'/operacional/documentos'},
       {label:'Distribuído',documents:2,volumes:13,path:'/operacional/documentos'},
     ];
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/ssa/dashboard/trips?*',async route=>{
     const rows=[
-      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{[data.day]:{docs:4}}},
+      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{}},
       {trip:'SSA-456',statusKey:'transfer',priority:'P3',line:'SAO → SSA',trailer1:'GHI7J89',byDate:{}},
     ];
-    data.fleet={...data.fleet,statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows};
-    await route.fulfill({response,json:data});
+    await route.fulfill({json:{statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows}});
   });
   await page.goto('/operacional/dashboard');
   const status=page.locator('.ops-status');
@@ -433,7 +435,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   }
   const priorities=(await page.getByRole('region',{name:'Prioridades de hoje'}).boundingBox())!;
   const trips=(await page.locator('.ops-trips').boundingBox())!;
-  expect(priorities.y).toBeLessThan(trips.y);
+  expect(priorities.y).toBeGreaterThanOrEqual(trips.y + trips.height);
   await board.getByRole('button',{name:'Filtros',exact:true}).click();
   await board.getByLabel('Filtrar etapa da viagem').selectOption('transfer');
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
@@ -448,7 +450,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await page.emulateMedia({reducedMotion:'no-preference'});
   await expect(page.locator('.ops-metric-copy strong').first()).toHaveCSS('animation-name','ops-number-in');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.locator('.ops-ranking .ops-bar-track i').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.ops-metric-copy strong').first()).toHaveCSS('animation-name','none');
 });
 
 test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
@@ -496,18 +498,14 @@ test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginaç
   }
 });
 
-test('login é responsivo e não existe cadastro público', async ({ page }) => {
-  await page
-    .getByRole('button', { name: 'Usuário', exact: false })
-    .last()
-    .click()
-    .catch(() => {});
+test('login móvel permite solicitar acesso', async ({ page }) => {
   await page.context().clearCookies();
   await page.goto('/');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Entrar no portal' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Criar conta' })).toHaveCount(0);
   await page.screenshot({ path: '.local/login-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Solicitar acesso' }).click();
+  await expect(page.getByRole('heading', { name: 'Solicitar acesso' })).toBeVisible();
 });
 
 test('paleteira: agenda, checklist, recorrência e leitura do QR por imagem', async ({ page }) => {

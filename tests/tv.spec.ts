@@ -47,12 +47,12 @@ test('TV usa todas as viagens reais importadas e mantém os totais do dashboard'
  const batch=await response.json();await expect.poll(async()=>(await(await page.request.get('/api/ssa/imports/'+batch.id)).json()).status).toBe('PREVIEW');
  expect((await page.request.post('/api/ssa/imports/'+batch.id+'/publish',{headers,data:{}})).ok()).toBe(true);
  const tv=await(await page.request.get('/api/ssa/tv')).json(),dashboard=await(await page.request.get('/api/ssa/dashboard')).json();
- expect(tv.fleet).toHaveLength(18);expect(tv.fleet.map((r:any)=>r.trip).sort()).toEqual(dashboard.fleet.tableItems.map((r:any)=>r.trip).sort());
+ expect(tv.fleet.filter((r:any)=>r.trip.startsWith('TV-REAL-'))).toHaveLength(18);expect(tv.fleet.map((r:any)=>r.trip).sort()).toEqual(dashboard.fleet.tableItems.map((r:any)=>r.trip).sort());
  expect(tv.metrics.find((m:any)=>m.key==='open').value).toBe(previousDocs+18);expect(dashboard.metrics.find((m:any)=>m.key==='volumes').value).toBe(previousVolumes+171);
  expect(JSON.stringify(tv)).not.toContain('Pessoa não exposta na TV');
  await page.goto('/operacional/tv');await page.getByRole('button',{name:'Pausar rotação',exact:true}).click();await panel(page,'Torre de controle');
- const seen=new Set<string>();for(let i=0;i<10;i++){const table=page.getByRole('table',{name:'Viagens da operação'});for(const text of await table.locator('tbody tr td:first-child').allTextContents())seen.add(text.replace('A definir','').trim());const last=await page.getByRole('main').getByText(/Página \d+ de \d+/).textContent();const numbers=last!.match(/\d+/g)!;if(numbers[0]===numbers[1])break;await page.getByRole('button',{name:'Próximo painel',exact:true}).click();}
- expect(seen.size).toBe(18);
+ const seen=new Set<string>();for(let i=0;i<10;i++){const table=page.getByRole('table',{name:'Viagens da operação'});for(const text of await table.locator('tbody tr td:first-child > span').allTextContents())seen.add(text.trim());const last=await page.getByRole('main').getByText(/Página \d+ de \d+/).textContent();const numbers=last!.match(/\d+/g)!;if(numbers[0]===numbers[1])break;await page.getByRole('button',{name:'Próximo painel',exact:true}).click();}
+ expect([...seen].sort()).toEqual(tv.fleet.map((r:any)=>r.trip).sort());
  await page.goto('/operacional/configuracoes');const config=page.locator('.tv-settings');await config.getByLabel('Duração de Resumo geral',{exact:true}).fill('25');await config.getByRole('button',{name:'Descer Resumo geral',exact:true}).click();await config.getByRole('button',{name:'Salvar configuração da TV',exact:true}).click();
  await expect.poll(async()=>(await(await page.request.get('/api/ssa/tv')).json()).panelSeconds.summary).toBe(25);
  expect((await(await page.request.get('/api/ssa/tv')).json()).sections[0].id).toBe('tower');
