@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import './unshipped.css';
 import {Link} from 'react-router-dom';
 import {api,can} from '../api';
 import {usePortal} from '../App';
@@ -39,6 +40,16 @@ function DocumentInspection({path,close}:{path:string;close:()=>void}){
     <Field label="Observação"><textarea name="note" maxLength={2000} required/></Field><Button busy={busy}>Registrar tratativa</Button></form>}
   </>}</Result></Modal>;
 }
+function Breakdown({groups}:{groups:Row[]}){
+  const [dimension,setDimension]=useState('document_status'),[unit,setUnit]=useState('documents');
+  const labels:Record<string,string>={document_status:'Status do documento',latest_occurrence:'Última ocorrência',origin_branch:'Origem',destination_branch:'Destino',destination_state:'UF',destination_city:'Município',operational_route:'Rota',document_type:'Tipo de documento'};
+  const selected=groups.filter(g=>g.dimension===dimension).sort((a,b)=>Number(b[unit])-Number(a[unit]));
+  const max=Math.max(1,...selected.map(g=>Number(g[unit])||0));
+  return <section className="panel ssa-block"><div className="ssa-toolbar">
+    <Field label="Agrupar por"><select value={dimension} onChange={e=>setDimension(e.target.value)}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
+    <Field label="Medida"><select value={unit} onChange={e=>setUnit(e.target.value)}><option value="documents">Documentos</option><option value="volumes">Volumes</option></select></Field></div>
+    <ul className="unshipped-breakdown">{selected.map(g=><li key={g.label}><span>{g.label}</span><meter aria-label={g.label} value={Number(g[unit])||0} max={max}/><b>{g[unit]??'—'}</b></li>)}</ul></section>;
+}
 export function UnshippedPanel(){
   const {user}=usePortal();
   const [search,setSearch]=useState(''),[rule,setRule]=useState(''),[page,setPage]=useState(1);
@@ -49,7 +60,7 @@ export function UnshippedPanel(){
       <div className="ssa-toolbar"><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>{setRule(e.target.value);setPage(1);}}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field></div>
       <p>Cobertura: {d.coverage} · {d.comparison?.new||0} novos · {d.comparison?.changed||0} alterados · {d.comparison?.absent||0} ausentes na consulta</p><p>{d.total} documentos · {d.volumes??'—'} volumes</p>
-      <Grid rows={d.items.map((r:Row)=>({...r.data,line:r.line,id:r.document_key,rules:r.rules}))} cols={ [['Documento',r=><button type="button" className="text-button" onClick={()=>setDetail('imports/unshipped/'+d.id+'/rows/'+r.line)}>{r.document_number}</button>],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
+      <Breakdown groups={d.groups}/><Grid rows={d.items.map((r:Row)=>({...r.data,line:r.line,id:r.document_key,rules:r.rules}))} cols={ [['Documento',r=><button type="button" className="text-button" onClick={()=>setDetail('imports/unshipped/'+d.id+'/rows/'+r.line)}>{r.document_number}</button>],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
       <Pager total={d.total} size={30} page={page} set={setPage}/>
     </>}</Result></section>;
 }

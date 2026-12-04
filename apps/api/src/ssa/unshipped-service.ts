@@ -48,7 +48,12 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
   const where=Prisma.sql`WHERE run_id=${run.id}::uuid AND (${!rule} OR ${rule}=ANY(rules)) AND position(lower(${search}) in lower(concat_ws(' ',payload->>'document_number',payload->>'document_series',payload->>'current_branch',payload->>'operational_route',payload->>'document_status')))>0`;
   const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT document_key,line,payload-'sender_name'-'recipient_name'-'service_customer'-'invoice_numbers'-'freight_value'-'total_value' AS data,rules FROM ssa_unshipped_rows ${where} ORDER BY line LIMIT 30 OFFSET ${(page-1)*30}`);
   const [counts]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int AS total,sum((payload->>'volume_count')::numeric)::text AS volumes FROM ssa_unshipped_rows ${where}`);
-  return {id:run.id,publishedAt:run.published_at,comparison:run.comparison,coverage:run.coverage,audits:run.report.audits,items,...counts};
+  const groups=await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT payload FROM ssa_unshipped_rows ${where})
+    SELECT dimension,coalesce(nullif(payload->>dimension,''),'Não informado') AS label,count(*)::int AS documents,
+      sum((payload->>'volume_count')::numeric)::text AS volumes
+    FROM selected CROSS JOIN unnest(ARRAY['document_status','latest_occurrence','origin_branch','destination_branch','destination_state','destination_city','operational_route','document_type']) AS dimension
+    GROUP BY 1,2 ORDER BY 1,documents DESC,label`);
+  return {id:run.id,groups,publishedAt:run.published_at,comparison:run.comparison,coverage:run.coverage,audits:run.report.audits,items,...counts};
 }
 
 export async function unshippedDetail(actor:Actor,id:string,line:number){

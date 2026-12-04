@@ -1,0 +1,4 @@
+.unshipped-breakdown {display:grid; gap:.45rem; list-style:none; padding:0; max-height:18rem; overflow:auto}
+.unshipped-breakdown li {display:grid; grid-template-columns:minmax(6rem,1fr) minmax(3rem,2fr) auto; gap:.65rem; align-items:center}
+.unshipped-breakdown meter {width:100%}
+.unshipped-breakdown span {overflow-wrap:anywhere}
