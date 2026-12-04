@@ -394,7 +394,7 @@
 @media(max-width:720px){
   .tower-extra-actions { flex-basis:100%; }
   .tower-header-actions { margin-left:0; justify-content:flex-start; }
-  .tower-deadline-strip { gap: 5px; }
+  .tower-deadline-strip { gap: 5px; grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),1fr)); }
   .tower-deadline-card { padding: 9px 7px; gap: 6px; }
   .tower-deadline-title { font-size: .73rem; line-height:1.25; align-items:flex-start; }
   .tower-deadline-title svg { display:none; }
