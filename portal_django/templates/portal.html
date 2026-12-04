@@ -1,19 +1,36 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ title }} · Patrus</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17253b;font:1rem/1.5 system-ui,sans-serif}header{background:#a90037;color:white;padding:1rem max(1rem,6vw);font-weight:700}main{max-width:42rem;margin:clamp(1rem,4vw,3rem) auto;background:white;padding:clamp(1rem,4vw,2.5rem);border-radius:1rem}h1{line-height:1.15}form p{margin:.85rem 0}label,small,.helptext{display:block}input,select,button{font:inherit;padding:.65rem;border:1px solid #9baabd;border-radius:.45rem;max-width:100%}input{width:100%}button{background:#9b0032;color:white;cursor:pointer}a{color:#900331}.errorlist{color:#981636}article{padding:1rem 0;border-top:1px solid #dde2e9}article strong,article span{display:block;overflow-wrap:anywhere}article form{margin-top:.6rem}nav{margin-top:1rem}
-</style></head><body><header>Patrus · Portal Operacional</header><main><h1>{{ title }}</h1>
-{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
-{% if show_stock %}<nav><a href="{% url 'stock' %}">Consultar estoque de paletes</a></nav>{% endif %}
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Patrus</title>
+{% include 'styles.html' %}
+<link rel="icon" href="/patrus-symbol.png"></head><body>
+{% if form %}
+<div class="login"><section class="login-story"><div class="login-story-text"><p class="login-story-title">Portal Operacional</p><p>Acompanhe viagens, vencimentos e movimentações da Patrus Transportes.</p></div><div class="login-story-footer"><span>SSA · Salvador, Bahia</span></div></section>
+<main class="login-panel"><div class="login-form"><div class="login-wordmark"><img src="/patrus-logo.png" width="630" height="290" alt="Patrus Transportes"></div>
+<h1>{{ title }}</h1>{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+{% for field in form %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}</div>{% endfor %}
+<button class="button full" type="submit">{{ action }}</button></form>
+<a class="access-trigger" href="{% if registration %}{% url 'login' %}{% else %}{% url 'register' %}{% endif %}">{% if registration %}Voltar ao login{% else %}Solicitar acesso{% endif %}</a></div>
+<div class="login-bottom">Patrus Transportes <span>•</span> Filial SSA — Salvador</div></main></div>
+{% else %}
+<div class="app ops-shell"><aside class="sidebar"><a class="portal-brand" href="/"><span class="portal-brand-wordmark"><img src="/patrus-logo.png" alt="Patrus Transportes"></span></a>
+<div class="workspace"><div><strong>Operação {{ branch_code }}</strong><span>{{ branch_name }}</span></div></div>
+<nav aria-label="Principal"><a class="nav-link" href="/">Início</a>{% if show_stock or stock_page %}<a class="nav-link" href="/estoque/">Estoque de paletes</a>{% endif %}{% if admin %}<a class="nav-link" href="#solicitacoes">Solicitações de acesso</a>{% endif %}</nav></aside>
+<div class="app-main"><header class="header shell-header"><a href="/">Portal Operacional</a><span>{{ account_name }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="text-button">Sair</button></form></header>
+<main class="content">{% if not dashboard %}<h1>{{ title }}</h1>{% endif %}
+{% if show_stock %}<a class="text-button" href="/estoque/">Consultar estoque de paletes</a>{% endif %}
+{% if dashboard %}{% include 'dashboard.html' %}{% endif %}
+{% if documents_page %}<section class="panel ops-ledger-wrap"><table class="ops-ledger">
+<thead><tr><th>Documento</th><th>Série</th><th>Tipo</th><th>Viagem</th><th>Status</th><th>Prazo</th><th>Volumes</th></tr></thead>
+<tbody>{% for r in records %}<tr><th scope="row">{{ r.number }}</th><td>{{ r.series }}</td><td>{{ r.type }}</td><td>{{ r.trip|default:"—" }}</td><td>{{ r.status }}</td><td>{{ r.due|default:"Sem prazo" }}</td><td>{{ r.volumes }}</td></tr>{% empty %}<tr><td colspan="7">Nenhum documento corresponde à consulta.</td></tr>{% endfor %}</tbody></table>
+<nav aria-label="Páginas">{% if previous %}<a href="?{{ query }}&amp;page={{ previous }}">Anterior</a>{% endif %} {% if next %}<a href="?{{ query }}&amp;page={{ next }}">Próxima</a>{% endif %}</nav></section>{% endif %}
 {% if stock_page %}
-<a href="{% url 'home' %}">Minha conta</a>
+<a href="{% url 'home' %}">Voltar ao início</a>
 {% if balances %}<table><caption>Saldo por tipo de palete e local da filial</caption>
 <thead><tr><th scope="col">Palete</th><th scope="col">Local</th><th scope="col">Saldo</th></tr></thead>
 <tbody>{% for balance in balances %}<tr><th scope="row">{{ balance.code }} · {{ balance.name }}</th><td>{{ balance.location }}</td><td>{{ balance.quantity }} {{ balance.unit }}</td></tr>{% endfor %}</tbody></table>
 {% else %}<p>Nenhum saldo registrado nesta filial.</p>{% endif %}{% endif %}
-{% if form %}<form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ action }}</button></form>
-<nav>{% if registration %}<a href="{% url 'login' %}">Voltar ao login</a>{% else %}<a href="{% url 'register' %}">Solicitar acesso</a>{% endif %}</nav>{% endif %}
-{% if account_name %}<p>{{ account_name }}</p>{% if admin %}<h2>Solicitações de acesso</h2>{% for row in requests %}
+<section id="solicitacoes">{% if admin %}<h2>Solicitações de acesso</h2>{% for row in requests %}
 <article><strong>{{ row.name }}</strong><span>{{ row.email }} · Matrícula {{ row.registration }}</span><span>{{ row.branch }} · {{ row.department }} · {{ row.position }}</span>
 <form action="{% url 'approve' row.id %}" method="post">{% csrf_token %}<label>Perfil de acesso <select name="role">{% for key,label in roles %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label><button>Aprovar cadastro</button></form></article>
-{% empty %}<p>Todos os pedidos foram revisados.</p>{% endfor %}{% endif %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form>{% endif %}
-</main></body></html>
+{% empty %}<p>Todos os pedidos foram revisados.</p>{% endfor %}{% endif %}</section></main></div></div>{% endif %}</body></html>

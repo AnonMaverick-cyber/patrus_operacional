@@ -50,7 +50,7 @@ def session_key(request):
 
 
 def actor_for(cur, request, lock=False):
-    cur.execute('''SELECT u.id,u.name,u.role,u.permissions,u."branchId" FROM sessions s
+    cur.execute('''SELECT u.id,u.name,u.role,u.permissions,u."branchId",b.code branch_code,b.name branch_name FROM sessions s
         JOIN users u ON u.id=s."userId" JOIN branches b ON b.id=u."branchId"
         WHERE s.id=%s AND s."expiresAt">now() AND u.active AND NOT u."pendingApproval"
         AND NOT u."mustChangePassword" AND b.active''' + (" FOR UPDATE OF u" if lock else ""),
@@ -97,7 +97,8 @@ def stock(request):
             FROM pallet_stock_locations s JOIN pallet_types p ON p.id=s."palletTypeId"
             WHERE s."branchId"=%s ORDER BY p.code, s.location""", [actor["branchId"]])
         balances = rows(cur)
-    return render(request, "portal.html", {"title":"Estoque de paletes", "stock_page":True, "balances":balances})
+    return render(request, "portal.html", {"title":"Estoque de paletes", "stock_page":True, "balances":balances,
+                  "account_name":actor["name"],"branch_code":actor["branch_code"],"branch_name":actor["branch_name"]})
 
 
 @require_GET
@@ -225,19 +226,78 @@ def logout(request):
 
 @require_GET
 @never_cache
+def documents(request):
+    from django.utils import timezone
+    from datetime import timedelta
+    day = timezone.localdate()
+    conditions = ["branch_id=%s", "NOT delivered", "NOT missing", "NOT historical_only"]
+    filters = {
+        "open": ("TRUE", []), "overdue": ("left(due,10)::date < %s", [day]),
+        "today": ("left(due,10)::date = %s", [day]),
+        "tomorrow": ("left(due,10)::date = %s", [day + timedelta(days=1)]),
+        "cte": ("type='CT-e'", []), "rps": ("type='RPS'", []), "undated": ("due IS NULL", []),
+    }
+    with connection.cursor() as cur:
+        actor = actor_for(cur, request)
+        if not actor:
+            return redirect("login")
+        if not may_view_dashboard(actor):
+            return HttpResponseForbidden()
+        key = request.GET.get("filter", "open")
+        try:
+            where, values = filters[key]
+            page = int(request.GET.get("page", "1"))
+            if not 1 <= page <= 1000000:
+                raise ValueError
+        except (KeyError, ValueError):
+            return HttpResponse("Filtro ou página inválida.", status=400)
+        conditions.append(where)
+        params = [actor["branchId"], *values]
+        for key, column in (("trip","trip"), ("status","coalesce(nullif(status,''),'Sem status')"),
+                            ("branch","coalesce(nullif(branch,''),'Sem filial')")):
+            if request.GET.get(key):
+                conditions.append(column + "=%s")
+                params.append(request.GET[key])
+        cur.execute("SELECT number, series, type, trip, status, due, volumes FROM ssa_document_facts WHERE "
+                    + " AND ".join(conditions) + " ORDER BY due NULLS LAST,number,id LIMIT 51 OFFSET %s",
+                    [*params,(page-1)*50])
+        records = rows(cur)
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(request,"portal.html",{"title":"Documentos em aberto","documents_page":True,
+        "records":records[:50],"previous":page-1,"next":page+1 if len(records)>50 else None,
+        "query":query.urlencode(),"branch_code":actor["branch_code"],"branch_name":actor["branch_name"],
+        "account_name":actor["name"],"show_stock":may_view_stock(actor)})
+
+
+def may_view_dashboard(actor):
+    permissions = actor["permissions"] or {}
+    if isinstance(permissions, str):
+        permissions = json.loads(permissions)
+    return actor["branch_code"] == "SSA" and (actor["role"] == "SUPERADMIN" or (
+        actor["role"] in {*ROLES,"ADMIN"} and permissions.get("operational:view") is not False))
+
+
+@require_GET
+@never_cache
 def home(request):
     with connection.cursor() as cur:
         actor = actor_for(cur, request)
         if not actor:
             return redirect("login")
         admin = is_admin(actor)
+        dashboard = None
+        if may_view_dashboard(actor):
+            from .dashboard import overview
+            dashboard = overview(cur, actor["branchId"])
         pending = []
         if admin:
             cur.execute('''SELECT u.id,u.name,u.email,u.registration,u.position,u.department,b.code AS branch
                 FROM users u JOIN branches b ON b.id=u."branchId" WHERE u."pendingApproval" AND b.active
                 AND (%s OR u."branchId"=%s) ORDER BY u."createdAt",u.id''', [actor["role"]=="SUPERADMIN",actor["branchId"]])
             pending = rows(cur)
-    return render(request, "portal.html", {"title":"Minha conta", "account_name":actor["name"],
+    return render(request, "portal.html", {"title":"Dashboard operacional" if dashboard else "Minha conta",
+                  "account_name":actor["name"],"dashboard":dashboard,"branch_code":actor["branch_code"],"branch_name":actor["branch_name"],
                   "requests":pending, "roles":ROLES.items(), "admin":admin, "show_stock":may_view_stock(actor)})
 
 

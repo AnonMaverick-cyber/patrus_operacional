@@ -31,6 +31,15 @@ class AccessFlow(TransactionTestCase):
         self.assertContains(post("/entrar/",{"username":"novo","password":password}),"Credenciais inválidas")
         self.assertEqual(post("/entrar/",{"username":"admin","password":password}).status_code,302)
         self.assertContains(client.get("/"), "Pessoa Teste")
+        self.assertContains(client.get("/"), "Dashboard operacional")
+        with connection.cursor() as cur:
+            cur.execute("""INSERT INTO logistics_documents(branch_id,composite_key,data,reference_at)
+                VALUES(%s,'teste-painel','{"E":"DOC-987","BB":"V/01","G":"RPS","AI":"2"}',now())""", [branch])
+        self.assertContains(client.get("/operacional/documentos", {"trip":"V/01","filter":"rps"}), "DOC-987")
+        self.assertNotContains(client.get("/operacional/documentos", {"filter":"cte"}), "DOC-987")
+        self.assertEqual(client.get("/operacional/documentos", {"page":"-1"}).status_code, 400)
+        self.assertContains(client.get("/entrar/"), "login-story")
+        self.assertEqual(client.get("/visual/portal-polish.css").status_code, 200)
         self.assertContains(client.get("/estoque/"), "Nenhum saldo")
         with connection.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE username='novo'")
