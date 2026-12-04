@@ -1,13 +1,34 @@
 import { Prisma } from '@prisma/client';
+import { audit } from '../ledger';
+import { unshippedHeaders,normalizeUnshippedHeader } from './unshipped';
 import { db } from '../db';
 import { ensure } from '../validation';
 import { type Actor } from '../access';
 import { inspectUnshipped } from './unshipped';
 
+export async function aliasSettings(branchId:string){
+  const setting=await db.setting.findUnique({where:{key:'ssa-unshipped-aliases:'+branchId}});
+  return {headers:unshippedHeaders,aliases:(setting?.value||{}) as Record<string,string>};
+}
+export async function setUnshippedAlias(actor:Actor,source:string,target:string){
+  ensure(!['__proto__','prototype','constructor'].includes(source.toLowerCase())&&(!target||unshippedHeaders.includes(target)),'Nome de coluna inválido.');
+  ensure(!target||!unshippedHeaders.some(h=>normalizeUnshippedHeader(h)===normalizeUnshippedHeader(source)),'O nome informado já é um cabeçalho padrão.');
+  source=normalizeUnshippedHeader(source);
+  const key='ssa-unshipped-aliases:'+actor.branchId;
+  return db.$transaction(async tx=>{
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+    const old=await tx.setting.findUnique({where:{key}});
+    const aliases={...((old?.value||{}) as Record<string,string>)};
+    if(target)aliases[source]=target;else delete aliases[source];
+    await tx.setting.upsert({where:{key},create:{key,value:aliases},update:{value:aliases}});
+    await audit(tx,actor,'CONFIGURE','unshipped-mapping',actor.branchId,{source,target});
+    return {saved:true};
+  });
+}
 export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer){
   const archive=await require('unzipper').Open.buffer(buffer);
   ensure(archive.files.length<5000 && archive.files.reduce((sum:number,e:{uncompressedSize:number})=>sum+e.uncompressedSize,0)<128*1024*1024,'A planilha expandida excede o limite.');
-  const {rows,report}=inspectUnshipped(buffer);
+  const {rows,report}=inspectUnshipped(buffer,(await aliasSettings(actor.branchId)).aliases);
   return db.$transaction(async tx=>{
     const [previous]=await tx.$queryRaw<{id:string;report:any}[]>`SELECT id,report FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
     const prior=new Map<string,any>((previous?.report.schema||[]).map((c:any)=>[c.normalized,c]));
@@ -22,9 +43,11 @@ export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer
     }):[];
     for(const [key,c] of prior)if(!report.schema.some(s=>s.normalized===key))schemaChanges.push(c.original+' · coluna ausente');
     const quality={...report,schemaChanges,previousRun:previous?.id??null};
-    const [run]=await tx.$queryRaw<{id:string}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
+    const [run]=await tx.$queryRaw<{id:string;published_at:Date|null;report:any}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
       VALUES(${actor.branchId}::uuid,${actor.id}::uuid,${filename},${report.hash},${JSON.stringify(quality)}::jsonb)
-      ON CONFLICT(branch_id,hash) DO UPDATE SET hash=excluded.hash RETURNING id`;
+      ON CONFLICT(branch_id,hash) DO UPDATE SET report=CASE WHEN ssa_unshipped_runs.published_at IS NULL THEN excluded.report ELSE ssa_unshipped_runs.report END RETURNING id,published_at,report`;
+    if(run.published_at)return {id:run.id,...run.report};
+    await tx.$executeRaw`DELETE FROM ssa_unshipped_rows WHERE run_id=${run.id}::uuid`;
     if(!report.errors.length){
       await tx.$executeRaw`INSERT INTO ssa_unshipped_rows(run_id,document_key,line,payload,raw_cells,rules)
         SELECT ${run.id}::uuid,r.key,r.line,r.values,r.raw,r.rules FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)

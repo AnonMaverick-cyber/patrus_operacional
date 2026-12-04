@@ -8,7 +8,18 @@ import {Grid,Pager,Result,root,useRead,useWrite,type Row} from './common';
 
 const rules:Record<string,string>={AUD001:'Embarque registrado com transferência pendente',AUD002:'Sem ocorrência informada',AUD003:'Zero volumes',AUD004:'Sem previsão',AUD005:'Atraso informado',AUD006:'Rota a definir',AUD007:'Sem rota',AUD008:'Sem filial de destino',AUD009:'Data de baixa não informada',AUD010:'Sem data da última transferência',AUD011:'Transferência anterior à emissão'};
 
+function ColumnMapping(){
+  const q=useRead('imports/unshipped/mapping'),{busy,run}=useWrite();
+  return <details><summary>Mapear cabeçalho alternativo</summary><Result q={q}>{d=><form className="ssa-form" onSubmit={e=>{
+    e.preventDefault();const form=e.currentTarget;const body=JSON.stringify(Object.fromEntries(new FormData(form)));
+    void run(async()=>{await api('/ssa/imports/unshipped/mapping',{method:'POST',body});form.reset();},'Mapeamento salvo. Selecione novamente o arquivo para validar.');
+  }}><Field label="Cabeçalho recebido"><input name="source" required maxLength={160} list="unshipped-aliases"/></Field>
+  <datalist id="unshipped-aliases">{Object.keys(d.aliases).map(k=><option key={k} value={k}/>)}</datalist>
+  <Field label="Campo correspondente"><select name="target">{d.headers.map((k:string)=><option key={k}>{k}</option>)}<option value="">Remover mapeamento</option></select></Field>
+  <Button busy={busy}>Salvar mapeamento</Button>{Object.entries(d.aliases).map(([k,v])=><p key={k}>{k} → {String(v)}</p>)}</form>}</Result></details>;
+}
 export function UnshippedUpload(){
+  const {user}=usePortal();
   const [preview,setPreview]=useState<Row|null>(null);
   const [coverage,setCoverage]=useState('');
   const {busy,run}=useWrite();
@@ -20,12 +31,12 @@ export function UnshippedUpload(){
     }}/></Field>
     {busy&&<p role="status">Processando…</p>}
     {preview&&<><p>{preview.documents} documentos · {preview.totals.volume_count} volumes · {preview.footers} linhas de rodapé</p>
-      {!!preview.schemaChanges?.length&&<details open><summary>Mudanças desde a consulta publicada</summary><ul>{preview.schemaChanges.map((v:string)=><li key={v}>{v}</li>)}</ul></details>}<details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
+      {!!preview.missing?.length&&<p>Campos ausentes: {preview.missing.join(', ')}</p>}{!!preview.schemaChanges?.length&&<details open><summary>Mudanças desde a consulta publicada</summary><ul>{preview.schemaChanges.map((v:string)=><li key={v}>{v}</li>)}</ul></details>}<details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
       <Field label="Cobertura da consulta (filial, período e filtros do Benner)"><input value={coverage} maxLength={180} onChange={e=>setCoverage(e.target.value)}/></Field>{preview.errors.length?<ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul>:<Button busy={busy} disabled={coverage.trim().length<3} onClick={()=>void run(async()=>{
         await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST',body:JSON.stringify({coverage})});setPreview(null);
       },'Consulta de Não Embarcados publicada.')}>Publicar esta consulta</Button>}
     </>}
-    <Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
+    {['ADMIN','SUPERADMIN'].includes(user.role)&&<ColumnMapping/>}<Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
   </details>;
 }
 function DocumentInspection({path,close}:{path:string;close:()=>void}){

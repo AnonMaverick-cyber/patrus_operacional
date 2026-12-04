@@ -3,10 +3,10 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { ensure } from '../validation';
 
-const labels = 'Filial Origem|Filial Atual|Status Documento|Número|Serie|Tipo Documento|Data Emissão|Volumes|Peso|Valor Frete|Valor Total|Filial Destino|Municipio Destino|UF Destino|Remetente|Destinatário|Previsão Entrega|Dias Atraso|TPD|Última Ocorrência|Data Baixa Ocorrência|Ultima Transferencia|Rota|Rota Etiqueta|Notas Fiscais|Data de Movimentação|Tomador Serviço'.split('|');
+export const unshippedHeaders = 'Filial Origem|Filial Atual|Status Documento|Número|Serie|Tipo Documento|Data Emissão|Volumes|Peso|Valor Frete|Valor Total|Filial Destino|Municipio Destino|UF Destino|Remetente|Destinatário|Previsão Entrega|Dias Atraso|TPD|Última Ocorrência|Data Baixa Ocorrência|Ultima Transferencia|Rota|Rota Etiqueta|Notas Fiscais|Data de Movimentação|Tomador Serviço'.split('|');
 const fields = 'origin_branch current_branch document_status document_number document_series document_type issued_at volume_count weight freight_value total_value destination_branch destination_city destination_state sender_name recipient_name expected_delivery_at source_delay_days source_tpd latest_occurrence occurrence_closed_at last_transfer_at operational_route label_route invoice_numbers last_movement_at service_customer'.split(' ');
-const normalize = (v:unknown) => String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
-const dictionary = new Map(labels.map((label,i)=>[normalize(label),fields[i]]));
+export const normalizeUnshippedHeader = (v:unknown) => String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase();
+const dictionary = new Map(unshippedHeaders.map((label,i)=>[normalizeUnshippedHeader(label),fields[i]]));
 const totalsFields = ['volume_count','weight','freight_value','total_value','source_delay_days'];
 type Values = Record<string,string|null>;
 
@@ -30,10 +30,16 @@ function convert(field:string, cell:XLS.CellObject|undefined, epoch:boolean):str
   return cell.t==='n' && /^(document_number|document_series|invoice_numbers)$/.test(field) ? String(cell.z&&/^0+$/.test(String(cell.z))?cell.w:cell.v).trim() : String(cell.v).trim();
 }
 
-export function inspectUnshipped(buffer:Buffer) {
+export function inspectUnshipped(buffer:Buffer, aliases:Record<string,string>={}) {
+  const mapping=new Map(dictionary);
+  for(const [source,target] of Object.entries(aliases)){
+    const mapped=dictionary.get(normalizeUnshippedHeader(target));
+    ensure(mapped && !dictionary.has(normalizeUnshippedHeader(source)),'Mapeamento alternativo inválido.');
+    mapping.set(normalizeUnshippedHeader(source),mapped!);
+  }
   ensure(buffer.readUInt16LE(0)===0x4b50,'Arquivo XLSX inválido.');
   const wb=XLS.read(buffer,{type:'buffer',cellNF:true});
-  const sheetName=wb.SheetNames.find(name=>normalize(name)==='CONSULTA');
+  const sheetName=wb.SheetNames.find(name=>normalizeUnshippedHeader(name)==='CONSULTA');
   ensure(sheetName,'Aba Consulta ausente.');
   const sheet=wb.Sheets[sheetName!], range=XLS.utils.decode_range(sheet['!ref']||'A1');
   ensure(range.e.r<200000 && range.e.c<512,'Dimensões da consulta excedem o limite.');
@@ -41,15 +47,18 @@ export function inspectUnshipped(buffer:Buffer) {
   const lines=Object.keys(sheet).filter(k=>/^[A-Z]+[0-9]+$/.test(k)).map(k=>XLS.utils.decode_cell(k).r);
   const rowNumbers=[...new Set(lines)].sort((a,b)=>a-b);
   const columns=Array.from({length:range.e.c+1},(_,i)=>i);
-  const head=rowNumbers.find(r=>columns.filter(c=>dictionary.has(normalize(cell(r,c)?.v))).length>=4);
+  const head=rowNumbers.find(r=>columns.filter(c=>mapping.has(normalizeUnshippedHeader(cell(r,c)?.v))).length>=4);
   ensure(head!==undefined,'Cabeçalho da consulta não encontrado.');
   const schema=columns.map(c=>{
     const original=String(cell(head!,c)?.v??'');
-    return {original,normalized:normalize(original),field:dictionary.get(normalize(original))||null,filled:0,distinct:new Set<string>(),types:new Set<string>()};
+    return {original,normalized:normalizeUnshippedHeader(original),field:mapping.get(normalizeUnshippedHeader(original))||null,filled:0,distinct:new Set<string>(),types:new Set<string>()};
   });
   const errors:string[]=[];
   const missing=fields.filter(f=>!schema.some(s=>s.field===f));
-  if(missing.length)errors.push('Colunas ausentes: '+missing.join(', '));
+  const critical=missing.filter(f=>['origin_branch','document_type','document_series','document_number','document_status',...totalsFields].includes(f));
+  if(critical.length)errors.push('Colunas críticas ausentes: '+critical.join(', '));
+  const mapped=schema.map(c=>c.field).filter(Boolean);
+  if(new Set(mapped).size!==mapped.length)errors.push('Mais de uma coluna associada ao mesmo campo.');
   if(schema.some(s=>!s.original)||new Set(schema.map(s=>s.normalized)).size!==schema.length)errors.push('Cabeçalhos vazios ou duplicados.');
   const rows:{line:number;key:string;values:Values;raw:Record<string,unknown>;rules:string[]}[]=[];
   const keys=new Set<string>(), epoch=!!wb.Workbook?.WBProps?.date1904;
@@ -57,7 +66,7 @@ export function inspectUnshipped(buffer:Buffer) {
   for(const r of rowNumbers.filter(r=>r>head!)){
     const present=columns.filter(c=>String(cell(r,c)?.v??'').trim()!=='');
     if(!present.length)continue;
-    if(present.length===1&&/^MEDIA DE DIAS ATRA[ZS]O\s*:/.test(normalize(cell(r,present[0])?.v))){footers++;continue;}
+    if(present.length===1&&/^MEDIA DE DIAS ATRA[ZS]O\s*:/.test(normalizeUnshippedHeader(cell(r,present[0])?.v))){footers++;continue;}
     const values:Values={},raw:Record<string,unknown>=Object.create(null);
     for(const c of present)raw[schema[c].original]=cell(r,c)?.v;
     const statusCol=schema.findIndex(s=>s.field==='document_status');
@@ -69,17 +78,17 @@ export function inspectUnshipped(buffer:Buffer) {
     }
     if(isFooter){if(footer)errors.push('Totalizador duplicado.');footer=values;footers++;continue;}
     if(footer)errors.push('Dados após totalizador na linha '+(r+1));
-    const ids=['origin_branch','document_type','document_series','document_number'].map(k=>normalize(values[k]));
+    const ids=['origin_branch','document_type','document_series','document_number'].map(k=>normalizeUnshippedHeader(values[k]));
     const key=JSON.stringify(ids);
     if(ids.some(v=>!v)||keys.has(key))errors.push('Chave incompleta ou duplicada na linha '+(r+1));
     keys.add(key);
     const v=values,rules:string[]=[];
-    if(normalize(v.document_status)==='AGUARDANDO TRANSFERENCIA'&&normalize(v.latest_occurrence)==='MERCADORIA EMBARCADA')rules.push('AUD001');
+    if(normalizeUnshippedHeader(v.document_status)==='AGUARDANDO TRANSFERENCIA'&&normalizeUnshippedHeader(v.latest_occurrence)==='MERCADORIA EMBARCADA')rules.push('AUD001');
     if(!v.latest_occurrence)rules.push('AUD002');
     if(v.volume_count==='0')rules.push('AUD003');
     if(!v.expected_delivery_at)rules.push('AUD004');
     if(v.source_delay_days&&Number(v.source_delay_days)>0)rules.push('AUD005');
-    if(normalize(v.operational_route)==='A DEFINIR')rules.push('AUD006');
+    if(normalizeUnshippedHeader(v.operational_route)==='A DEFINIR')rules.push('AUD006');
     if(!v.operational_route)rules.push('AUD007');
     if(!v.destination_branch)rules.push('AUD008');
     if(!v.occurrence_closed_at)rules.push('AUD009');
@@ -98,7 +107,7 @@ export function inspectUnshipped(buffer:Buffer) {
   }
   const audits:Record<string,number>={};
   for(const r of rows)for(const rule of r.rules)audits[rule]=(audits[rule]||0)+1;
-  const report={hash:createHash('sha256').update(buffer).digest('hex'),sheets:wb.SheetNames,sheetName,epoch:epoch?1904:1900,documents:rows.length,footers,totals,audits,errors,
+  const report={hash:createHash('sha256').update(buffer).digest('hex'),sheets:wb.SheetNames,sheetName,epoch:epoch?1904:1900,documents:rows.length,footers,totals,audits,errors,missing,
     schema:schema.map(s=>({...s,distinct:s.distinct.size,types:[...s.types],empty:rows.length-s.filled}))};
   return {rows,report};
 }

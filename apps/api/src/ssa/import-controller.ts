@@ -20,7 +20,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdir } from 'node:fs';
-import { stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
+import { aliasSettings,setUnshippedAlias,stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
 import { readFile,rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -101,6 +101,15 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() {
     clearInterval(this.timer);
+  }
+  @Get('unshipped/mapping')
+  unshippedMapping(@Req() req:any){return aliasSettings(towerAccess(req,'import').branchId);}
+  @Post('unshipped/mapping')
+  unshippedAlias(@Req() req:any,@Body() body:unknown){
+    const actor=towerAccess(req,'import');
+    if(!['ADMIN','SUPERADMIN'].includes(actor.role))throw new ForbiddenException('Configuração restrita à administração.');
+    const {source,target}=parse(z.object({source:z.string().trim().min(1).max(160),target:z.string().trim().max(160)}),body);
+    return setUnshippedAlias(actor,source,target);
   }
   @Get('unshipped/current')
   async unshippedCurrent(@Req() req:any){

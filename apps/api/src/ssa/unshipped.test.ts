@@ -19,7 +19,7 @@ it('reconcilia os totais e critérios de referência sem expor registros reais',
 });
 it('preserva colunas novas e identifica duplicidades, campos ausentes e erros no rodapé',()=>{
   const {rows,report}=inspectUnshipped(fixture(r=>{r[1][27]='Nova coluna';r[2][27]='Teste';r[3][3]=r[2][3];r[1][24]='Campo desconhecido';r.at(-2)![7]=10;}));
-  expect(rows[0].raw['Nova coluna']).toBe('Teste');expect(report.errors.join(' ')).toMatch(/invoice_numbers.*duplicada.*volume_count/);
+  expect(rows[0].raw['Nova coluna']).toBe('Teste');expect(report.missing).toContain('invoice_numbers');expect(report.errors.join(' ')).toMatch(/duplicada.*volume_count/);
 });
 const url=new URL(process.env.DATABASE_URL!);
 if(!process.env.PATRUS_TEST_ROOT||!['localhost','127.0.0.1'].includes(url.hostname))throw Error('Use o executor de testes isolado.');
