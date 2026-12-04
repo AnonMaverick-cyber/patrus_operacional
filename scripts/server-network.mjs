@@ -47,6 +47,7 @@ export async function networkConfig(findFreePort = true) {
   if (process.env.APP_ENV === 'production' && !configuredUrl?.startsWith('https://'))
     throw new Error('Produção exige APP_URL com o endereço HTTPS definitivo.');
   const url = configuredUrl || networkOrigins[0] || origin(listenOnAll ? 'localhost' : host);
-  const allowedOrigins = [url, origin('localhost'), origin('127.0.0.1'), ...networkOrigins];
+  const extraOrigins = (process.env.APP_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+  const allowedOrigins = [url, origin('localhost'), origin('127.0.0.1'), ...networkOrigins, ...extraOrigins];
   return { port, host, url, allowedOrigins, networkOrigins };
 }

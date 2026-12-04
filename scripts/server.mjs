@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import {networkConfig} from './server-network.mjs';
 import { createRequire } from 'node:module';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -11,7 +12,7 @@ if (
   !fs.existsSync(path.join(root, 'apps/api/dist/main.js')) ||
   !fs.existsSync(path.join(root, 'apps/web/dist/index.html'))
 ) {
-  console.error('Prepare o projeto uma vez com preparar-servidor.cmd ou npm run prepare:server.');
+  console.error('Execute main.py para preparar e iniciar o portal.');
   process.exit(1);
 }
 if (!process.argv.includes('--prepared')) await import('./setup.mjs');
@@ -21,6 +22,33 @@ const { default: pg } = await import('pg');
 const require = createRequire(import.meta.url);
 const children = [];
 let instanceLock;
+async function startTunnel(host, port) {
+  const bundled = path.join(root, 'runtime', 'cloudflared.exe');
+  const installed = path.join(process.env['ProgramFiles(x86)'] || '', 'cloudflared', 'cloudflared.exe');
+  const executable = [bundled, installed].find(file => fs.existsSync(file)) || 'cloudflared';
+  const address = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
+  const protocol = process.env.TLS_CERT_PATH ? 'https' : 'http';
+  const target = `${protocol}://${address.includes(':') ? '[' + address + ']' : address}:${port}`;
+  const child = spawn(executable, ['tunnel', '--url', target], {
+    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  children.push(child);
+  const lines = createInterface({ input: child.stderr });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Cloudflare não forneceu o endereço em 60 segundos.')), 60000);
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('exit', code => {
+      clearTimeout(timer);
+      if (!stopping) console.error('Túnel Cloudflare encerrado (código ' + code + ').');
+      reject(new Error('Falha ao abrir o túnel Cloudflare.'));
+    });
+    lines.on('line', line => {
+      const match = line.match(/(?:^|\s)(https:\/\/[a-z0-9-]+\.trycloudflare\.com)(?=\s|$)/);
+      if (match) { clearTimeout(timer); resolve(match[1]); }
+      else if (/\bERR\b/.test(line)) console.error(line);
+    });
+  });
+}
 function launch(args, env = process.env, stdio = 'inherit') {
   // The database worker must pass the launcher's existing console down to
   // initdb and postgres. Detaching it makes Windows allocate a visible one.
@@ -154,6 +182,11 @@ async function start() {
   const users = await client.query('SELECT EXISTS (SELECT 1 FROM users) AS populated');
   if (!users.rows[0].populated || process.argv.includes('--admin'))
     await finish(launch(['apps/api/dist/admin.js']));
+  if (process.env.CLOUDFLARE_QUICK_TUNNEL === 'true') {
+    const publicOrigin = await startTunnel(host, port);
+    allowedOrigins.push(publicOrigin);
+    console.log('Endereço público desta execução: ' + publicOrigin);
+  }
   const env = {
     ...process.env,
     API_PORT: String(port),

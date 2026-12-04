@@ -9,6 +9,7 @@ playwright-report/
 test-results/
 .venv/
 .idea/
+.codex-attachments/
 __pycache__/
 *.log
 *.tsbuildinfo

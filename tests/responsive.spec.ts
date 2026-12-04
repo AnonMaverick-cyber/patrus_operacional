@@ -100,6 +100,12 @@ test('login e solicitação de acesso cabem em retrato e paisagem', async ({ pag
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole('button', { name: 'Voltar ao login' }).click();
     await expect(page.getByLabel('Usuário ou e-mail corporativo')).toBeVisible();
+    if (height > width) {
+      const header = await page.locator('.login-story').boundingBox();
+      const card = await page.locator('.login-form').boundingBox();
+      expect(card!.y).toBeLessThanOrEqual(header!.y + header!.height);
+      expect((await page.locator('.login-panel').boundingBox())!.width).toBe(width);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });

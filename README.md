@@ -15,13 +15,13 @@ Em um banco novo, informe seu nome e e-mail corporativo no próprio console do P
 - Banco local: `127.0.0.1:54329`; dados em `.local/postgres`, preservados ao encerrar.
 - Anexos, importações e a captura local do Apisul ficam em `storage`. Os scripts do coletor fazem parte deste projeto.
 
-Para preparar por comandos:
+Para iniciar fora do PyCharm, execute na pasta do projeto:
 
 ```powershell
-npm.cmd install
-npm.cmd run prepare:server
-npm.cmd start
+python main.py
 ```
+
+Para publicar por um túnel temporário, instale o `cloudflared` e configure `CLOUDFLARE_QUICK_TUNNEL=true` no `.env`. Ao executar `main.py`, o portal abre o túnel, autoriza o endereço HTTPS recebido e o exibe no console. Use esse endereço a cada execução.
 
 Para desenvolvimento com atualização automática, utilize terminais separados:
 

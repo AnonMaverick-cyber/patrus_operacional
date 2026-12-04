@@ -413,3 +413,40 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
   .login .login-form { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; box-shadow: var(--shadow); }
   .login .login-wordmark { margin-bottom: 1rem; }
 }
+
+/* In portrait the header and the form share a column, including on vertical monitors. */
+@media (orientation: portrait) {
+  .login {
+    --login-gutter: clamp(1rem, 4vw, 2.5rem);
+    --login-card: 32rem;
+    --login-overlap: clamp(1rem, 3vw, 2rem);
+    align-content: start;
+    grid-template-rows: auto auto;
+    background: var(--soft);
+  }
+  .login .login-story {
+    align-items: center;
+    padding: clamp(1.75rem, 5vw, 4rem) var(--login-gutter)
+      calc(1.5rem + var(--login-overlap));
+  }
+  .login .login-story-text { width: min(100%, var(--login-card)); }
+  .login .login-story-title { line-height: 1.1; }
+  .login .login-panel {
+    align-self: start;
+    justify-self: stretch;
+    width: 100%;
+    max-width: none;
+    margin: calc(-1 * var(--login-overlap)) 0 0;
+    padding: 0 var(--login-gutter) max(1.5rem, env(safe-area-inset-bottom));
+    gap: 1rem;
+    background: transparent;
+  }
+  .login .login-form {
+    width: min(100%, var(--login-card));
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    box-shadow: 0 8px 32px rgb(23 37 59 / 8%);
+  }
+  .login .login-wordmark { width: 8rem; height: 3.05rem; margin-bottom: 1.25rem; }
+  .login .restricted { margin-top: 1.25rem; padding: 1rem 0 0; }
+  .login .login-bottom { margin: 0; text-align: center; }
+}
