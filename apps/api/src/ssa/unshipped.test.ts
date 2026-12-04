@@ -33,10 +33,10 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   const buffer=fixture(),batch=await stageUnshipped(actor,'sintetico.xlsx',buffer);
   expect((await stageUnshipped(actor,'copia.xlsx',buffer)).id).toBe(batch.id);
   expect(await readUnshipped(actor,'',1,'')).toBeNull();
-  await publishUnshipped(actor,batch.id);await publishUnshipped(actor,batch.id);
+  await publishUnshipped(actor,batch.id,'SSA integral');await publishUnshipped(actor,batch.id,'SSA integral');
   expect(await readUnshipped(actor,'',1,'AUD001')).toMatchObject({total:88});
   expect(await readUnshipped({...actor,branchId:randomUUID()},'',1,'')).toBeNull();
   const invalid=await stageUnshipped(actor,'invalido.xlsx',fixture(r=>{r.at(-2)![7]=0;}));
-  await expect(publishUnshipped(actor,invalid.id)).rejects.toThrow();
+  await expect(publishUnshipped(actor,invalid.id,'SSA integral')).rejects.toThrow();
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({id:batch.id,total:137,volumes:'161'});
 });

@@ -1,4 +1,4 @@
-﻿import {useState} from 'react';
+import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api,can} from '../api';
 import {usePortal} from '../App';
@@ -9,6 +9,7 @@ const rules:Record<string,string>={AUD001:'Embarque registrado com transferênci
 
 export function UnshippedUpload(){
   const [preview,setPreview]=useState<Row|null>(null);
+  const [coverage,setCoverage]=useState('');
   const {busy,run}=useWrite();
   return <details className="panel ssa-block"><summary>Importar Não Embarcados</summary>
     <Field label="Arquivo Benner · aba Consulta"><input type="file" accept=".xlsx" disabled={busy} onChange={e=>{
@@ -19,8 +20,8 @@ export function UnshippedUpload(){
     {busy&&<p role="status">Processando…</p>}
     {preview&&<><p>{preview.documents} documentos · {preview.totals.volume_count} volumes · {preview.footers} linhas de rodapé</p>
       <details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
-      {preview.errors.length?<ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul>:<Button busy={busy} onClick={()=>void run(async()=>{
-        await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST'});setPreview(null);
+      <Field label="Cobertura da consulta (filial, período e filtros do Benner)"><input value={coverage} maxLength={180} onChange={e=>setCoverage(e.target.value)}/></Field>{preview.errors.length?<ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul>:<Button busy={busy} disabled={coverage.trim().length<3} onClick={()=>void run(async()=>{
+        await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST',body:JSON.stringify({coverage})});setPreview(null);
       },'Consulta de Não Embarcados publicada.')}>Publicar esta consulta</Button>}
     </>}
     <Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
@@ -34,7 +35,7 @@ export function UnshippedPanel(){
     <Result q={query}>{d=>!d?.id?<p>Nenhuma consulta publicada. {can(user,'operational','import')&&<Link to={root+'importacoes'}>Importar planilha</Link>}</p>:<>
       <div className="ssa-toolbar"><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>{setRule(e.target.value);setPage(1);}}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field></div>
-      <p>{d.total} documentos · {d.volumes??'—'} volumes</p>
+      <p>Cobertura: {d.coverage} · {d.comparison?.new||0} novos · {d.comparison?.changed||0} alterados · {d.comparison?.absent||0} ausentes na consulta</p><p>{d.total} documentos · {d.volumes??'—'} volumes</p>
       <Grid rows={d.items.map((r:Row)=>({...r.data,id:r.document_key,rules:r.rules}))} cols={ [['Documento','document_number'],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
       <Pager total={d.total} size={30} page={page} set={setPage}/>
     </>}</Result></section>;

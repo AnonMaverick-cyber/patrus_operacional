@@ -116,7 +116,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     }finally{await rm(file.path,{force:true});}
   }
   @Post('unshipped/:id/publish')
-  unshippedPublish(@Req() req:any,@Param('id') id:string){return publishUnshipped(towerAccess(req,'import'),parse(uuid,id));}
+  unshippedPublish(@Req() req:any,@Param('id') id:string,@Body() body:any){return publishUnshipped(towerAccess(req,'import'),parse(uuid,id),parse(z.string().trim().min(3).max(180),body.coverage));}
   @Post('customers')
   @UseGuards(UploadPermission)
   @UseInterceptors(upload)
