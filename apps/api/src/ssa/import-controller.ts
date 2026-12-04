@@ -20,7 +20,8 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdir } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { stageUnshipped,publishUnshipped,readUnshipped } from './unshipped-service';
+import { readFile,rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {Response} from 'express';
@@ -101,6 +102,21 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.timer);
   }
+  @Get('unshipped/current')
+  unshippedCurrent(@Req() req:any){
+    const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
+    return readUnshipped(towerAccess(req),String(req.query.q||'').slice(0,150),page,String(req.query.rule||'').slice(0,12));
+  }
+  @Post('unshipped/preview') @UseGuards(UploadPermission) @UseInterceptors(upload)
+  async unshippedPreview(@Req() req:any,@UploadedFile() file:Express.Multer.File){
+    ensure(file,'Selecione o XLSX de Não Embarcados.');
+    try{
+      ensure(/\.xlsx$/i.test(file.originalname)&&file.size>=4&&file.size<=16*1024*1024,'Envie um XLSX de até 16 MB.');
+      return await stageUnshipped(towerAccess(req,'import'),file.originalname,await readFile(file.path));
+    }finally{await rm(file.path,{force:true});}
+  }
+  @Post('unshipped/:id/publish')
+  unshippedPublish(@Req() req:any,@Param('id') id:string){return publishUnshipped(towerAccess(req,'import'),parse(uuid,id));}
   @Post('customers')
   @UseGuards(UploadPermission)
   @UseInterceptors(upload)
