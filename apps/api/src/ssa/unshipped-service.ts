@@ -50,3 +50,21 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
   const [counts]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int AS total,sum((payload->>'volume_count')::numeric)::text AS volumes FROM ssa_unshipped_rows ${where}`);
   return {id:run.id,publishedAt:run.published_at,comparison:run.comparison,coverage:run.coverage,audits:run.report.audits,items,...counts};
 }
+
+export async function unshippedDetail(actor:Actor,id:string,line:number){
+  const [row]=await db.$queryRaw<any[]>`SELECT r.document_key,r.payload,r.rules,b.report,b.published_at FROM ssa_unshipped_rows r JOIN ssa_unshipped_runs b ON b.id=r.run_id WHERE b.branch_id=${actor.branchId}::uuid AND b.published_at IS NOT NULL AND b.id=${id}::uuid AND r.line=${line}`;
+  ensure(row,'Documento não localizado nesta consulta.');
+  if(!['ADMIN','SUPERADMIN','SUPERVISOR'].includes(actor.role))for(const k of ['sender_name','recipient_name','service_customer','invoice_numbers','freight_value','total_value'])delete row.payload[k];
+  const observations=await db.$queryRaw<any[]>`SELECT c.kind,b.published_at FROM ssa_unshipped_changes c JOIN ssa_unshipped_runs b ON b.id=c.run_id WHERE b.branch_id=${actor.branchId}::uuid AND c.document_key=${row.document_key} ORDER BY b.published_at DESC`;
+  const actions=await db.$queryRaw<any[]>`SELECT a.rule,a.state,a.note,u.name,a.recorded_at FROM ssa_unshipped_actions a JOIN ssa_unshipped_runs b ON b.id=a.run_id LEFT JOIN users u ON u.id=a.actor_id WHERE b.branch_id=${actor.branchId}::uuid AND a.document_key=${row.document_key} ORDER BY a.recorded_at DESC`;
+  const fields=Object.fromEntries(row.report.schema.filter((s:any)=>Object.hasOwn(row.payload,s.field)).map((s:any)=>[s.original,row.payload[s.field]]));
+  return {fields,rules:row.rules,observations,actions};
+}
+export async function recordUnshippedAction(actor:Actor,id:string,line:number,rule:string,state:string,note:string){
+  const count=await db.$executeRaw`INSERT INTO ssa_unshipped_actions(run_id,document_key,rule,state,actor_id,note)
+    SELECT r.run_id,r.document_key,${rule},${state},${actor.id}::uuid,${note} FROM ssa_unshipped_rows r
+    WHERE r.run_id=(SELECT id FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1)
+    AND r.run_id=${id}::uuid AND r.line=${line} AND ${rule}=ANY(r.rules) AND ${rule}<>'AUD009'`;
+  ensure(count===1,'Critério ou documento fora da consulta vigente.');
+  return {saved:true};
+}

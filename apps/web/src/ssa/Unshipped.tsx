@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api,can} from '../api';
 import {usePortal} from '../App';
-import {Button,Field} from '../ui';
+import {Button,Field,Modal} from '../ui';
 import {Grid,Pager,Result,root,useRead,useWrite,type Row} from './common';
 
 const rules:Record<string,string>={AUD001:'Embarque registrado com transferência pendente',AUD002:'Sem ocorrência informada',AUD003:'Zero volumes',AUD004:'Sem previsão',AUD005:'Atraso informado',AUD006:'Rota a definir',AUD007:'Sem rota',AUD008:'Sem filial de destino',AUD009:'Data de baixa não informada',AUD010:'Sem data da última transferência',AUD011:'Transferência anterior à emissão'};
@@ -27,16 +27,29 @@ export function UnshippedUpload(){
     <Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
   </details>;
 }
+function DocumentInspection({path,close}:{path:string;close:()=>void}){
+  const q=useRead(path),{user}=usePortal(),{busy,run}=useWrite();
+  return <Modal wide title="Documento de Não Embarcados" onClose={close}><Result q={q}>{d=><>
+    <dl className="ops-trip-details">{Object.entries(d.fields as Record<string,string|null>).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v??'—'}</dd></div>)}</dl>
+    <h3>Observações do portal</h3>{d.observations.map((o:Row)=><p key={o.published_at}>{new Date(o.published_at).toLocaleString('pt-BR',{timeZone:'America/Bahia'})} · {({new:'Identificado na consulta',changed:'Alteração observada',absent:'Ausente na consulta'} as Record<string,string>)[o.kind]}</p>)}
+    <h3>Tratativas</h3>{d.actions.map((a:Row,i:number)=><p key={i}>{a.rule} · {a.state} · {a.name} · {a.note}</p>)}
+    {can(user,'operational','edit')&&d.rules.some((r:string)=>r!=='AUD009')&&<form className="ssa-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const body=JSON.stringify(Object.fromEntries(new FormData(form)));void run(async()=>{await api('/ssa/'+path+'/actions',{method:'POST',body});form.reset();},'Tratativa registrada.');}}>
+    <Field label="Critério"><select name="rule">{d.rules.filter((r:string)=>r!=='AUD009').map((r:string)=><option key={r} value={r}>{rules[r]}</option>)}</select></Field>
+    <Field label="Situação"><select name="state">{['Novo','Em análise','Aguardando conferência física','Aguardando atualização do Benner','Aguardando retorno','Resolvido','Justificado','Reaberto'].map(s=><option key={s}>{s}</option>)}</select></Field>
+    <Field label="Observação"><textarea name="note" maxLength={2000} required/></Field><Button busy={busy}>Registrar tratativa</Button></form>}
+  </>}</Result></Modal>;
+}
 export function UnshippedPanel(){
   const {user}=usePortal();
   const [search,setSearch]=useState(''),[rule,setRule]=useState(''),[page,setPage]=useState(1);
+  const [detail,setDetail]=useState('');
   const query=useRead('imports/unshipped/current?'+new URLSearchParams({q:search,rule,page:String(page)}));
-  return <section className="panel ssa-block" id="nao-embarcados"><h2>Não Embarcados</h2>
+  return <section className="panel ssa-block" id="nao-embarcados"><h2>Não Embarcados</h2>{detail&&<DocumentInspection path={detail} close={()=>setDetail('')}/>}
     <Result q={query}>{d=>!d?.id?<p>Nenhuma consulta publicada. {can(user,'operational','import')&&<Link to={root+'importacoes'}>Importar planilha</Link>}</p>:<>
       <div className="ssa-toolbar"><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>{setRule(e.target.value);setPage(1);}}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field></div>
       <p>Cobertura: {d.coverage} · {d.comparison?.new||0} novos · {d.comparison?.changed||0} alterados · {d.comparison?.absent||0} ausentes na consulta</p><p>{d.total} documentos · {d.volumes??'—'} volumes</p>
-      <Grid rows={d.items.map((r:Row)=>({...r.data,id:r.document_key,rules:r.rules}))} cols={ [['Documento','document_number'],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
+      <Grid rows={d.items.map((r:Row)=>({...r.data,line:r.line,id:r.document_key,rules:r.rules}))} cols={ [['Documento',r=><button type="button" className="text-button" onClick={()=>setDetail('imports/unshipped/'+d.id+'/rows/'+r.line)}>{r.document_number}</button>],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
       <Pager total={d.total} size={30} page={page} set={setPage}/>
     </>}</Result></section>;
 }

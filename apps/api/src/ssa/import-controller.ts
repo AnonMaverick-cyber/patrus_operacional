@@ -20,7 +20,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdir } from 'node:fs';
-import { stageUnshipped,publishUnshipped,readUnshipped } from './unshipped-service';
+import { stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
 import { readFile,rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -117,6 +117,16 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   }
   @Post('unshipped/:id/publish')
   unshippedPublish(@Req() req:any,@Param('id') id:string,@Body() body:any){return publishUnshipped(towerAccess(req,'import'),parse(uuid,id),parse(z.string().trim().min(3).max(180),body.coverage));}
+  @Get('unshipped/:id/rows/:line')
+  unshippedDocument(@Req() req:any,@Param('id') id:string,@Param('line') line:string){
+    return unshippedDetail(towerAccess(req),parse(uuid,id),parse(z.coerce.number().int().positive(),line));
+  }
+  @Post('unshipped/:id/rows/:line/actions')
+  unshippedAction(@Req() req:any,@Param('id') id:string,@Param('line') line:string,@Body() body:unknown){
+    const actor=towerAccess(req,'edit');
+    const input=parse(z.object({rule:z.string().regex(/^AUD\d{3}$/),state:z.enum(['Novo','Em análise','Aguardando conferência física','Aguardando atualização do Benner','Aguardando retorno','Resolvido','Justificado','Reaberto']),note:z.string().trim().min(1).max(2000)}),body);
+    return recordUnshippedAction(actor,parse(uuid,id),parse(z.coerce.number().int().positive(),line),input.rule,input.state,input.note);
+  }
   @Post('customers')
   @UseGuards(UploadPermission)
   @UseInterceptors(upload)
