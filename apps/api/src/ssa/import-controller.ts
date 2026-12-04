@@ -135,7 +135,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   @Get('unshipped/current')
   async unshippedCurrent(@Req() req:any){
     const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
-    return await readUnshipped(towerAccess(req),String(req.query.q||'').slice(0,150),page,String(req.query.rule||'').slice(0,12)) ?? {id:null};
+    return await readUnshipped(towerAccess(req),String(req.query.q||'').slice(0,150),page,String(req.query.rule||'').slice(0,12),req.query) ?? {id:null};
   }
   @Post('unshipped/preview') @UseGuards(UploadPermission) @UseInterceptors(upload)
   async unshippedPreview(@Req() req:any,@UploadedFile() file:Express.Multer.File){

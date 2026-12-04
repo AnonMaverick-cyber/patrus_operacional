@@ -112,10 +112,34 @@ export async function publishUnshipped(actor:Actor,id:string,coverage:string){
   });
 }
 
-export async function readUnshipped(actor:Actor,search:string,page:number,rule:string){
+export async function readUnshipped(actor:Actor,search:string,page:number,rule:string,filters:Record<string,unknown>={}){
   const [run]=await db.$queryRaw<any[]>`SELECT id,filename,published_at,report,comparison,coverage FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
   if(!run)return null;
-  const where=Prisma.sql`WHERE run_id=${run.id}::uuid AND (${!rule} OR ${rule}=ANY(rules)) AND position(lower(${search}) in lower(concat_ws(' ',payload->>'document_number',payload->>'document_series',payload->>'current_branch',payload->>'operational_route',payload->>'document_status')))>0`;
+  const financial=['ADMIN','SUPERADMIN','SUPERVISOR'].includes(actor.role);
+  const parts=[Prisma.sql`run_id=${run.id}::uuid`];
+  if(rule)parts.push(Prisma.sql`${rule}=ANY(rules)`);
+  if(search)parts.push(Prisma.sql`position(lower(${search}) in lower(concat_ws(' ',payload->>'document_number',payload->>'document_series',payload->>'current_branch',payload->>'operational_route',payload->>'document_status')))>0`);
+  const textFilters=['document_number','document_series','document_type','document_status','latest_occurrence','origin_branch','current_branch','destination_branch','destination_city','destination_state','operational_route','label_route'];
+  if(financial)textFilters.push('invoice_numbers','sender_name','recipient_name','service_customer');
+  for(const field of textFilters){
+    const value=String(filters[field]??'').trim().slice(0,160);
+    if(value)parts.push(Prisma.sql`position(lower(${value}) in lower(payload->>${field}))>0`);
+  }
+  for(const field of ['issued_at','last_movement_at','expected_delivery_at','source_delay_days','volume_count']){
+    for(const suffix of ['from','to']){
+      const v=String(filters[field+'_'+suffix]??'');
+      if(!v)continue;
+      const op=suffix==='from'?Prisma.sql`>=`:Prisma.sql`<=`;
+      if(field.endsWith('_at')){
+        ensure(/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v),'Data de filtro inválida.');
+        parts.push(Prisma.sql`left(payload->>${field},10) ${op} ${v}`);
+      }else{
+        ensure(/^-?\d{1,10}$/.test(v),'Faixa numérica inválida.');
+        parts.push(Prisma.sql`(payload->>${field})::numeric ${op} ${v}::numeric`);
+      }
+    }
+  }
+  const where=Prisma.sql`WHERE ${Prisma.join(parts,' AND ')}`;
   const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT document_key,line,payload-'sender_name'-'recipient_name'-'service_customer'-'invoice_numbers'-'freight_value'-'total_value' AS data,rules FROM ssa_unshipped_rows ${where} ORDER BY line LIMIT 30 OFFSET ${(page-1)*30}`);
   const [counts]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int AS total,sum((payload->>'volume_count')::numeric)::text AS volumes FROM ssa_unshipped_rows ${where}`);
   const groups=await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT payload FROM ssa_unshipped_rows ${where})

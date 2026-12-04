@@ -36,6 +36,7 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   await publishUnshipped(actor,batch.id,'SSA integral');await publishUnshipped(actor,batch.id,'SSA integral');
   expect(await readUnshipped(actor,'',1,'AUD001')).toMatchObject({total:88});
   expect(await readUnshipped({...actor,branchId:randomUUID()},'',1,'')).toBeNull();
+  expect(await readUnshipped(actor,'',1,'',{document_type:'RPS',volume_count_from:1,origin_branch:'ORIG'})).toMatchObject({total:9});
   const invalid=await stageUnshipped(actor,'invalido.xlsx',fixture(r=>{r.at(-2)![7]=0;}));
   await expect(publishUnshipped(actor,invalid.id,'SSA integral')).rejects.toThrow();
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({id:batch.id,total:137,volumes:'161'});
