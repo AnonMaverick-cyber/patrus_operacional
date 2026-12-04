@@ -1,0 +1,27 @@
+import {expect,test} from '@playwright/test';
+import fs from 'node:fs';
+import * as XLS from '@e965/xlsx';
+test('publica uma consulta sintética e confere o documento no portal',async({page})=>{
+  const account=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT+'/account.json','utf8'));
+  await page.goto('/');
+  await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
+  await page.getByLabel('Senha',{exact:true}).fill(account.password);
+  await page.getByRole('button',{name:'Entrar no portal'}).click();
+  await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
+  await page.goto('/operacional/importacoes');
+  await page.getByText('Importar Não Embarcados',{exact:true}).click();
+  const labels='Filial Origem|Filial Atual|Status Documento|Número|Serie|Tipo Documento|Data Emissão|Volumes|Peso|Valor Frete|Valor Total|Filial Destino|Municipio Destino|UF Destino|Remetente|Destinatário|Previsão Entrega|Dias Atraso|TPD|Última Ocorrência|Data Baixa Ocorrência|Ultima Transferencia|Rota|Rota Etiqueta|Notas Fiscais|Data de Movimentação|Tomador Serviço'.split('|');
+  const data=['ORIG','SSA','Aguardando Transferência','00001','01','RPS',45001,2,0.25,1,10,'DEST',null,null,null,null,null,0,1,'Mercadoria Embarcada',null,null,null,null,null,45003,null];
+  const foot:unknown[]=[];foot[2]='1';foot[7]=2;foot[8]=0.25;foot[9]=1;foot[10]=10;foot[17]=0;
+  const book=XLS.utils.book_new();XLS.utils.book_append_sheet(book,XLS.utils.aoa_to_sheet([labels,data,foot]),'Consulta');
+  await page.getByLabel('Arquivo Benner').setInputFiles({name:'sintetico.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLS.write(book,{type:'buffer',bookType:'xlsx'})});
+  await page.getByLabel('Cobertura da consulta').fill('SSA integral');
+  await page.getByRole('button',{name:'Publicar esta consulta'}).click();
+  await expect(page.getByText('Consulta de Não Embarcados publicada.',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Consultar Não Embarcados'}).click();
+  await page.setViewportSize({width:390,height:844});
+  const panel=page.locator('#nao-embarcados');
+  await panel.getByRole('button',{name:'00001'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Mercadoria Embarcada');
+  await expect(page.getByRole('dialog')).toContainText('Observações do portal');
+});

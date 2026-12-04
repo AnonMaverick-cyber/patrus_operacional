@@ -9,15 +9,28 @@ export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer
   ensure(archive.files.length<5000 && archive.files.reduce((sum:number,e:{uncompressedSize:number})=>sum+e.uncompressedSize,0)<128*1024*1024,'A planilha expandida excede o limite.');
   const {rows,report}=inspectUnshipped(buffer);
   return db.$transaction(async tx=>{
+    const [previous]=await tx.$queryRaw<{id:string;report:any}[]>`SELECT id,report FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
+    const prior=new Map<string,any>((previous?.report.schema||[]).map((c:any)=>[c.normalized,c]));
+    const schemaChanges=previous?report.schema.flatMap(c=>{
+      const old=prior.get(c.normalized);
+      if(!old)return [c.original+' · nova coluna'];
+      const changes:string[]=[];
+      if(!old.filled&&c.filled)changes.push(c.original+' · passou a ser preenchida');
+      if(old.filled&&!c.filled)changes.push(c.original+' · ficou vazia');
+      if(c.types.slice().sort().join()!==old.types.slice().sort().join())changes.push(c.original+' · tipos observados mudaram');
+      return changes;
+    }):[];
+    for(const [key,c] of prior)if(!report.schema.some(s=>s.normalized===key))schemaChanges.push(c.original+' · coluna ausente');
+    const quality={...report,schemaChanges,previousRun:previous?.id??null};
     const [run]=await tx.$queryRaw<{id:string}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
-      VALUES(${actor.branchId}::uuid,${actor.id}::uuid,${filename},${report.hash},${JSON.stringify(report)}::jsonb)
+      VALUES(${actor.branchId}::uuid,${actor.id}::uuid,${filename},${report.hash},${JSON.stringify(quality)}::jsonb)
       ON CONFLICT(branch_id,hash) DO UPDATE SET hash=excluded.hash RETURNING id`;
     if(!report.errors.length){
       await tx.$executeRaw`INSERT INTO ssa_unshipped_rows(run_id,document_key,line,payload,raw_cells,rules)
         SELECT ${run.id}::uuid,r.key,r.line,r.values,r.raw,r.rules FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
         AS r(key text,line integer,values jsonb,raw jsonb,rules text[]) ON CONFLICT DO NOTHING`;
     }
-    return {id:run.id,...report};
+    return {id:run.id,...quality};
   },{timeout:60000});
 }
 

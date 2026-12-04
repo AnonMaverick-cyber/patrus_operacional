@@ -20,7 +20,7 @@ export function UnshippedUpload(){
     }}/></Field>
     {busy&&<p role="status">Processando…</p>}
     {preview&&<><p>{preview.documents} documentos · {preview.totals.volume_count} volumes · {preview.footers} linhas de rodapé</p>
-      <details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
+      {!!preview.schemaChanges?.length&&<details open><summary>Mudanças desde a consulta publicada</summary><ul>{preview.schemaChanges.map((v:string)=><li key={v}>{v}</li>)}</ul></details>}<details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
       <Field label="Cobertura da consulta (filial, período e filtros do Benner)"><input value={coverage} maxLength={180} onChange={e=>setCoverage(e.target.value)}/></Field>{preview.errors.length?<ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul>:<Button busy={busy} disabled={coverage.trim().length<3} onClick={()=>void run(async()=>{
         await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST',body:JSON.stringify({coverage})});setPreview(null);
       },'Consulta de Não Embarcados publicada.')}>Publicar esta consulta</Button>}
