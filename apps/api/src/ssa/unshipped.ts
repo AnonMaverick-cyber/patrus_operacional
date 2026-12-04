@@ -1,4 +1,4 @@
-﻿import * as XLS from '@e965/xlsx';
+import * as XLS from '@e965/xlsx';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { ensure } from '../validation';
@@ -26,7 +26,8 @@ function convert(field:string, cell:XLS.CellObject|undefined, epoch:boolean):str
     if(!decimal.isFinite() || (['volume_count','source_delay_days'].includes(field)&&!decimal.isInteger()) || (field==='volume_count'&&decimal.isNegative())) throw Error('Valor numérico inválido');
     return decimal.toString();
   }
-  return cell.t==='n' && /^(document_number|document_series|invoice_numbers)$/.test(field) ? String(cell.w??cell.v).trim() : String(cell.v).trim();
+  if(cell.t==='n'&&/^(document_number|document_series|invoice_numbers)$/.test(field)&&!Number.isSafeInteger(cell.v))throw Error('Identificador impreciso');
+  return cell.t==='n' && /^(document_number|document_series|invoice_numbers)$/.test(field) ? String(cell.z&&/^0+$/.test(String(cell.z))?cell.w:cell.v).trim() : String(cell.v).trim();
 }
 
 export function inspectUnshipped(buffer:Buffer) {

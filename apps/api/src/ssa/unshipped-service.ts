@@ -5,6 +5,8 @@ import { type Actor } from '../access';
 import { inspectUnshipped } from './unshipped';
 
 export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer){
+  const archive=await require('unzipper').Open.buffer(buffer);
+  ensure(archive.files.length<5000 && archive.files.reduce((sum:number,e:{uncompressedSize:number})=>sum+e.uncompressedSize,0)<128*1024*1024,'A planilha expandida excede o limite.');
   const {rows,report}=inspectUnshipped(buffer);
   return db.$transaction(async tx=>{
     const [run]=await tx.$queryRaw<{id:string}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
@@ -63,7 +65,11 @@ export async function unshippedDetail(actor:Actor,id:string,line:number){
   const observations=await db.$queryRaw<any[]>`SELECT c.kind,b.published_at FROM ssa_unshipped_changes c JOIN ssa_unshipped_runs b ON b.id=c.run_id WHERE b.branch_id=${actor.branchId}::uuid AND c.document_key=${row.document_key} ORDER BY b.published_at DESC`;
   const actions=await db.$queryRaw<any[]>`SELECT a.rule,a.state,a.note,u.name,a.recorded_at FROM ssa_unshipped_actions a JOIN ssa_unshipped_runs b ON b.id=a.run_id LEFT JOIN users u ON u.id=a.actor_id WHERE b.branch_id=${actor.branchId}::uuid AND a.document_key=${row.document_key} ORDER BY a.recorded_at DESC`;
   const fields=Object.fromEntries(row.report.schema.filter((s:any)=>Object.hasOwn(row.payload,s.field)).map((s:any)=>[s.original,row.payload[s.field]]));
-  return {fields,rules:row.rules,observations,actions};
+  const parts=[row.payload.origin_branch,row.payload.document_number,row.payload.document_series,row.payload.document_type].map(v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase());
+  parts[3]=parts[3].replace(/[- ]/g,'');
+  const related=await db.$queryRaw<any[]>`SELECT id,reference_at,data->>'BB' AS trip,data->>'BG' AS trailer,data->>'BH' AS second_trailer
+    FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND composite_key=${JSON.stringify(parts)} AND NOT missing AND NOT historical_only LIMIT 2`;
+  return {fields,rules:row.rules,observations,actions,related:related.length===1?related[0]:null};
 }
 export async function recordUnshippedAction(actor:Actor,id:string,line:number,rule:string,state:string,note:string){
   const count=await db.$executeRaw`INSERT INTO ssa_unshipped_actions(run_id,document_key,rule,state,actor_id,note)
