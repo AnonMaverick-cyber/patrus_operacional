@@ -47,4 +47,16 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({comparison:{changed:1}});
   expect((await unshippedDetail(actor,changed.id,3)).observations).toHaveLength(2);
   expect((await unshippedDetail({...actor,role:'VIEWER'},changed.id,3)).fields).not.toHaveProperty('Valor Frete');
+});it('conserva zeros de máscara, calendário 1904 e horas numéricas ocultas',()=>{
+  const book=XLS.read(fixture(),{type:'buffer'});
+  book.Workbook ||= {};book.Workbook.WBProps ||= {};book.Workbook.WBProps.date1904=true;
+  const sheet=book.Sheets.Consulta;sheet.D3={v:1,t:'n',z:'00000'};sheet.G3={v:1.75,t:'n',z:'dd/mm/yyyy'};
+  const result=inspectUnshipped(XLS.write(book,{type:'buffer',bookType:'xlsx'}));
+  expect(result.rows[0].values.document_number).toBe('00001');expect(result.rows[0].values.issued_at).toBe('1904-01-02T18:00:00.000');
+});
+it('rejeita base vazia e concilia uma coluna renomeada somente com alias conhecido',()=>{
+  expect(inspectUnshipped(fixture(r=>r.splice(2,137))).report.errors).toContain('Consulta sem documentos.');
+  const renamed=fixture(r=>{r[1][3]='Código de origem';});
+  expect(inspectUnshipped(renamed).report.errors.length).toBeGreaterThan(0);
+  expect(inspectUnshipped(renamed,{'Código de origem':'Número'}).report.errors).toEqual([]);
 });
