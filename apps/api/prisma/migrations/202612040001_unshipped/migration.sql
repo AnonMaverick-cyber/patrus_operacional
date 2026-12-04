@@ -1,4 +1,4 @@
-﻿CREATE TABLE ssa_unshipped_runs (
+CREATE TABLE ssa_unshipped_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), branch_id uuid NOT NULL,
   actor_id uuid NOT NULL, filename text NOT NULL, hash text NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now(), published_at timestamptz,
