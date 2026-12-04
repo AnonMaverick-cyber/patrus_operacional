@@ -37,6 +37,25 @@ class AccessFlow(TransactionTestCase):
                 VALUES(%s,'teste-painel','{"E":"DOC-987","BB":"V/01","G":"RPS","AI":"2"}',now())""", [branch])
         self.assertContains(client.get("/operacional/documentos", {"trip":"V/01","filter":"rps"}), "DOC-987")
         self.assertNotContains(client.get("/operacional/documentos", {"filter":"cte"}), "DOC-987")
+        docks = "/operacional/docas"
+        self.assertContains(client.get(docks), "Cadastrar doca")
+        create = {"action":"create","name":"Doca 01"}
+        self.assertEqual(post(docks,create).status_code,302)
+        self.assertEqual(post(docks,create).status_code,409)
+        with connection.cursor() as cur:
+            cur.execute("SELECT id FROM ssa_docks WHERE name='Doca 01'")
+            dock_id = cur.fetchone()[0]
+        dock = f"{docks}/{dock_id}"
+        update = {"action":"update","previous":"available","status":"maintenance"}
+        self.assertEqual(post(dock,{"action":"reserve","trip":"V/01","note":"Agendada"}).status_code,302)
+        self.assertContains(client.get(docks),"Reservada · Viagem V/01")
+        self.assertEqual(post(dock,update).status_code,409)
+        with connection.cursor() as cur:
+            cur.execute("SELECT id FROM ssa_dock_reservations WHERE dock_id=%s",[dock_id])
+            reservation = cur.fetchone()[0]
+        self.assertEqual(post(dock,{"action":"cancel","reservation":str(reservation),"note":"Mudança de agenda"}).status_code,302)
+        self.assertEqual(post(dock,update).status_code,302)
+        self.assertEqual(post(dock,update).status_code,409)
         self.assertEqual(client.get("/operacional/documentos", {"page":"-1"}).status_code, 400)
         self.assertContains(client.get("/entrar/"), "login-story")
         self.assertEqual(client.get("/visual/portal-polish.css").status_code, 200)
@@ -50,6 +69,7 @@ class AccessFlow(TransactionTestCase):
         self.assertEqual(post("/entrar/",{"username":"novo","password":password}).status_code,302)
         self.assertContains(client.get("/"), "Pessoa Teste")
         self.assertEqual(post(f"/aprovar/{admin}/",{"role":"OPERATOR"}).status_code,403)
+        self.assertEqual(post(docks,create).status_code,403)
         with connection.cursor() as cur:
             cur.execute('''UPDATE users SET "mustChangePassword"=true,
                 "temporaryExpiresAt"=now()+interval '1 hour' WHERE id=%s''', [user_id])

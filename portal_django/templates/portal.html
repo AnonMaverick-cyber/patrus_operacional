@@ -20,6 +20,7 @@
 <main class="content">{% if not dashboard %}<h1>{{ title }}</h1>{% endif %}
 {% if show_stock %}<a class="text-button" href="/estoque/">Consultar estoque de paletes</a>{% endif %}
 {% if dashboard %}{% include 'dashboard.html' %}{% endif %}
+{% if docks_page %}{% include 'docks.html' %}{% endif %}
 {% if documents_page %}<section class="panel ops-ledger-wrap"><table class="ops-ledger">
 <thead><tr><th>Documento</th><th>Série</th><th>Tipo</th><th>Viagem</th><th>Status</th><th>Prazo</th><th>Volumes</th></tr></thead>
 <tbody>{% for r in records %}<tr><th scope="row">{{ r.number }}</th><td>{{ r.series }}</td><td>{{ r.type }}</td><td>{{ r.trip|default:"—" }}</td><td>{{ r.status }}</td><td>{{ r.due|default:"Sem prazo" }}</td><td>{{ r.volumes }}</td></tr>{% empty %}<tr><td colspan="7">Nenhum documento corresponde à consulta.</td></tr>{% endfor %}</tbody></table>
