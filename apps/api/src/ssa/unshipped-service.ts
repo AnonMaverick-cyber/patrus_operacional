@@ -42,7 +42,9 @@ export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer
       return changes;
     }):[];
     for(const [key,c] of prior)if(!report.schema.some(s=>s.normalized===key))schemaChanges.push(c.original+' · coluna ausente');
-    const quality={...report,schemaChanges,previousRun:previous?.id??null};
+    const domains=Object.fromEntries(['document_status','latest_occurrence','origin_branch','current_branch','destination_branch','operational_route','document_type'].map(field=>[field,[...new Set(rows.map(r=>r.values[field]).filter((v):v is string=>v!=null))].sort()]));
+    const newValues=Object.fromEntries(Object.entries(domains).map(([field,values])=>[field,previous?.report.domains?values.filter(v=>!previous.report.domains[field]?.includes(v)):[]]));
+    const quality={...report,schemaChanges,newValues,domains,previousRun:previous?.id??null};
     const [run]=await tx.$queryRaw<{id:string;published_at:Date|null;report:any}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
       VALUES(${actor.branchId}::uuid,${actor.id}::uuid,${filename},${report.hash},${JSON.stringify(quality)}::jsonb)
       ON CONFLICT(branch_id,hash) DO UPDATE SET report=CASE WHEN ssa_unshipped_runs.published_at IS NULL THEN excluded.report ELSE ssa_unshipped_runs.report END RETURNING id,published_at,report`;
@@ -105,7 +107,17 @@ export async function unshippedDetail(actor:Actor,id:string,line:number){
   parts[3]=parts[3].replace(/[- ]/g,'');
   const related=await db.$queryRaw<any[]>`SELECT id,reference_at,data->>'BB' AS trip,data->>'BG' AS trailer,data->>'BH' AS second_trailer
     FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND composite_key=${JSON.stringify(parts)} AND NOT missing AND NOT historical_only LIMIT 2`;
-  return {fields,rules:row.rules,observations,actions,related:related.length===1?related[0]:null};
+  const now=Date.now();
+  const localDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  const hoursAgo=(v:string|null)=>v==null?null:(now-Date.parse(v+'-03:00'))/3600000;
+  const movement=hoursAgo(row.payload.last_movement_at),transfer=hoursAgo(row.payload.last_transfer_at),due=hoursAgo(row.payload.expected_delivery_at);
+  const emit=row.payload.issued_at?.slice(0,10);
+  const until=due==null?null:-due;
+  const deadlines=until==null?'Prazo desconhecido':until<0?'Previsão ultrapassada':row.payload.expected_delivery_at.startsWith(localDate)?'Vence hoje':until<=24?'Próximas 24 horas':until<=48?'Próximas 48 horas':'Dentro do prazo';
+  const indicators={emission_age_days:emit?(Date.parse(localDate)-Date.parse(emit))/86400000:null,hours_since_last_movement:movement,hours_since_last_transfer:transfer,hours_until_expected_delivery:until,
+    source_delay_days:row.payload.source_delay_days??null,delay_calculated_by_portal:due==null?null:Math.max(0,Math.floor(due/24)),deadline_classification:deadlines,
+    data_freshness:movement==null?'Desconhecida':movement<0?'Movimentação futura':movement>72?'Acima de 72 horas':movement>48?'Acima de 48 horas':movement>24?'Acima de 24 horas':'Até 24 horas'};
+  return {fields,indicators,rules:row.rules,observations,actions,related:related.length===1?related[0]:null};
 }
 export async function recordUnshippedAction(actor:Actor,id:string,line:number,rule:string,state:string,note:string){
   const count=await db.$executeRaw`INSERT INTO ssa_unshipped_actions(run_id,document_key,rule,state,actor_id,note)

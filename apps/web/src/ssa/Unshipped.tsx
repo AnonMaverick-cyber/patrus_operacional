@@ -8,6 +8,16 @@ import {Grid,Pager,Result,root,useRead,useWrite,type Row} from './common';
 
 const rules:Record<string,string>={AUD001:'Embarque registrado com transferência pendente',AUD002:'Sem ocorrência informada',AUD003:'Zero volumes',AUD004:'Sem previsão',AUD005:'Atraso informado',AUD006:'Rota a definir',AUD007:'Sem rota',AUD008:'Sem filial de destino',AUD009:'Data de baixa não informada',AUD010:'Sem data da última transferência',AUD011:'Transferência anterior à emissão'};
 
+function ImportHistory(){
+  const [page,setPage]=useState(1),[id,setId]=useState('');
+  const list=useRead('imports/unshipped/runs?page='+page),report=useRead('imports/unshipped/runs/'+id,!!id);
+  return <><Result q={list}>{d=><><Grid rows={d.runs} cols={ [['Arquivo',r=><button type="button" className="text-button" onClick={()=>setId(r.id)}>{r.filename}</button>],['Documentos','documents'],['Erros','errors'],['Situação',r=>r.published_at?'Publicado':r.errors?'Requer correção':'Prévia']] }/>
+    <Button variant="ghost" disabled={page===1} onClick={()=>setPage(page-1)}>Anterior</Button><Button variant="ghost" disabled={d.runs.length<20} onClick={()=>setPage(page+1)}>Próxima</Button></>}</Result>
+    {id&&<Modal wide title="Relatório de importação" onClose={()=>setId('')}><Result q={report}>{d=><><p>{d.filename} · {d.report.documents} documentos · {d.report.footers} rodapés</p><p>SHA-256 <code style={{overflowWrap:'anywhere'}}>{d.hash}</code></p>
+    <p>{d.report.errors.length?d.report.errors.join(' · '):'Totais reconciliados'}</p><Grid rows={d.report.schema} cols={ [['Coluna','original'],['Campo','field'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/>
+    {Object.entries(d.report.newValues||{}).map(([field,values])=>Array.isArray(values)&&values.length>0&&<p key={field}>Novos valores em {d.report.schema.find((c:Row)=>c.field===field)?.original}: {values.join(', ')}</p>)}</>}</Result></Modal>}
+  </>;
+}
 function ColumnMapping(){
   const q=useRead('imports/unshipped/mapping'),{busy,run}=useWrite();
   return <details><summary>Mapear cabeçalho alternativo</summary><Result q={q}>{d=><form className="ssa-form" onSubmit={e=>{
@@ -21,6 +31,7 @@ function ColumnMapping(){
 export function UnshippedUpload(){
   const {user}=usePortal();
   const [preview,setPreview]=useState<Row|null>(null);
+  const [history,setHistory]=useState(false);
   const [coverage,setCoverage]=useState('');
   const {busy,run}=useWrite();
   return <details className="panel ssa-block"><summary>Importar Não Embarcados</summary>
@@ -36,14 +47,14 @@ export function UnshippedUpload(){
         await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST',body:JSON.stringify({coverage})});setPreview(null);
       },'Consulta de Não Embarcados publicada.')}>Publicar esta consulta</Button>}
     </>}
-    {['ADMIN','SUPERADMIN'].includes(user.role)&&<ColumnMapping/>}<Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
+    <details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Histórico de importações</summary>{history&&<ImportHistory/>}</details>{['ADMIN','SUPERADMIN'].includes(user.role)&&<ColumnMapping/>}<Link to={root+'transferencias#nao-embarcados'}>Consultar Não Embarcados</Link>
   </details>;
 }
 function DocumentInspection({path,close}:{path:string;close:()=>void}){
   const q=useRead(path),{user}=usePortal(),{busy,run}=useWrite();
   return <Modal wide title="Documento de Não Embarcados" onClose={close}><Result q={q}>{d=><>
     <dl className="ops-trip-details">{Object.entries(d.fields as Record<string,string|null>).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v??'—'}</dd></div>)}</dl>
-    <h3>Resumo de Entregas</h3>{d.related?<p><Link to={root+'documentos/'+d.related.id}>Consultar documento relacionado</Link> · {d.related.trip||'Viagem não informada'} · {[d.related.trailer,d.related.second_trailer].filter(Boolean).join(' / ')||'Carreta não informada'}</p>:<p>Sem correspondência única pela chave composta.</p>}<h3>Observações do portal</h3>{d.observations.map((o:Row)=><p key={o.published_at}>{new Date(o.published_at).toLocaleString('pt-BR',{timeZone:'America/Bahia'})} · {({new:'Identificado na consulta',changed:'Alteração observada',absent:'Ausente na consulta'} as Record<string,string>)[o.kind]}</p>)}
+    <h3>Prazo e movimentação</h3><p>{d.indicators.deadline_classification} · Última movimentação: {d.indicators.data_freshness}</p><p>Atraso informado: {d.indicators.source_delay_days??'—'} · Dias completos de atraso pelo relógio do portal: {d.indicators.delay_calculated_by_portal??'—'}</p><h3>Resumo de Entregas</h3>{d.related?<p><Link to={root+'documentos/'+d.related.id}>Consultar documento relacionado</Link> · {d.related.trip||'Viagem não informada'} · {[d.related.trailer,d.related.second_trailer].filter(Boolean).join(' / ')||'Carreta não informada'}</p>:<p>Sem correspondência única pela chave composta.</p>}<h3>Observações do portal</h3>{d.observations.map((o:Row)=><p key={o.published_at}>{new Date(o.published_at).toLocaleString('pt-BR',{timeZone:'America/Bahia'})} · {({new:'Identificado na consulta',changed:'Alteração observada',absent:'Ausente na consulta'} as Record<string,string>)[o.kind]}</p>)}
     <h3>Tratativas</h3>{d.actions.map((a:Row,i:number)=><p key={i}>{a.rule} · {a.state} · {a.name} · {a.note}</p>)}
     {can(user,'operational','edit')&&d.rules.some((r:string)=>r!=='AUD009')&&<form className="ssa-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const body=JSON.stringify(Object.fromEntries(new FormData(form)));void run(async()=>{await api('/ssa/'+path+'/actions',{method:'POST',body});form.reset();},'Tratativa registrada.');}}>
     <Field label="Critério"><select name="rule">{d.rules.filter((r:string)=>r!=='AUD009').map((r:string)=><option key={r} value={r}>{rules[r]}</option>)}</select></Field>

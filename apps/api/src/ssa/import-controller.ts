@@ -111,6 +111,20 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     const {source,target}=parse(z.object({source:z.string().trim().min(1).max(160),target:z.string().trim().max(160)}),body);
     return setUnshippedAlias(actor,source,target);
   }
+  @Get('unshipped/runs')
+  async unshippedRuns(@Req() req:any){
+    const actor=towerAccess(req,'import');
+    const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
+    const runs=await db.$queryRaw<any[]>`SELECT id,filename,received_at,published_at,coverage,report->>'documents' AS documents,
+      jsonb_array_length(report->'errors') AS errors FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid ORDER BY received_at DESC LIMIT 20 OFFSET ${(page-1)*20}`;
+    return {runs};
+  }
+  @Get('unshipped/runs/:id')
+  async unshippedReport(@Req() req:any,@Param('id') run:string){
+    const actor=towerAccess(req,'import'),id=parse(uuid,run);
+    const [result]=await db.$queryRaw<any[]>`SELECT id,filename,hash,received_at,published_at,coverage,comparison,report FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND id=${id}::uuid`;
+    ensure(result,'Importação não localizada.');return result;
+  }
   @Get('unshipped/current')
   async unshippedCurrent(@Req() req:any){
     const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
