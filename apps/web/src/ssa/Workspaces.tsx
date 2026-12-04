@@ -10,14 +10,19 @@ import './workspaces.css';
 
 const distributionLink=(r:Row)=>root+'documentos?'+new URLSearchParams({distributionScope:'1',distributionDriver:r.driver,distributionVehicle:r.vehicle||'',distributionRegion:r.region||'',distributionTrip:r.trip||'',status:r.status,includeDelivered:'true'});
 
-const currency = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 export function Distribution(){
   const {params,set,page}=useFilters(),q=useRead('distribution?'+params);
-  return <><Head title="Gestão de distribuição" sub="Motoristas, veículos e documentos identificados na base Benner."/>
-    <p className="notice">Distribuído indica expedição para distribuição. A entrega só é contabilizada quando a fonte informa a confirmação de entrega.</p>
-    <Result q={q}>{d=><><div className="ssa-kpis">{[['drivers','Motoristas com documentos pendentes'],['vehicles','Veículos com documentos pendentes'],['documents','Documentos na população'],['volumes','Volumes na população'],['delivered','Entregas confirmadas'],['overdue','Documentos em atraso']].map(([k,label])=><article className="panel ssa-kpi" key={k}><span>{label}</span><strong>{number(d.summary[k])}</strong></article>)}</div>
-    <section className="panel"><div className="ssa-toolbar"><Field label="Motorista, placa, região ou viagem"><input value={params.get('q')||''} onChange={e=>set('q',e.target.value)}/></Field></div>
-    <Grid rows={d.items} sticky cols={[[ 'Motorista',r=><Link to={distributionLink(r)}>{r.driver}</Link>],['Veículo','vehicle'],['Região','region'],['Viagem',r=><Link to={distributionLink(r)}>{r.trip||'Sem viagem'}</Link>],['Status da base','status'],['Peso (kg)','weight'],...(['goodsValue','freight','taxes'].filter(key=>d.items.some((r:Row)=>key in r)).map((key,i)=>[['Mercadorias','Fretes','ICMS/ISS'][i],(r:Row)=>r[key]==null?'Dados incompletos':currency.format(Number(r[key]))] as [string,(r:Row)=>string])),['Documentos',r=><Link to={distributionLink(r)}>{number(r.documents)}</Link>],['Volumes','volumes'],['Entrega confirmada','delivered'],['Pendentes','pending'],['Vencidos','overdue'],['Hoje','today'],['Amanhã','tomorrow'],['Agendamentos','appointments'],['Ocorrências','occurrences']]}/><Pager total={d.total} page={page} size={d.pageSize} set={n=>set('page',String(n))}/></section></>}</Result></>;
+  return <div className="driver-deliveries"><Head title="Entregas por motorista" sub="Distribuição · Base Benner"/>
+    <Field label="Buscar motorista, placa, região ou viagem"><input type="search" value={params.get('q')||''} onChange={e=>set('q',e.target.value)}/></Field>
+    <Result q={q}>{d=><><div className="delivery-kpis">{[['drivers','Motoristas com pendências'],['pending','Documentos pendentes'],['overdue','Pendentes em atraso'],['delivered','Documentos com entrega confirmada']].map(([key,label])=><article key={key} className="panel"><span>{label}</span><strong>{number(d.summary[key])}</strong></article>)}</div>
+    <section aria-label="Entregas por motorista e viagem" className="delivery-routes">{d.items.map((row:Row)=><article className="panel" key={distributionLink(row)}>
+      <header><h2>{row.driver}</h2><span>{row.status}</span></header>
+      <p>{[row.vehicle, row.trip && 'Viagem '+row.trip, row.region].filter(Boolean).join(' · ')}</p>
+      <label>{number(row.delivered)} de {number(row.documents)} documentos com entrega confirmada
+        <progress value={row.delivered} max={row.documents}/></label>
+      <footer><span>{number(row.pending)} pendentes · <strong>{number(row.overdue)} em atraso</strong></span><Link to={distributionLink(row)}>Ver documentos</Link></footer>
+    </article>)}</section>{!d.items.length&&<p>Nenhuma entrega encontrada para esta consulta.</p>}
+    <Pager total={d.total} page={page} size={d.pageSize} set={n=>set('page',String(n))}/></>}</Result></div>;
 }
 export function CustomerWorkspace(){
   const {user}=usePortal(),{params,set,page}=useFilters(),q=useRead('customers?'+params),{run,busy}=useWrite();

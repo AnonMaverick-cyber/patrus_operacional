@@ -118,15 +118,15 @@
 .ops-shell .profile-name { display: none; }
 .ops-shell .shell-search-trigger { min-width: 260px; }
 .ops-shell .shell-search-trigger > span { display: block; }
-.ops-shell .shell-navigation .nav-group > p { display: none; }
-.ops-shell .shell-navigation .nav-group { margin-top: 8px; }
-.ops-shell .shell-navigation .shell-nav-section { border: 0; margin: 2px 0 2px 18px; padding-left: 6px; }
-.ops-shell .shell-navigation .ct-nav-links a { min-height: 40px; font-size: 12px; display: flex; align-items: center; }
-.ops-shell .shell-navigation .shell-nav-heading > a { min-height: 44px; }
-.ops-shell .ops-nav-section-heading { display: flex; align-items: center; gap: 4px; }
-.ops-shell .ops-nav-section-heading > a { min-width: 0; flex: 1; min-height: 40px; display: flex; align-items: center; padding: 8px; font-size: 12px; }
-.ops-shell .ops-nav-section-heading > button { flex: none; }
-.app.ops-shell .shell-navigation a.active { background: var(--brand-action); color: #fff; box-shadow: none; }
+.app .shell-navigation .nav-group > p { margin: 0; }
+.app .shell-navigation .nav-group { margin-top: 0; }
+.app .shell-navigation .shell-nav-section { border: 0; margin: 2px 0 2px 18px; padding-left: 6px; }
+.app .shell-navigation .ct-nav-links a { min-height: 40px; font-size: 12px; display: flex; align-items: center; }
+.app .shell-navigation .shell-nav-heading > a { min-height: 44px; }
+.app .ops-nav-section-heading { display: flex; align-items: center; gap: 4px; }
+.app .ops-nav-section-heading > a { min-width: 0; flex: 1; min-height: 40px; display: flex; align-items: center; padding: 8px; font-size: 12px; }
+.app .ops-nav-section-heading > button { flex: none; }
+.app.app .shell-navigation a.active { background: var(--brand-action); color: #fff; box-shadow: none; }
 .ops-shell-tools { position: relative; }
 .ops-shell-tools > summary { list-style: none; display: grid; place-items: center; width: 40px; height: 40px; cursor: pointer; border-radius: 7px; color: var(--muted); }
 .ops-shell-tools > summary::-webkit-details-marker { display: none; }
@@ -135,8 +135,8 @@
 .ops-shell-tools .shell-fullscreen { display: grid; }
 .ops-shell-tools .context-switcher { flex-basis: 100%; display: flex; }
 @media (min-width: 951px) {
-  .ops-shell:not(.collapsed) .sidebar { width: 224px; }
-  .ops-shell:not(.collapsed) .app-main { margin-left: 224px; }
+  .app:not(.collapsed) .sidebar { width: 264px; }
+  .app:not(.collapsed) .app-main { margin-left: 264px; }
 }
 @media (max-width: 1100px) {
   .ops-shell .header .shell-search-trigger { min-width: 40px; width: 40px; }
@@ -153,8 +153,8 @@
   .ops-shell .header .profile-button { padding: 3px; min-width: 40px; min-height: 44px; }
   .ops-shell .header .profile-button > svg { display: none; }
   .ops-shell .header .profile-button .avatar { width: 30px; height: 30px; }
-  .ops-shell .shell-navigation .shell-nav-toggle { min-width: 44px; min-height: 44px; }
-  .ops-shell .ops-nav-section-heading > a, .ops-shell .shell-navigation .ct-nav-links a { min-height: 44px; font-size: 13px; }
+  .app .shell-navigation .shell-nav-toggle { min-width: 44px; min-height: 44px; }
+  .app .ops-nav-section-heading > a, .app .shell-navigation .ct-nav-links a { min-height: 44px; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ops-shell .sidebar, .ops-shell .app-main { transition: none; }
@@ -162,3 +162,57 @@
 
 .ops-shell .header .ops-shell-tools .icon-button { display:flex; align-items:center; justify-content:flex-start; gap:10px; width:100%; min-width:0; padding:8px; min-height:40px; }
 .ops-shell-tools .icon-button::after { content:attr(aria-label); font-size:12px; }
+
+.sidebar .shell-nav-module { --nav-accent: #8bc7ff; }
+.sidebar [data-module="operational"] { --nav-accent: #ff91a5; }
+.sidebar [data-module="pallets"], .sidebar [data-section="Pátio e armazém"] { --nav-accent: #ffc274; }
+.sidebar [data-module="integrations"], .sidebar [data-section="Torre de controle"] { --nav-accent: #72dfd5; }
+.sidebar [data-module="intelligence"], .sidebar [data-section="Documentos e prazos"] { --nav-accent: #c7adff; }
+.sidebar [data-section="Visão geral"] { --nav-accent: #8bc7ff; }
+.sidebar .shell-nav-heading > a svg { color: var(--nav-accent); }
+.sidebar .shell-navigation .shell-nav-section {
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--nav-accent) 55%, transparent);
+}
+.sidebar .shell-navigation :is(.shell-section-toggle, .ops-nav-section-heading > a):not(.active) {
+  color: var(--nav-accent);
+  background: color-mix(in srgb, var(--nav-accent) 8%, transparent);
+  border-radius: 5px;
+}
+.app .sidebar .shell-navigation a.active {
+  color: white;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--nav-accent) 28%, #182337), #283349);
+  box-shadow: inset 3px 0 var(--nav-accent);
+}
+.sidebar .shell-navigation :is(a, button):focus-visible {
+  outline: 2px solid var(--nav-accent);
+  outline-offset: -2px;
+}
+
+.app .sidebar {
+  background: linear-gradient(160deg, #253e60, #192c47 40%, #101f34);
+}
+.app .sidebar .shell-navigation {
+  scrollbar-gutter: stable;
+  gap: 12px;
+}
+.app .sidebar .shell-navigation .shell-nav-section {
+  margin: 3px 0 3px 10px;
+  padding-left: 8px;
+  border-left: 0;
+}
+.app .sidebar .ops-nav-section-heading {
+  background: color-mix(in srgb, var(--nav-accent) 15%, #1b304c);
+  border-radius: 7px;
+}
+.app .sidebar .ops-nav-section-heading > a:not(.active) {
+  background: transparent;
+}
+.app .sidebar .shell-navigation .ct-nav-links {
+  margin-left: 0;
+  border: 0;
+}
+.app .sidebar .shell-navigation a[aria-current="page"] {
+  background: #aa1743;
+  color: white;
+  box-shadow: inset 3px 0 #ffac73;
+}

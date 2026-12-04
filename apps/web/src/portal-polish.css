@@ -450,3 +450,9 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
   .login .restricted { margin-top: 1.25rem; padding: 1rem 0 0; }
   .login .login-bottom { margin: 0; text-align: center; }
 }
+
+.module-subnav a[aria-current] {
+  font-weight: 700;
+  background: color-mix(in srgb,var(--accent-text) 14%,var(--surface));
+  box-shadow: inset 0 -2px var(--accent-text);
+}

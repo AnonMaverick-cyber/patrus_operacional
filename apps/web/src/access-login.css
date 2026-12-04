@@ -1,0 +1,116 @@
+.patrus-access {
+  --access-red: #cc0033;
+  --access-dark: #a8002a;
+  --access-paper: #fff7f6;
+  --access-ink: #172033;
+  --access-muted: #536176;
+  --access-line: #dce2ea;
+  --access-yellow: #ffd12e;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  color: var(--access-ink);
+  background: var(--access-paper);
+}
+.access-frame {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+.access-mast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 12px clamp(24px, 4.5vw, 96px);
+  border-bottom: 1px solid var(--access-line);
+  overflow: hidden;
+}
+.access-mast::after {
+  content: "";
+  position: absolute;
+  inset: 0 -32px 0 auto;
+  width: clamp(70px, 10vw, 156px);
+  transform: skew(-32deg);
+  border-left: 8px solid var(--access-yellow);
+  background: linear-gradient(90deg, white 0 5px, var(--access-red) 5px, var(--access-dark));
+}
+.access-logo { display: block; position: relative; overflow: hidden; width: 128px; aspect-ratio: 168/64; }
+.access-logo img { position: absolute; width: 170%; max-width: none; height: auto; left: -35%; top: -56%; }
+.access-scene {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(410px, 40%, 760px);
+}
+.access-story {
+  display: flex;
+  align-items: end;
+  padding: clamp(24px, 4.5vw, 96px);
+  color: white;
+  background: linear-gradient(0deg, #300b20fa, #300b2099 32%, transparent 65%),
+    url('/patrus-terminal-1280.webp') center / cover no-repeat #495460;
+}
+.access-story h2 { margin: 12px 0; color: white; font-size: clamp(36px, 4.3vw, 64px); line-height: 1; letter-spacing: -.055em; }
+.access-story p { max-width: 35ch; margin: 0; font-size: clamp(15px,1.25vw,19px); line-height: 1.5; }
+.access-story h2 span { color: var(--access-yellow); }
+.access-rule { display: block; width: 48px; height: 4px; background: var(--access-yellow); }
+.access-panel { width: 100%; max-width: none; margin: 0; padding: clamp(24px,3vw,46px); align-self: center; }
+.access-card { max-width: 458px; margin-inline: auto; padding: clamp(24px,2.8vw,42px); border-radius: 18px; background: white; box-shadow: 0 6px 30px #101b2b28; }
+.access-card h1 { color: var(--access-dark); margin: 0 0 8px; font-size: clamp(26px,2.4vw,36px); letter-spacing: -.045em; line-height: 1.12; }
+.access-intro { color: var(--access-muted); margin: 0 0 22px; line-height: 1.5; }
+.access-card .field { margin: 0 0 14px; }
+.access-card .field-label { color: var(--access-ink); margin-bottom: 6px; }
+.access-card input { width: 100%; min-width: 0; min-height: 46px; font-size: 16px; border: 1px solid #a4afbd; border-radius: 9px; color: var(--access-ink); background: white; }
+.access-input { position: relative; }
+.access-input > svg { position: absolute; top: 50%; left: 13px; transform: translateY(-50%); color: var(--access-muted); pointer-events: none; }
+.access-input input { padding: 10px 46px 10px 40px; }
+.access-input button { position: absolute; inset: 1px 1px 1px auto; width: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--access-muted); cursor: pointer; }
+.access-card input:not(:placeholder-shown) { border-color: #8190a3; }
+.access-card input:focus-visible { outline: 2px solid var(--access-red); outline-offset: 2px; }
+.access-card input[aria-invalid=true] { border-color: var(--access-red); }
+.access-card input:disabled { background: var(--access-paper); }
+.access-card .forgot { display: block; margin: -6px 0 6px auto; min-height: 44px; font-size: 13px; color: var(--access-dark); }
+.access-card .button, .access-secondary { min-height: 46px; width: 100%; justify-content: center; gap: 10px; border-radius: 9px; }
+.access-card .button { background: linear-gradient(110deg, #dc003b, var(--access-red) 55%, var(--access-dark)); color: white; box-shadow: 0 4px 12px #cc003327; }
+.access-card .button:hover { background: var(--access-dark); }
+.access-secondary { margin-top: 10px; display: flex; align-items: center; border: 1px solid #c8a6af; background: white; color: var(--access-dark); font-weight: 650; cursor: pointer; }
+.access-secondary:hover { background: #fff6f8; }
+.access-notice { display: flex; align-items: center; gap: 12px; background: var(--access-paper); padding: 12px; margin-top: 18px; border-radius: 8px; color: var(--access-muted); font-size: 12px; line-height: 1.5; }
+.access-notice svg { flex: none; color: var(--access-dark); }
+.access-features { display: flex; justify-content: space-evenly; padding: 18px; background: linear-gradient(105deg, var(--access-dark), var(--access-red)); color: white; }
+.access-features span { flex: 1; display: flex; justify-content: center; align-items: center; gap: 10px; font-weight: 600; }
+.access-features span + span { border-left: 1px solid #ffffff55; }
+.access-features svg { color: var(--access-yellow); }
+.access-footer { padding: 16px; text-align: center; font-size: 12px; color: var(--access-muted); }
+@media (min-width: 768px) and (orientation: landscape) {
+  .access-panel { padding: clamp(24px, 4vw, 76px); }
+  .access-card { max-width: 480px; padding: 0; border-radius: 0; box-shadow: none; }
+  .access-card h1 { font-size: clamp(30px, 2.7vw, 44px); }
+  .access-intro { max-width: 42ch; font-size: 15px; margin-bottom: clamp(20px, 3vh, 32px); }
+  .access-card .field-label { font-size: 14px; }
+  .access-footer { padding: 9px 16px; }
+}
+@media (min-width: 768px) and (orientation: landscape) and (max-height: 800px) {
+  .access-mast { padding-block: 8px; }
+  .access-features { padding-block: 10px; }
+  .access-panel { padding-block: 18px; }
+  .access-card .field { margin-bottom: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .access-frame { animation: access-appear .18s ease-out; }
+  @keyframes access-appear { from { opacity: .55; transform: translateY(4px); } }
+}
+@media (max-width: 767px), (orientation: portrait) {
+  .access-frame { background: var(--access-paper); }
+  .access-mast { background: white; padding: 12px max(20px,calc((100% - 516px)/2)); }
+  .access-mast .access-logo { width: 98px; }
+  .access-scene { display: block; background: none; }
+  .access-story { min-height: clamp(136px,25vw,244px); padding: 20px max(24px,calc((100% - 516px)/2)) 42px; background: linear-gradient(0deg,#300b20fa,#300b2099 50%,transparent), url('/patrus-terminal-640.webp') center 55% / cover; }
+  .access-story h2 { font-size: clamp(26px,5vw,42px); margin: 8px 0 0; }
+  .access-story p,.access-features { display: none; }
+  .access-panel { position: relative; margin: -22px auto 0; padding: 0 clamp(16px,4vw,24px); }
+  .access-card { max-width: 580px; padding: clamp(20px,4vw,32px); box-shadow: 0 6px 24px #1720330d; }
+  .access-footer { padding-bottom: max(20px,env(safe-area-inset-bottom)); }
+}

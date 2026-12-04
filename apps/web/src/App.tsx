@@ -11,7 +11,10 @@ import {
   PanelLeftOpen,
   Search,
   ChevronDown,
-  MapPin,
+  Truck,
+  Workflow,
+  UserRound,
+  UserRoundPlus,
   Sun,
   Moon,
   Eye,
@@ -72,6 +75,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
   const [requesting, setRequesting] = useState(false);
   const [received, setReceived] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   const [errors,setErrors]=useState<{username?:string;password?:string;code?:string}>({});
   const submitting=useRef(false);
   const { toast } = useFeedback();
@@ -84,7 +88,7 @@ function Login({ onLogin }: { onLogin: () => void }) {
     const password=String(values.get('password')||'');
     const code=String(values.get('code')||'');
     const validation={
-      username:username?undefined:'Informe seu usuário.',
+      username:username?undefined:'Informe seu usuário ou e-mail.',
       password:password?undefined:'Informe sua senha.',
       code:mfaRequired&&!/^\d{6}$/.test(code)?'Informe os seis dígitos do autenticador.':undefined,
     };
@@ -106,22 +110,18 @@ function Login({ onLogin }: { onLogin: () => void }) {
     }
   };
   return (
-    <div className="login">
-      <section className="login-story">
-        <div className="login-story-text">
-          <p className="login-story-title">Portal Operacional</p>
-          <p>Acompanhe viagens, vencimentos e movimentações da Patrus Transportes.</p>
-        </div>
-        <div className="login-story-footer">
-          <span>
-            <MapPin size={16} /> SSA · Salvador, Bahia
-          </span>
-        </div>
-      </section>
-      <main className="login-panel">
-        <div className="login-form">
-          <div className="login-wordmark"><img src="/patrus-logo.png" width={630} height={290} alt="Patrus Transportes" /></div>
+    <div className="patrus-access">
+      <div className="access-frame">
+        <header className="access-mast"><span className="access-logo"><img src="/patrus-logo.webp" alt="Patrus Transportes"/></span></header>
+        <div className="access-scene">
+          <section className="access-story">
+            <div><span className="access-rule" aria-hidden="true"/><h2>Portal <span>Operacional</span></h2>
+            <p>Gestão e operação logística com mais agilidade, segurança e eficiência.</p></div>
+          </section>
+      <main className="access-panel">
+        <div className="access-card">
           <h1>{reset ? 'Recupere seu acesso' : requesting ? 'Solicitar acesso' : 'Acesse sua conta'}</h1>
+          {!reset && !requesting && <p className="access-intro">Entre com suas credenciais para acessar o Portal Operacional.</p>}
           {reset && <p>Defina uma nova senha para sua conta.</p>}
           {reset ? (
             <PasswordForm reset={reset} />
@@ -146,7 +146,6 @@ function Login({ onLogin }: { onLogin: () => void }) {
               {[
                 ['name','Nome completo','name'], ['email','E-mail corporativo','email'],
                 ['registration','Matrícula','off'], ['branchCode','Código da filial','off'],
-                ['position','Cargo','organization-title'], ['department','Setor','off'],
               ].map(([name,label,autoComplete]) => <Field key={name} label={label}><input name={name}
                 type={name === 'email' ? 'email' : 'text'} autoComplete={autoComplete}
                 required maxLength={name === 'email' ? 200 : 120} placeholder={name === 'branchCode' ? 'Ex.: SSA' : undefined}/></Field>)}
@@ -159,32 +158,38 @@ function Login({ onLogin }: { onLogin: () => void }) {
           ) : (
             <form key="login" onSubmit={submit} noValidate>
               <Field label="Usuário ou e-mail corporativo" error={errors.username}>
-                <input
+                <div className="access-input"><UserRound size={17} aria-hidden="true"/><input
                   name="username"
                   required
                   autoComplete="username"
-                  placeholder="seu.nome"
-                  autoFocus
-                />
+                  placeholder="Seu usuário ou e-mail"
+                  disabled={busy}
+                /></div>
               </Field>
               <Field label="Senha" error={errors.password}>
-                <div className="password-input">
+                <div className="access-input"><LockKeyhole size={17} aria-hidden="true"/>
                   <input
                     name="password"
                     required
                     type={visible ? 'text' : 'password'}
                     autoComplete="current-password"
                     placeholder="Digite sua senha"
+                    disabled={busy}
+                    onKeyDown={e=>setCapsLock(e.getModifierState('CapsLock'))}
+                    onKeyUp={e=>setCapsLock(e.getModifierState('CapsLock'))}
+                    onBlur={()=>setCapsLock(false)}
                   />
                   <button
                     type="button"
                     aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-pressed={visible}
                     onClick={() => setVisible(!visible)}
                   >
                     {visible ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
               </Field>
+              {capsLock && <small role="status">Caps Lock ativado.</small>}
               {mfaRequired && (
                 <Field label="Código do autenticador" error={errors.code}>
                   <input
@@ -202,13 +207,13 @@ function Login({ onLogin }: { onLogin: () => void }) {
                 Esqueci minha senha
               </button>
               <Button className="full" busy={busy} type="submit">
-                Entrar no portal <ArrowRight size={17} />
+                {busy ? 'Entrando...' : <><ArrowRight size={17} />Entrar no portal</>}
               </Button>
             </form>
           )}
-          {!reset && !requesting && <button type="button" className="access-trigger" onClick={() => { setReceived(false); setRequesting(true); }}>Solicitar acesso</button>}
+          {!reset && !requesting && <button type="button" className="access-secondary" disabled={busy} onClick={() => { setReceived(false); setRequesting(true); }}><UserRoundPlus size={17}/>Solicitar acesso</button>}
           {received && <p role="status">Solicitação recebida. Após a aprovação, entre com seu e-mail e senha.</p>}
-          <div className="restricted">
+          <div className="access-notice">
             <LockKeyhole size={17} />
             <span>
               Ambiente corporativo de acesso restrito.
@@ -217,10 +222,11 @@ function Login({ onLogin }: { onLogin: () => void }) {
             </span>
           </div>
         </div>
-        <div className="login-bottom">
-          Patrus Transportes <span>•</span> Filial SSA — Salvador
-        </div>
       </main>
+        </div>
+        <div className="access-features"><span><Truck/>Operações logísticas</span><span><Workflow/>Acompanhamento de processos</span><span><ShieldCheck/>Ambiente seguro</span></div>
+      </div>
+      <footer className="access-footer">Patrus Transportes • Filial SSA — Salvador</footer>
       {recover && (
         <Modal
           title="Recuperar acesso"
@@ -450,7 +456,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
             {!sidebarCollapsed && online&&<span className="workspace-dot" title="Ambiente conectado" />}
           </div>
           {mobileOpen&&<div className="shell-mobile-branch"><ContextSwitcher/></div>}
-          <ShellNavigation focused={dashboardMode} modules={available} current={current} pathname={resolvedPath} collapsed={sidebarCollapsed} closed={closedGroups} setClosed={value=>{setClosedGroups(value);persistPreference({navigationGroups:value});}}/>
+          <ShellNavigation focused modules={available} current={current} pathname={resolvedPath} collapsed={sidebarCollapsed} closed={closedGroups} setClosed={value=>{setClosedGroups(value);persistPreference({navigationGroups:value});}}/>
           <div className="sidebar-foot">
             <div className="sidebar-help">
               <ShieldCheck size={17} />

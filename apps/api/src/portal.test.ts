@@ -218,7 +218,7 @@ it('protege e confirma o reset das bases operacionais', async () => {
 });
 it('libera o cadastro solicitado somente após aprovação administrativa', async () => {
   const email = 'novo' + Date.now() + '@patrus.com.br';
-  const profile = { email, name: 'Colaborador novo', registration: '123', department: 'Operação', position: 'Conferente' };
+  const profile = { email, name: 'Colaborador novo', registration: '123' };
   const request = await http('/auth/request-access', { ...profile, branchCode: branch.code, password: secret, role: 'SUPERADMIN' });
   expect(request.response.ok).toBe(true);
   const account = await db.user.findUniqueOrThrow({ where: { email } });

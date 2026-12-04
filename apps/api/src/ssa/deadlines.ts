@@ -146,6 +146,12 @@ export function conditions(q:any) {
     else if(q.treatment==='active')and.push(sql`treatment IN ('awaiting_appointment','awaiting_client','awaiting_resolution','action_taken')`);
     else and.push(sql`treatment=${String(q.treatment)}`);
   }
+  if(q.otherStatuses){
+    let leaders:unknown;
+    try { leaders=JSON.parse(String(q.otherStatuses)); } catch { throw new BadRequestException('Seleção de status inválida.'); }
+    if(!Array.isArray(leaders)||leaders.length!==5||leaders.some(value=>typeof value!=='string'))throw new BadRequestException('Seleção de status inválida.');
+    and.push(sql`coalesce(status,'') NOT IN (${Prisma.join(leaders)})`);
+  }
   if(q.status) and.push(sql`status=${String(q.status)}`);
   if(q.branch) and.push(sql`branch=${String(q.branch)}`);
   if(q.type) and.push(sql`type=${String(q.type)}`);

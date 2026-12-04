@@ -74,7 +74,7 @@ export class AuthController {
     rateLimit('request-access:' + req.ip, 8);
     const field = z.string().trim().min(1).max(120);
     const { branchCode, password, email, ...profile } = parse(z.object({
-      name: field.min(3), registration: field, position: field, department: field,
+      name: field.min(3), registration: field, position: field.optional(), department: field.optional().default(''),
       email: z.email().max(200).transform(value => value.toLowerCase()),
       branchCode: field, password: z.string().max(128),
     }), input);

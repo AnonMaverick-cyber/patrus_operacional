@@ -93,19 +93,72 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
 
 test('login e solicitação de acesso cabem em retrato e paisagem', async ({ page }) => {
   await page.goto('/');
-  for (const [width, height] of [[320,568],[844,390],[1076,1788],[1440,900]]) {
+  for (const [width, height] of [[320,568],[360,800],[390,844],[768,1024],[844,390],[1024,768],[1076,1788],[1366,768],[1440,900],[1920,1080]]) {
     await page.setViewportSize({ width, height });
     await page.getByRole('button', { name: 'Solicitar acesso' }).click();
     await expect(page.getByLabel('Matrícula')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.getByRole('button', { name: 'Voltar ao login' }).click();
     await expect(page.getByLabel('Usuário ou e-mail corporativo')).toBeVisible();
+    const frame = await page.locator('.access-frame').boundingBox();
+    expect(frame!.x).toBe(0);
+    expect(frame!.width).toBe(width);
+    if (width >= 1024 && width > height) {
+      expect(frame!.y).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+      const story = await page.locator('.access-story').boundingBox();
+      const card = await page.locator('.access-card').boundingBox();
+      expect(card!.x).toBeGreaterThanOrEqual(story!.x + story!.width);
+    }
+    if (width === 390 || width === 1920) {
+      await page.screenshot({ path: `.local/responsive/login-${width}x${height}.png` });
+    }
     if (height > width) {
-      const header = await page.locator('.login-story').boundingBox();
-      const card = await page.locator('.login-form').boundingBox();
+      const header = await page.locator('.access-story').boundingBox();
+      const card = await page.locator('.access-card').boundingBox();
       expect(card!.y).toBeLessThanOrEqual(header!.y + header!.height);
-      expect((await page.locator('.login-panel').boundingBox())!.width).toBe(width);
+      expect((await page.locator('.access-panel').boundingBox())!.width).toBe(width);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+});
+
+test('credenciais, teclado, feedback de conexão e recuperação', async ({ page }) => {
+  await page.goto('/');
+  const user = page.getByLabel('Usuário ou e-mail corporativo');
+  const password = page.getByLabel('Senha', { exact: true });
+  await page.getByRole('button', { name: 'Entrar no portal' }).click();
+  await expect(user).toBeFocused();
+  await expect(page.getByText('Informe sua senha.')).toBeVisible();
+  await user.fill('usuario.inexistente');
+  await user.press('Tab');
+  await expect(password).toBeFocused();
+  await password.fill('Invalida!12345');
+  await page.getByRole('button', { name: 'Mostrar senha' }).click();
+  await expect(password).toHaveAttribute('type','text');
+  await page.getByRole('button', { name: 'Ocultar senha' }).click();
+  await expect(password).toHaveAttribute('type','password');
+  const invalid = page.waitForResponse(r => r.url().endsWith('/api/auth/login'));
+  await password.press('Enter');
+  expect((await invalid).status()).toBe(401);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/auth/login', async route => { await gate; await route.abort(); });
+  await password.press('Enter');
+  await expect(page.getByRole('button',{name:'Entrando...'})).toBeDisabled();
+  release();
+  await expect(page.getByText('Não foi possível conectar ao servidor. Tente novamente.')).toBeVisible();
+  await page.unroute('**/api/auth/login');
+  await page.getByRole('button',{name:'Esqueci minha senha'}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('E-mail corporativo').fill('inexistente@patrus.com.br');
+  const recovery = page.waitForResponse(r => r.url().endsWith('/api/auth/recover'));
+  await dialog.getByRole('button',{name:'Solicitar recuperação'}).click();
+  expect((await recovery).ok()).toBeTruthy();
+  await expect(dialog).toHaveCount(0);
+  const account = JSON.parse(fs.readFileSync(accountPath,'utf8'));
+  await user.fill(account.username);
+  await password.fill(account.password);
+  await password.press('Enter');
+  await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
 });

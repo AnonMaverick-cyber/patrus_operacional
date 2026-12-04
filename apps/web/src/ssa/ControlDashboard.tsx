@@ -6,7 +6,7 @@ import { useMediaQuery } from '../layout/useMediaQuery';
 import { Imports } from './Imports';
 import { Button, Modal, useFeedback } from '../ui';
 import { usePortal } from '../App';
-import { Result, root, stamp, useRead, type Row } from './common';
+import { Bucket, Pager, dayLabel, display, Result, root, stamp, useRead, type Row } from './common';
 import { ArrivalCell, FinalDistanceCell, LocationCell } from './TowerVisuals';
 import { offsetDay, planningDays, shortDay, weekday } from './tower-dates';
 import { OfflineTrackingMap } from './OfflineTrackingMap';
@@ -37,12 +37,55 @@ function Priority({ value }: { value: string }) {
   return <span className={'ops-priority ' + priorityClass(value)}>{value || '—'}{priorityLabels[value] && ' · ' + priorityLabels[value]}</span>;
 }
 
+type DocumentSelection = { query: string; label: string };
+
+function documentType(type: string) {
+  if (type === 'CT-e') return 'Conhecimento de Transporte Eletrônico';
+  if (type === 'RPS') return 'Recibo Provisório de Serviços';
+  return type || 'Tipo não informado';
+}
+
+function PopupDocumentDetails({ doc }: { doc: Row }) {
+  const query = useRead('documents/' + encodeURIComponent(doc.id));
+  return <Result q={query}>{data => <dl className="ops-document-fields">
+    {(data.fields || []).filter((field: Row) => field.value != null && field.value !== '').map((field: Row) =>
+      <div key={field.column}><dt>{field.label}</dt><dd>{display(field.value)}</dd></div>)}
+  </dl>}</Result>;
+}
+
+function DocumentPopup({ selection, onClose }: { selection: DocumentSelection; onClose: () => void }) {
+  const [page, setPage] = useState(1);
+  const [selected, select] = useState<Row | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selected) back.current?.focus();
+    else opener.current?.focus();
+  }, [selected]);
+  const query = useRead('documents?' + selection.query + '&pageSize=12&page=' + page);
+  return <Modal wide title={selected ? [selected.type, selected.number].filter(Boolean).join(' ') : 'Documentos em aberto'} subtitle={selected ? documentType(selected.type) : selection.label} onClose={onClose}>
+    {selected && <><button type="button" className="ops-doc-back" ref={back} onClick={() => select(null)}>← Voltar à lista</button>
+      <PopupDocumentDetails doc={selected}/></>}
+    <div hidden={!!selected}><Result q={query}>{data => <>
+      {data.items.length ? <ul className="ops-document-cards">{data.items.map((doc: Row) => <li key={doc.id}>
+        <header><strong><FileText size={16} aria-hidden="true"/> {doc.type} {doc.number}</strong><Bucket v={doc.bucket}/></header>
+        <p>{documentType(doc.type)}</p>
+        <dl>{Object.entries({'Status': doc.status, 'Previsão': dayLabel(doc.due), 'Volumes': number(doc.volumes), 'Prioridade': priorityLabels[doc.priority], 'Destino': doc.city, 'Viagem': doc.trip}).map(([label, value]) =>
+          <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+        <button type="button" className="ops-doc-open" aria-label={'Ver detalhes de ' + [doc.type, doc.number].filter(Boolean).join(' ')} onClick={event => { opener.current = event.currentTarget; select(doc); }}>Ver detalhes <ArrowRight size={15}/></button>
+      </li>)}</ul> : <p>Nenhum documento em aberto para esta seleção.</p>}
+      <Pager page={page} size={data.pageSize || 12} total={data.total} set={setPage}/>
+    </>}</Result></div>
+  </Modal>;
+}
+
 function StatusRanking({ rows, total, unit }: { rows: Row[]; total: number; unit: string }) {
+  const [documents, setDocuments] = useState<DocumentSelection | null>(null);
   const sorted = [...rows].sort((a, b) => Number(b.value) - Number(a.value));
   const unitLabel = unit === 'documents' ? 'documentos' : 'volumes';
-  const slices = sorted.map((row, index) => ({ label: row.label || 'Sem status', value: Number(row.value), color: colors[index % colors.length] }));
+  const slices = sorted.map((row, index) => ({ label: row.label || 'Sem status', query: (row.label ? 'filter=open&status=' + encodeURIComponent(row.label) : 'filter=noStatus'), value: Number(row.value), color: colors[index % colors.length] }));
   const leaders = slices.slice(0, 5);
-  if (slices.length > 5) leaders.push({ label: 'Demais status', value: slices.slice(5).reduce((sum, item) => sum + item.value, 0), color: 'var(--muted)' });
+  if (slices.length > 5) leaders.push({ label: 'Demais status', query: 'filter=open&otherStatuses=' + encodeURIComponent(JSON.stringify(sorted.slice(0, 5).map(row => row.label || ''))), value: slices.slice(5).reduce((sum, item) => sum + item.value, 0), color: 'var(--muted)' });
   let end = 0;
   const stops = leaders.map(item => {
     const start = end;
@@ -50,15 +93,14 @@ function StatusRanking({ rows, total, unit }: { rows: Row[]; total: number; unit
     return item.color + ' ' + start + '% ' + end + '%';
   });
   return <div className="ops-ranking status-ranking">
+    {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
     <div className="ops-status-overview">
       <div className="benner-participation">
-        <div className="benner-ring" role="img" aria-label={'Distribuição dos ' + unitLabel + ' por status. ' + slices.map(item => item.label + ': ' + number(item.value) + ' (' + percent.format(total ? item.value / total : 0) + ')').join('. ')} style={{ background: total ? 'conic-gradient(' + stops.join(',') + ')' : 'var(--soft)' }}>
-          <span><strong>{number(total)}</strong>{unitLabel}</span>
+        <div className="benner-ring" role="img" aria-label={'Distribuição dos ' + number(total) + ' ' + unitLabel + ' por status. ' + slices.map(item => item.label + ': ' + number(item.value) + ' (' + percent.format(total ? item.value / total : 0) + ')').join('. ')} style={{ background: total ? 'conic-gradient(' + stops.join(',') + ')' : 'var(--soft)' }}>
+          <span><strong>{number(total)}</strong></span>
         </div>
-        <div><h3>Participação por status</h3>{leaders.map(item => <div className="benner-share" key={item.label}>
-          <span>{item.label}</span><i aria-hidden="true"><b style={{ width: (total ? item.value / total * 100 : 0) + '%', background: item.color }}/></i>
-          <strong>{percent.format(total ? item.value / total : 0)}</strong>
-        </div>)}</div>
+        <div><h3>Participação por status · {unitLabel}</h3>{leaders.map(item => <button type="button" aria-haspopup="dialog" key={item.query} onClick={() => setDocuments(item)} className="benner-share" aria-label={'Ver documentos: ' + item.label}><span><i aria-hidden="true" style={{ background: item.color }}/>{item.label}</span>
+          <strong>{percent.format(total ? item.value / total : 0)}</strong></button>)}</div>
       </div>
     </div>
   </div>;
@@ -74,13 +116,26 @@ function locationTotals(rows: Row[]) {
   return { inSsa, outside, unknown, positionTotal };
 }
 
+const branchColors: Record<string, string> = { SAO: '#e67700', FEC: '#008579', CPQ: '#8c4fd0', VIX: '#c54080' };
+
+function branchColor(label: string) {
+  const code = label.split(/\s+[-–—]\s+/).at(-1)?.split('/')[0].trim().toUpperCase() || label;
+  if (branchColors[code]) return branchColors[code];
+  const hash = Array.from(code).reduce((value, letter) => (Math.imul(value, 31) + letter.charCodeAt(0)) >>> 0, 0);
+  return 'hsl(' + hash % 360 + ' 68% 44%)';
+}
 function BranchLocations({ rows, totals }: { rows: Row[]; totals: ReturnType<typeof locationTotals> }) {
-  const { inSsa, outside, unknown, positionTotal } = totals;
-  const slices = [{ label: 'Em SSA', value: inSsa, color: 'var(--info)' }, { label: 'Outras filiais', value: outside, color: 'var(--orange)' }];
-  if (unknown > 0) slices.push({ label: 'Filial não informada', value: unknown, color: 'var(--muted)' });
-  const leaders = rows.filter(row => row.label && !isSsa(row.label) && Number(row.value) > 0)
-    .sort((a, b) => Number(b.value) - Number(a.value)).slice(0, 4);
-  const unknownPath = root + 'armazem?' + new URLSearchParams({ filter: 'open', currentBranches: '[""]' });
+  const { inSsa, unknown, positionTotal } = totals;
+  const branchPath = (label: string) => root + 'armazem?' + new URLSearchParams({ filter: 'open', currentBranches: JSON.stringify([label]) });
+  const branches = rows.filter(row => row.label && !isSsa(row.label) && Number(row.value) > 0)
+    .map(row => ({ label: String(row.label), value: Number(row.value), color: branchColor(row.label), path: branchPath(row.label) }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'pt-BR'));
+  const [expanded, setExpanded] = useState(false);
+  const slices = [{ label: 'Em SSA', value: inSsa, color: 'var(--info)', path: root + 'documentos?filter=ssa' }, ...branches];
+  if (unknown > 0) slices.push({ label: 'Filial não informada', value: unknown, color: 'var(--muted)', path: branchPath('') });
+  const legendItem = (slice: typeof slices[number]) => <Link key={slice.label} to={slice.path}>
+    <i aria-hidden="true" style={{background:slice.color}}/><span>{slice.label}</span><strong>{number(slice.value)}</strong>
+  </Link>;
   return <section className="panel ops-location">
     <PanelTitle icon={Warehouse} title="Localização informada no Benner"/>
     <div className="location-chart">
@@ -92,22 +147,18 @@ function BranchLocations({ rows, totals }: { rows: Row[]; totals: ReturnType<typ
           return slice.value > 0 && <circle key={slice.label} cx="60" cy="60" r="48" fill="none" stroke={slice.color} strokeWidth="12"
             pathLength="100" strokeDasharray={share + ' ' + (100-share)} strokeDashoffset={-offset} transform="rotate(-90 60 60)"/>;
         })}
-        <text x="60" y="59" textAnchor="middle" className="location-chart-number">{positionTotal ? percent.format(inSsa / positionTotal) : '—'}</text>
-        <text x="60" y="75" textAnchor="middle" className="location-chart-caption">em SSA</text>
+        <text x="60" y="60" dominantBaseline="central" textAnchor="middle" className="location-chart-number">{positionTotal ? percent.format(inSsa / positionTotal) : '—'}</text>
       </svg>
-      <div className="location-key">{slices.map((slice,index) => <Link key={slice.label}
-        to={[root + 'documentos?filter=ssa', root + 'documentos?filter=otherBranch', unknownPath][index]}>
-        <i aria-hidden="true" style={{background:slice.color}}/><span>{slice.label}</span><strong>{number(slice.value)}</strong>
-      </Link>)}</div>
+      <div className="location-key">
+        <div className="location-columns" aria-hidden="true"><span>Filial</span><span>Documentos</span></div>
+        <div className="location-list" data-expanded={expanded}>
+          {(expanded ? slices : slices.slice(0, 5)).map(legendItem)}
+        </div>
+        {slices.length > 5 && <button className="location-toggle" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Mostrar menos' : 'Ver mais ' + number(slices.length - 5)}
+        </button>}
+      </div>
     </div>
-    {leaders.length > 0 && <section className="branch-leaders" aria-label="Principais filiais fora de SSA">
-      <h3>Principais filiais fora de SSA</h3>
-      <ol>{leaders.map(row => <li key={row.label}>
-        <span>{row.label}</span>
-        <i aria-hidden="true"><i style={{width: Number(row.value) / Number(leaders[0].value) * 100 + '%'}}/></i>
-        <strong>{number(row.value)} <small>docs.</small></strong>
-      </li>)}</ol>
-    </section>}
     {!rows.length && <p className="ops-empty">Nenhuma posição informada.</p>}
     <Link className="ops-panel-footer" to={root + 'armazem'}>Consultar presença física<ArrowRight size={15}/></Link>
   </section>;
@@ -137,15 +188,22 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   const tripTotal = (row: Row) => days.reduce((sum, day) => sum + Number(row.byDate?.[day.date]?.docs || 0), 0);
   const periodTotal = dailyTotals.reduce((sum, count) => sum + count, 0);
   const choose = (value: string) => { setFilter(value); setExpanded(null); };
-  const dateLink = (row: Row, day: typeof days[number]) => <Link
-    className={row.byDate?.[day.date]?.docs ? 'has-docs' : ''}
-    aria-label={day.label + ' ' + shortDay(day.date) + ' · viagem ' + row.trip}
-    to={root + 'documentos?' + new URLSearchParams({ trip: row.trip, filter: 'open', dueDate: day.date }) + (scope ? '&'+scope : '')}>
-    {number(row.byDate?.[day.date]?.docs || 0)}<span className="ops-docs-unit"> docs.</span>
-  </Link>;
+  const [documents, setDocuments] = useState<DocumentSelection | null>(null);
+  const dateButton = (row: Row, day: typeof days[number]) => {
+    const count = row.byDate?.[day.date]?.docs || 0;
+    if (!count) return <span>0</span>;
+    const label = 'Viagem ' + row.trip + ' · ' + dayLabel(day.date);
+    const params = new URLSearchParams(scope);
+    params.set('trip', row.trip);
+    params.set('filter', 'open');
+    params.set('dueDate', day.date);
+    return <button type="button" className="has-docs" aria-haspopup="dialog" aria-label={'Ver documentos · ' + label}
+      onClick={() => setDocuments({ label, query: params.toString() })}>{number(count)}<span className="ops-docs-unit"> docs.</span></button>;
+  };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
   const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
+    {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
     <div className="ops-fleet-tools">
       <label className="ops-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa da carreta" value={search} onChange={event => setSearch(event.target.value)}/></label>
       <div className="ops-fleet-filters">
@@ -162,7 +220,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
       <ul className="ops-mobile-trips" aria-label="Cartões de viagens">{visible.map(row => <li key={row.trip} className="ops-mobile-trip" style={{ '--trip-color': statusFor(row)?.color || 'var(--muted)' } as CSSProperties}>
         <div className="ops-mobile-trip-heading"><div><Link to={tripPath(row)}><strong>{row.trip}</strong></Link><small>{row.line || 'Linha não informada'}</small></div><Priority value={row.priority}/></div>
         <PlateLabels row={row}/>{state(row)}
-        <div className="ops-mobile-dates">{days.map(day => <div key={day.date} className={day.offset === 1 ? 'is-tomorrow' : ''}><span><CalendarDays size={15}/>{day.label} <small>{shortDay(day.date)}</small></span>{dateLink(row, day)}</div>)}<div className="ops-row-sum"><span>Total</span><strong>{number(tripTotal(row))}</strong></div></div>
+        <div className="ops-mobile-dates">{days.map(day => <div key={day.date} className={day.offset === 1 ? 'is-tomorrow' : ''}><span><CalendarDays size={15}/>{day.label} <small>{shortDay(day.date)}</small></span>{dateButton(row, day)}</div>)}<div className="ops-row-sum"><span>Total</span><strong>{number(tripTotal(row))}</strong></div></div>
         <button className="ops-details-button" type="button" aria-expanded={expanded === row.trip} aria-label={(expanded === row.trip ? 'Recolher' : 'Ver') + ' detalhes da viagem ' + row.trip} onClick={() => setExpanded(expanded === row.trip ? null : row.trip)}>{expanded === row.trip ? 'Recolher detalhes' : 'Ver detalhes'}<ChevronDown size={16}/></button>
         {expanded === row.trip && <TripDetails row={row} scope={scope}/>}
       </li>)}</ul> :
@@ -172,7 +230,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
           <th scope="row"><Link to={tripPath(row)}>{row.trip}</Link><small>{row.line || 'Linha não informada'}</small></th>
           <td className="ops-plate-cell">{plateList(row).length ? plateList(row).map((plate, index) => <span key={plate}><b>{plate}</b>{plateList(row).length > 1 && <small>Carreta {index + 1}</small>}</span>) : <span className="ops-muted">Não informada</span>}</td>
           <td>{state(row)}</td><td><Priority value={row.priority}/></td>
-          {days.map(day => <td className={'ops-date-column' + (day.offset === 1 ? ' is-tomorrow' : '')} key={day.date}>{dateLink(row, day)}</td>)}
+          {days.map(day => <td className={'ops-date-column' + (day.offset === 1 ? ' is-tomorrow' : '')} key={day.date}>{dateButton(row, day)}</td>)}
           <td className="ops-row-sum">{number(tripTotal(row))}</td>
           <td><button className="ops-row-toggle" type="button" aria-expanded={expanded === row.trip} aria-label={(expanded === row.trip ? 'Recolher' : 'Ver') + ' detalhes da viagem ' + row.trip} onClick={() => setExpanded(expanded === row.trip ? null : row.trip)}><ChevronRight size={17}/></button></td>
         </tr>{expanded === row.trip && <tr><td colSpan={days.length + 6}><TripDetails row={row} scope={scope}/></td></tr>}</Fragment>)}</tbody>
@@ -323,7 +381,17 @@ export function ControlDashboard() {
       const criticalCount = Number(filteredTrips.data?.counts?.critical) || 0;
       const priorityPanel = <Result q={filteredTrips}>{()=> <section className="panel ops-priorities" aria-label="Prioridades de hoje">
         <PanelTitle icon={AlertTriangle} title="Prioridades de hoje"><Link className="ops-critical-count" to={root + 'torre?critical=true' + ('&'+tripParams)}>{number(criticalCount)} {criticalCount === 1 ? 'crítica' : 'críticas'}</Link></PanelTitle>
-        <ul className="ops-priority-list">{priorities.map(row => <li key={row.trip}><Link to={tripPath(row)}><Priority value={row.priority}/><strong>{row.trip}</strong><ChevronRight size={17}/><span>{row.reasons?.[0] || 'Consultar os documentos da viagem.'}</span><small>{number(row.buckets?.overdue?.docs || 0)} vencidos · {number(row.byDate?.[d.day]?.docs || 0)} hoje</small></Link></li>)}</ul>
+        <ul className="ops-priority-list">{priorities.map(row => {
+          const plates = plateList(row);
+          const reason = row.reasons?.find((text: string) => !/^\d+ documento\(s\) (vencidos|vencem hoje)$/.test(text));
+          return <li key={row.trip} data-priority={row.priority}><Link to={tripPath(row)}>
+            <Priority value={row.priority}/>
+            <strong>{plates.length > 1 ? 'Carretas' : 'Carreta'} {plates.join(' / ') || 'não informada'}</strong>
+            <small>Viagem {row.trip}</small><ChevronRight size={17} aria-hidden="true"/>
+            <div className="priority-deadlines"><span>Docs. vencidos <b>{number(row.buckets?.overdue?.docs || 0)}</b></span><span>Vencem hoje <b>{number(row.byDate?.[d.day]?.docs || 0)}</b></span></div>
+            {reason && <small>{reason}</small>}
+          </Link></li>;
+        })}</ul>
         {!priorities.length && <div className="ops-empty">Nenhuma prioridade calculada na base atual.</div>}
         <Link className="ops-panel-footer" to={root + 'prioridades'}>Ver fila completa<ArrowRight size={15}/></Link>
         <div className="ops-other-pending"><h3>Outras pendências</h3>{[['noDeadline', 'documentos sem prazo'], ['changed', 'previsões alteradas']].map(([key, label]) => <Link to={get(key).path} key={key}><FileText size={15}/><span><b>{number(get(key).value)}</b> {label}</span><ChevronRight size={15}/></Link>)}</div>

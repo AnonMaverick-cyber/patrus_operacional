@@ -340,7 +340,8 @@ test('dashboard destaca gráficos no topo e calcula proporções sem perder os d
     data.charts.find((chart:any)=>chart.title==='Mercadorias por filial atual').rows=[
       {label:'Salvador - SSA',value:700,path:'/operacional/armazem?branch=SSA'},
       {label:'São Paulo - SAO',value:150,path:'/operacional/armazem?branch=SAO'},
-      {label:'Feira de Santana - FEC',value:100,path:'/operacional/armazem?branch=FEC'},
+      {label:'Feira de Santana - FEC',value:70,path:'/operacional/armazem?branch=FEC'},
+      {label:'Campinas - CPQ',value:20},{label:'Viana - VIX',value:10},
       {label:null,value:50},
     ];
     data.charts.find((chart:any)=>chart.title==='Documentos por prazo').rows=[{label:'Sem prazo',value:1000}];
@@ -356,18 +357,21 @@ test('dashboard destaca gráficos no topo e calcula proporções sem perder os d
   await expect(summary.locator('strong')).toHaveText(['1.000','700','250']);
   await expect(summary.locator('small')).toHaveText(['70%','25%']);
   await expect(status.locator('.benner-ring strong')).toHaveText('1.000');
-  const distribution=status.getByRole('img',{name:/Distribuição dos documentos por status/});
+  const distribution=status.getByRole('img',{name:/Distribuição dos .*documentos por status/});
   await expect(distribution).toHaveAttribute('aria-label',/Em conferência: 20 \(2%\)/);
-  await expect(location.getByRole('img',{name:/Distribuição da localização/})).toHaveAttribute('aria-label',/Em SSA: 700 \(70%\).*Outras filiais: 250 \(25%\).*Filial não informada: 50 \(5%\)/);
-  const leaders=location.getByRole('region',{name:'Principais filiais fora de SSA'});
-  await expect(leaders.locator('li > span')).toHaveText(['São Paulo - SAO','Feira de Santana - FEC']);
-  await expect(leaders.locator('li > strong')).toHaveText(['150 docs.','100 docs.']);
+  await expect(location.getByRole('img',{name:/Distribuição da localização/})).toHaveAttribute('aria-label',/Em SSA: 700 \(70%\).*São Paulo - SAO: 150 \(15%\).*Filial não informada: 50 \(5%\)/);
+  const more=location.getByRole('button',{name:'Ver mais 1',exact:true});
+  await more.click();
+  await expect(location.getByRole('link',{name:/Filial não informada 50/})).toBeVisible();
+  await location.getByRole('button',{name:'Mostrar menos'}).click();
+  await expect(location.getByRole('link',{name:/Filial não informada 50/})).toHaveCount(0);
+  await more.click();
   await expect(location.locator('.location-chart-number')).toHaveText('70%');
   await expect(location.getByRole('link',{name:/Filial não informada 50/})).toHaveAttribute('href',/currentBranches=/);
   await expect(status.locator('.ops-status-legend')).toHaveCount(0);
   await status.getByRole('button',{name:'Volumes',exact:true}).click();
   await expect(status.locator('.benner-ring strong')).toHaveText('2.600');
-  await expect(status.getByRole('img',{name:/Distribuição dos volumes/})).toHaveAttribute('aria-label',/Em conferência: 50/);
+  await expect(status.getByRole('img',{name:/Distribuição dos .*volumes/})).toHaveAttribute('aria-label',/Em conferência: 50/);
   await status.getByRole('button',{name:'Documentos',exact:true}).click();
   fs.mkdirSync('.local/responsive',{recursive:true});
   for(const width of [1440,768,390,320]){
@@ -398,12 +402,15 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
       {label:'Em trânsito',documents:3,volumes:11,path:'/operacional/documentos'},
       {label:'Distribuído',documents:2,volumes:13,path:'/operacional/documentos'},
     ];
+    await route.fulfill({response,json:data});
+  });
+  await page.route('**/api/ssa/dashboard/trips?**', async route=>{
     const rows=[
-      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{[data.day]:{docs:4}}},
+      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{[new Date().toISOString().slice(0,10)]:{docs:4}}},
       {trip:'SSA-456',statusKey:'transfer',priority:'P3',line:'SAO → SSA',trailer1:'GHI7J89',byDate:{}},
     ];
-    data.fleet={...data.fleet,statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows};
-    await route.fulfill({response,json:data});
+    const board={statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows};
+    await route.fulfill({json:board});
   });
   await page.goto('/operacional/dashboard');
   const status=page.locator('.ops-status');

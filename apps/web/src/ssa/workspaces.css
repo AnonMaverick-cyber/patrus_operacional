@@ -10,3 +10,19 @@
 @media (max-width: 410px) {
   .workspace-heatmap { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
+
+.driver-deliveries {display:grid;gap:16px}
+.driver-deliveries > .field {max-width:32rem}
+.delivery-kpis,.delivery-routes {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+.delivery-kpis article,.delivery-routes article {padding:16px;min-width:0}
+.delivery-kpis article {border-top:3px solid var(--info)}
+.delivery-kpis article:nth-child(3){border-color:var(--warning)}
+.delivery-kpis article:last-child {border-color:var(--success)}
+.delivery-kpis strong {display:block;font-size:1.65rem}
+.delivery-routes {grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr))}
+.delivery-routes header,.delivery-routes footer {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.delivery-routes h2 {font-size:1rem;margin:0}
+.delivery-routes header span {background:var(--soft);border-radius:5px;padding:3px 6px}
+.delivery-routes p,.delivery-routes label {color:var(--muted)}
+.delivery-routes progress {width:100%;display:block;margin:6px 0 12px;accent-color:var(--success)}
+.delivery-routes a {color:var(--info);font-weight:650}

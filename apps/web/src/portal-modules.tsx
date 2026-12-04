@@ -13,9 +13,9 @@ export const portalModules: PortalModule[] = [
   { key:'operational',label:'Operacional',group:'OPERACIONAL',icon:RadioTower,sections:[
     {label:'Visão geral',pages:[['/operacional/dashboard','Dashboard operacional','operational']]},
     {label:'Torre de controle',pages:[['/operacional/torre','Torre de controle','operational'],['/operacional/transferencias','Mercadorias em transferência','operational'],['/operacional/apisul','Rastreamento Apisul','operational']]},
-    {label:'Pátio e armazém',pages:[['/operacional/descargas','Carretas e descargas','operational'],['/operacional/docas','Gestão de docas','operational'],['/operacional/armazem','Gestão de armazém','operational'],['/operacional/distribuicao','Distribuição','operational']]},
-    {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamentos','Agendamentos','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational']]},
-    {label:'Clientes e procedimentos',pages:[['/operacional/calamo','Calamo / Boticário','operational']]},
+    {label:'Pátio e armazém',pages:[['/operacional/descargas','Carretas e descargas','operational'],['/operacional/docas','Gestão de docas','operational'],['/operacional/armazem','Gestão de armazém','operational']]},
+    {label:'Distribuição',pages:[['/operacional/distribuicao','Entregas por motorista','operational']]},
+    {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamentos','Agendamentos','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational'],['/operacional/calamo','Calamo / Boticário','operational']]},
   ]},
   { key: 'pallets', label: 'Gestão de Paletes', group:'EQUIPAMENTOS', icon: Boxes, sections: [
     { label: 'Visão geral', pages: [['/paletes','Visão geral','pallets']] },
@@ -38,7 +38,7 @@ export const portalModules: PortalModule[] = [
   {key:'integrations',label:'Integrações',group:'INTEGRAÇÕES',icon:Plug,sections:[
     {label:'Benner · arquivos',pages:[['/operacional/importacoes','Importação e atualização de bases','operational']]},
     {label:'Saúde do Sistema',pages:[['/operacional/saude','Saúde do Sistema','operational']]},
-    {label:'Apisul',pages:[['/operacional/integracoes','Configuração Apisul','operational'],['/operacional/apisul','Conciliação e sincronizações','operational']]},
+    {label:'Apisul',pages:[['/operacional/integracoes','Configuração Apisul','operational']]},
   ]},
   { key:'settings', label:'Configurações',group:'ADMINISTRAÇÃO', icon:Settings, sections:[{ label:'Sistema', pages:[['/settings','Configurações','settings'],['/operacional/configuracoes','Configuração da torre','operational']] }] },
   { key:'admin', label:'Administração',group:'ADMINISTRAÇÃO', icon:ShieldCheck, sections:[
@@ -57,7 +57,7 @@ export function ModuleNav({user}:{user:User}) {
   const pathname=originalPath.startsWith('/operacional/documentos/')?'/operacional/documentos':originalPath.startsWith('/operacional/viagens/')?'/operacional/torre':originalPath;
   const modules=accessibleModules(user);
   const active=modules.find(m=>m.sections.some(s=>s.pages.some(p=>p[0]===pathname)));
-  if (!active || active.key==='home') return null;
+  if (!active || active.key==='home' || active.key==='operational') return null;
   const current=active.sections.find(s=>s.pages.some(p=>p[0]===pathname))!;
   if(compact)return <nav className="module-navigation module-jump" aria-label={'Navegação de '+active.label}>
     <label htmlFor="module-page"><active.icon size={16} aria-hidden="true"/>{active.label}</label>

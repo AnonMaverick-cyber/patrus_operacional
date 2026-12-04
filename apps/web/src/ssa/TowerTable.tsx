@@ -340,10 +340,10 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    <div><h1>{transfer?'Mercadorias em transferência':'Torre de Controle — SSA (Salvador)'}</h1>
     <p>{q.dataUpdatedAt?'Consulta atualizada em '+stamp(new Date(q.dataUpdatedAt).toISOString()):'Consultando viagens da operação…'}</p></div>
    <div className="tower-header-actions">
-    <Button variant="secondary" busy={q.isFetching} onClick={()=>void q.refetch()}>{!q.isFetching&&<RefreshCw size={14}/>}Atualizar agora</Button>
-    {compact&&<Button variant="secondary" aria-expanded={actionsOpen} aria-controls={matrixId+'-actions'} onClick={()=>setActionsOpen(!actionsOpen)}><Ellipsis size={16}/>Mais ações</Button>}
-    <div id={matrixId+'-actions'} className="tower-extra-actions" hidden={compact&&!actionsOpen}>
-    <Access user={user} action="export"><Button variant="secondary" onClick={()=>setExportOpen(true)}><FileDown size={14}/>Exportar</Button></Access>
+    <Link className="btn secondary" to={root+'distribuicao'}>Entregas por motorista</Link><Button variant="secondary" busy={q.isFetching} onClick={()=>void q.refetch()}>{!q.isFetching&&<RefreshCw size={14}/>}Atualizar agora</Button>
+    <Button variant="secondary" aria-expanded={actionsOpen} aria-controls={matrixId+'-actions'} onClick={()=>setActionsOpen(!actionsOpen)}><Ellipsis size={16}/>Mais ações</Button>
+    <div id={matrixId+'-actions'} className="tower-extra-actions" hidden={!actionsOpen}>
+    <Field label="Modo da torre"><select value={settings.mode} onChange={e=>setMode(e.target.value as TowerSettings['mode'])}><option value="operational">Operacional</option><option value="analytical">Analítico</option><option value="monitor">Monitoramento</option></select></Field><Access user={user} action="export"><Button variant="secondary" onClick={()=>setExportOpen(true)}><FileDown size={14}/>Exportar</Button></Access>
     <Button variant="secondary" onClick={()=>setSavedOpen(true)}><Star size={14}/>Consultas salvas</Button>
     <Button onClick={()=>setCustomize(true)}><Settings2 size={14}/>Personalizar visualização</Button>
     <Button variant="secondary" aria-label={full?'Sair da tela cheia':'Tela cheia'} title={full?'Sair da tela cheia':'Tela cheia'} onClick={()=>void toggleFullscreen()}>{full?<Minimize size={15}/>:<Maximize size={15}/>}</Button>
@@ -351,15 +351,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     </div>
    </div>
   </header>
-  <nav className="tower-modebar" aria-label="Modos de acompanhamento">
-   {([['analytical','Analítico'],['operational','Operacional'],['monitor','Monitoramento']] as const).map(([mode,label])=>
-    <button type="button" key={mode} aria-pressed={settings.mode===mode} onClick={()=>setMode(mode)}>{label}</button>)}
-   <span><Star size={13} aria-hidden="true"/>{active.name}</span>
-  </nav>
   {d&&<TowerDeadlines data={d} settings={settings} open={openDocuments}/>}
-  {!compact&&metrics}
-  {(compact||charts)&&<details className="tower-mobile-overview tower-analysis-drawer"><summary>{compact?'Indicadores e análises':'Análise dos prazos'}</summary>{compact&&metrics}{charts}</details>}
-  {settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
+  {(metrics||charts)&&<details className="tower-mobile-overview tower-analysis-drawer"><summary>Indicadores e análises das viagens</summary>{metrics}{charts}</details>}  {settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
    <div className="tower-filterbar">
     <label className="field tower-trip-search">Buscar viagem, placa ou motorista
      <span><Search size={17} aria-hidden="true"/><input type="search" maxLength={150} value={search} onChange={e=>setSearch(e.target.value)}

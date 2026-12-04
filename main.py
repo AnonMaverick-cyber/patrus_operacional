@@ -1,6 +1,8 @@
 ﻿"""Inicia o portal, a API e o PostgreSQL pelo botão Executar do PyCharm."""
 from __future__ import annotations
 
+import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -93,14 +95,68 @@ def prepare(node: Path) -> None:
             run("Gerando a interface…", vite, "build", "--configLoader", "runner", cwd=folder)
 
 
+def collector_settings(node: Path) -> dict:
+    query = "const { APISUL_ENABLED, APISUL_TI_AUTHORIZED, APISUL_PYTHON_EXECUTABLE } = process.env; console.log(JSON.stringify({ APISUL_ENABLED, APISUL_TI_AUTHORIZED, APISUL_PYTHON_EXECUTABLE }))"
+    output = subprocess.check_output([str(node), "--env-file-if-exists=.env", "-e", query], cwd=ROOT)
+    return json.loads(output)
+
+
+def prepare_collector(settings: dict) -> None:
+    configured = settings.get("APISUL_PYTHON_EXECUTABLE")
+    bundled = ROOT / "runtime/python/python.exe"
+    if configured:
+        python = (ROOT / configured).resolve()
+        if not python.is_relative_to(ROOT) or not python.is_file():
+            raise RuntimeError("Confira APISUL_PYTHON_EXECUTABLE no .env.")
+    elif os.name == "nt" and bundled.is_file():
+        python = bundled
+    else:
+        python = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if not python.is_file():
+            subprocess.run([sys.executable, "-m", "venv", str(ROOT / ".venv")], check=True)
+    env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=str(ROOT / ".local/apisul-browser"))
+    requirements = ROOT / "scripts/requirements-apisul.txt"
+    check = """from importlib.metadata import version
+from pathlib import Path
+import sys
+for line in Path(sys.argv[1]).read_text().splitlines():
+    if line.strip() and not line.startswith('#'):
+        package, expected = line.strip().split('==')
+        if version(package) != expected:
+            sys.exit(1)
+"""
+    if subprocess.run([python, "-c", check, requirements], stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([python, "-m", "pip", "install", "-r", requirements], check=True)
+    probe = [python, "-c", "from playwright.sync_api import sync_playwright\nwith sync_playwright() as p: p.chromium.launch().close()"]
+    if subprocess.run(probe, env=env, stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([python, "-m", "playwright", "install", "chromium"], env=env, check=True)
+        subprocess.run(probe, env=env, check=True)
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Inicia o portal e prepara seus componentes.")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--compactar", action="store_true", help="gera a cópia portátil com o banco parado")
+    actions.add_argument("--preparar-coletor", action="store_true", help="instala e verifica o coletor Apisul")
+    actions.add_argument("--preparar-servidor", action="store_true", help="prepara o servidor e encerra")
+    args, server_args = parser.parse_known_args()
     try:
         node = node_runtime()
         os.environ["PATH"] = str(node.parent) + os.pathsep + os.environ.get("PATH", "")
-        print("Iniciando o portal…", flush=True)
+        if args.compactar:
+            return subprocess.run([node, ROOT / "scripts/portable-archive.mjs"], cwd=ROOT).returncode
+        if args.preparar_coletor:
+            prepare_collector(collector_settings(node))
+            return 0
         prepare(node)
+        if args.preparar_servidor:
+            return 0
+        settings = collector_settings(node)
+        if settings.get("APISUL_ENABLED") == "true" and settings.get("APISUL_TI_AUTHORIZED") == "true":
+            prepare_collector(settings)
+        print("Iniciando o portal…", flush=True)
         env = dict(os.environ, PATRUS_LAUNCHER_PID=str(os.getpid()))
-        process = subprocess.Popen([str(node), str(ROOT / "scripts/server.mjs"), "--prepared", *sys.argv[1:]],
+        process = subprocess.Popen([str(node), str(ROOT / "scripts/server.mjs"), "--prepared", *server_args],
                                    cwd=ROOT, env=env, **console_options())
         try:
             return process.wait()

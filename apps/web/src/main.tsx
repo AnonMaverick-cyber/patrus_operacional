@@ -15,6 +15,7 @@ import '@fontsource/inter/latin-700.css';
 import './control-tower.css';
 import './responsive-system.css';
 import './portal-polish.css';
+import './access-login.css';
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15000 } },
 });
