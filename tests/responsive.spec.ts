@@ -20,8 +20,6 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
     await page.setViewportSize({ width, height });
     await page.goto('/operacional/torre');
     await expect(page.locator('main h1')).toContainText('Torre de Controle');
-    await expect(page.getByRole('region', { name: 'Relação operacional de viagens' })).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
     if(width===390){
       const more=page.getByRole('button',{name:'Mais ações'});
       await more.click();

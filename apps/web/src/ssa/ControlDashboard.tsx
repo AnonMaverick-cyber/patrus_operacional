@@ -139,7 +139,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   const choose = (value: string) => { setFilter(value); setExpanded(null); };
   const dateLink = (row: Row, day: typeof days[number]) => <Link
     className={row.byDate?.[day.date]?.docs ? 'has-docs' : ''}
-    aria-label={number(row.byDate?.[day.date]?.docs || 0) + ' docs. · ' + day.label + ' ' + shortDay(day.date) + ' · viagem ' + row.trip}
+    aria-label={day.label + ' ' + shortDay(day.date) + ' · viagem ' + row.trip}
     to={root + 'documentos?' + new URLSearchParams({ trip: row.trip, filter: 'open', dueDate: day.date }) + (scope ? '&'+scope : '')}>
     {number(row.byDate?.[day.date]?.docs || 0)}<span className="ops-docs-unit"> docs.</span>
   </Link>;
@@ -229,7 +229,7 @@ function DeadlineChart({ rows }: { rows: Row[] }) {
     <PanelTitle icon={CalendarDays} title="Distribuição de vencimentos"/>
     <p className="ops-source-note">Prazo atualizado · documentos em aberto</p>
     <div className="ops-deadline-summary"><Link to={rows[0].path}><span>Vencidos</span><strong>{number(rows[0].value)}</strong></Link><div>{rows.slice(-2).map(row => <Link to={row.path} key={row.label}>{row.label} <b>{number(row.value)}</b></Link>)}</div></div>
-    <div className="ops-deadline-bars" role="group" aria-label="Documentos por data de vencimento">{future.map((row, index) => <Link key={row.date} to={row.path} title={row.label + ' · ' + number(row.value) + ' documentos'}>
+    <div className="ops-deadline-bars" role="group" aria-label="Documentos por data de vencimento">{future.map((row, index) => <Link key={row.date} to={row.path} aria-label={row.label + ': ' + number(row.value) + ' documentos'} title={row.label + ' · ' + number(row.value) + ' documentos'}>
       <span className="ops-deadline-number">{number(row.value)}</span><span className="ops-deadline-track"><i style={{ '--bar-height': row.value / max * 100 + '%', '--bar-color': index === 0 ? 'var(--red)' : 'var(--info)', '--bar-delay': index * 35 + 'ms' } as CSSProperties}/></span><span>{shortDay(row.date)}</span>
     </Link>)}</div>
     <details className="ops-deadline-values"><summary>Consultar valores por prazo<ChevronDown size={15}/></summary><ul>{rows.map(row => <li key={row.label}><Link to={row.path}><span>{row.label}</span><strong>{number(row.value)}</strong></Link></li>)}</ul></details>

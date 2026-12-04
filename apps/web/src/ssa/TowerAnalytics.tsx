@@ -30,10 +30,10 @@ export function TowerDeadlines({data,settings,open}:{data:Row;settings:TowerSett
   {visible.map(({key,label,value,date:day})=>{
    const Icon=metricIcons[key]||CalendarClock;
    return <button type="button" key={key} className={'tower-deadline-card '+key}
-    disabled={!value} onClick={()=>
+    disabled={!value} aria-label={label+' · '+number(value)+' documentos'} onClick={()=>
      open(label,key==='overdue'?{bucket:'overdue'}:{sliceFrom:day,sliceTo:day},'docs')}>
     <span className="tower-deadline-title"><Icon size={17} aria-hidden="true"/>{label}</span>
-    <span className="tower-deadline-count"><strong>{number(value)}</strong><span className="sr-only"> documentos</span>{value>0&&<ArrowUpRight size={17} aria-hidden="true"/>}</span>
+    <span className="tower-deadline-count"><strong>{number(value)}</strong>{value>0&&<ArrowUpRight size={17} aria-hidden="true"/>}</span>
    </button>;
   })}
  </section>;

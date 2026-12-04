@@ -118,9 +118,7 @@ test('auditoria visual do portal por rota, largura e tema',async({page})=>{
  if(fullWidths.includes(1440)){
   await page.setViewportSize({width:1440,height:900});
   await audit('/',1440,900);
-  await page.getByLabel('Mais ferramentas do portal').click();
   await page.locator('.header').getByRole('button',{name:'Usar tema escuro',exact:true}).click();
-  await page.getByLabel('Mais ferramentas do portal').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect.poll(async()=>(await (await page.request.get('/api/account')).json()).user.preferences.theme).toBe('dark');
   for(const path of allScreens?pages:samples){

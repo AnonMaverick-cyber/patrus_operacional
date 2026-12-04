@@ -42,7 +42,7 @@ As consultas possuem orçamento de execução; placas não consultadas recebem i
 - `APISUL_SYNC_INTERVAL_MINUTES=5`: intervalo padrão, ajustável no painel administrativo. O servidor precisa permanecer ativo.
 - Cadastre as credenciais no painel de integrações. O portal as armazena criptografadas no PostgreSQL.
 
-Em um clone novo no Windows, use o interpretador do coletor para executar `python -m pip install -r scripts/requirements-apisul.txt`. No PowerShell, defina `$env:PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/apisul-browser"` e execute `python -m playwright install chromium`. Deixe `APISUL_PYTHON_EXECUTABLE=` vazio para essa detecção. Com autorização da TI, ajuste os dois sinalizadores acima no `.env` do novo computador, reinicie o portal e salve a configuração antes de clicar em **Sincronizar agora**.
+Em um clone novo no Windows, execute `preparar-coletor.cmd` na raiz do projeto. Ele usa o Python de `runtime/python` ou o da `.venv`, cria o ambiente virtual se necessário, instala as dependências e testa a abertura do Chromium. Deixe `APISUL_PYTHON_EXECUTABLE=` vazio para essa detecção. Com autorização da TI, ajuste os dois sinalizadores acima no `.env` do novo computador, reinicie o portal e salve a configuração antes de clicar em **Sincronizar agora**.
 
 Para preparar manualmente com o Python da `.venv`:
 

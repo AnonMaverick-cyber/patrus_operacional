@@ -508,8 +508,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
               <div className="profile-wrap" ref={profileRef}>
                 <button ref={profileButton} type="button" className="profile-button" aria-expanded={profile}
                   aria-controls={profile?'profile-options':undefined} onClick={() => setProfile(!profile)}>
-                  <span className="sr-only">Menu do usuário </span>
-                  <span className="avatar">
+                  <span className="avatar" aria-hidden="true">
                     {user.name
                       .split(' ')
                       .slice(0, 2)

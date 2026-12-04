@@ -1,6 +1,6 @@
 # Arquitetura e situação da entrega
 
-O servidor executa diretamente no Windows, na versão anterior por npm start. Node.js serve React e a API NestJS na mesma porta. PostgreSQL persiste os dados e pode ser o banco nativo local ou um servidor corporativo autorizado. Os clientes utilizam o navegador na rede interna.
+O servidor executa diretamente no Windows, por main.py, iniciar-servidor.cmd ou npm.cmd start. Node.js serve React e a API NestJS na mesma porta. PostgreSQL persiste os dados e pode ser o banco nativo local ou um servidor corporativo autorizado. Os clientes utilizam o navegador na rede interna.
 
 ## Domínios e integridade
 
