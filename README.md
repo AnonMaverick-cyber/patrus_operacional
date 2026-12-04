@@ -15,9 +15,11 @@ No PyCharm, selecione o interpretador da `.venv` e execute `main.py`. Para prepa
 
 Com `APP_HOST=auto`, o console mostra o IPv4 da rede e a porta disponível a partir de `APP_PORT`. Compartilhe esse endereço com os colaboradores. A rota `/solicitar/` recebe pedidos de acesso e `/entrar/` abre o login. O administrador aprova pedidos na página inicial. Consulte [a implantação](docs/IMPLANTACAO.md).
 
+Para uma instalação sem dados anteriores, crie um banco PostgreSQL vazio. Configure `DATABASE_URL` com um usuário que possa criar tabelas e defina `SESSION_SECRET` no `.env`. Gere a chave com `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Execute `.\.venv\Scripts\python.exe main.py --inicializar` uma vez para criar as tabelas, a filial e o primeiro administrador. Depois execute `main.py` normalmente. O inicializador usa Python e os arquivos SQL do repositório.
+
 ## Aplicação operacional anterior
 
-Os módulos React/NestJS descritos abaixo pertencem à versão anterior. O portal Django implementa o fluxo de acesso e aprovação. Os demais módulos continuam em `apps/`.
+Os módulos React/NestJS descritos abaixo pertencem à versão anterior. O portal Django implementa o fluxo de acesso e aprovação e a consulta do estoque de paletes da filial em `/estoque/`. Os demais módulos continuam em `apps/`.
 
 ## Primeiro uso operacional
 

@@ -1,5 +1,6 @@
 """Inicia o portal Django da intranet."""
 import errno
+import argparse
 import os
 import shutil
 import socket
@@ -48,7 +49,7 @@ def prepare_database(settings):
     data = ROOT / ".local/postgres"
     if not (data / "PG_VERSION").is_file():
         raise ValueError("Configure DATABASE_URL para uma base do portal ou restaure a base local.")
-    folders = [ROOT / "runtime/postgres/bin", ROOT / "node_modules/@embedded-postgres/windows-x64/native/bin"]
+    folders = [ROOT / "runtime/postgres/bin"]
     if os.getenv("PG_BIN"):
         folders.insert(0, Path(os.environ["PG_BIN"]))
     search = os.pathsep.join([*(str(folder) for folder in folders), os.environ.get("PATH", "")])
@@ -63,6 +64,9 @@ def prepare_database(settings):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inicializar", action="store_true", help="preparar banco vazio e criar o primeiro administrador")
+    args = parser.parse_args()
     from dotenv import load_dotenv
     from django.conf import settings
     from django.core.wsgi import get_wsgi_application
@@ -80,11 +84,18 @@ def main():
     if os.getenv("TLS_CERT_PATH") or os.getenv("TLS_KEY_PATH"):
         raise ValueError("Esta configuração exige HTTPS. Configure um proxy TLS antes de iniciar o Django.")
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "portal_django.settings")
-    host = lan_host()
     app = get_wsgi_application()
-    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
     try:
         prepare_database(settings)
+        if args.inicializar:
+            from django.core.exceptions import ValidationError
+            from portal_django.bootstrap import initialize
+            try:
+                password = initialize(input("Nome do administrador: "), input("E-mail corporativo: "))
+            except ValidationError as exc:
+                sys.exit(" ".join(exc.messages))
+            print(f"Senha temporária do administrador (válida por 24 horas): {password}")
+            return
         with connection.cursor() as cur:
             cur.execute('SELECT "pendingApproval" FROM users LIMIT 0')
     except DatabaseError as exc:
@@ -93,6 +104,8 @@ def main():
                  f"Diagnóstico: {type(exc).__name__}.")
     finally:
         connection.close()
+    host = lan_host()
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
     for candidate in range(port, min(port + 31, 65536)):
         try:
             server = create_server(app, host=host, port=candidate)

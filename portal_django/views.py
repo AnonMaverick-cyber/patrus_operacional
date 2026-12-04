@@ -69,6 +69,37 @@ def is_admin(actor):
     return actor["role"] == "ADMIN" and permissions.get("users:users", True) and permissions.get("users:view", True)
 
 
+def may_view_stock(actor):
+    role = actor["role"]
+    if role in ("MONITOR", "SUPERADMIN"):
+        return role == "SUPERADMIN"
+    permissions = actor["permissions"] or {}
+    if isinstance(permissions, str):
+        permissions = json.loads(permissions)
+    if permissions.get("pallets:view") is False:
+        return False
+    override = permissions.get("stock:view")
+    if isinstance(override, bool):
+        return override
+    return role in {"ADMIN", "SUPERVISOR", "OPERATOR", "CHECKER", "VIEWER"}
+
+
+@require_GET
+@never_cache
+def stock(request):
+    with connection.cursor() as cur:
+        actor = actor_for(cur, request)
+        if not actor:
+            return redirect("login")
+        if not may_view_stock(actor):
+            return HttpResponseForbidden()
+        cur.execute("""SELECT p.code, p.name, p.unit, s.location, s.quantity
+            FROM pallet_stock_locations s JOIN pallet_types p ON p.id=s."palletTypeId"
+            WHERE s."branchId"=%s ORDER BY p.code, s.location""", [actor["branchId"]])
+        balances = rows(cur)
+    return render(request, "portal.html", {"title":"Estoque de paletes", "stock_page":True, "balances":balances})
+
+
 @require_GET
 def health(request):
     try:
@@ -207,7 +238,7 @@ def home(request):
                 AND (%s OR u."branchId"=%s) ORDER BY u."createdAt",u.id''', [actor["role"]=="SUPERADMIN",actor["branchId"]])
             pending = rows(cur)
     return render(request, "portal.html", {"title":"Minha conta", "account_name":actor["name"],
-                  "requests":pending, "roles":ROLES.items(), "admin":admin})
+                  "requests":pending, "roles":ROLES.items(), "admin":admin, "show_stock":may_view_stock(actor)})
 
 
 @require_POST

@@ -3,6 +3,13 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17253b;font:1rem/1.5 system-ui,sans-serif}header{background:#a90037;color:white;padding:1rem max(1rem,6vw);font-weight:700}main{max-width:42rem;margin:clamp(1rem,4vw,3rem) auto;background:white;padding:clamp(1rem,4vw,2.5rem);border-radius:1rem}h1{line-height:1.15}form p{margin:.85rem 0}label,small,.helptext{display:block}input,select,button{font:inherit;padding:.65rem;border:1px solid #9baabd;border-radius:.45rem;max-width:100%}input{width:100%}button{background:#9b0032;color:white;cursor:pointer}a{color:#900331}.errorlist{color:#981636}article{padding:1rem 0;border-top:1px solid #dde2e9}article strong,article span{display:block;overflow-wrap:anywhere}article form{margin-top:.6rem}nav{margin-top:1rem}
 </style></head><body><header>Patrus · Portal Operacional</header><main><h1>{{ title }}</h1>
 {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if show_stock %}<nav><a href="{% url 'stock' %}">Consultar estoque de paletes</a></nav>{% endif %}
+{% if stock_page %}
+<a href="{% url 'home' %}">Minha conta</a>
+{% if balances %}<table><caption>Saldo por tipo de palete e local da filial</caption>
+<thead><tr><th scope="col">Palete</th><th scope="col">Local</th><th scope="col">Saldo</th></tr></thead>
+<tbody>{% for balance in balances %}<tr><th scope="row">{{ balance.code }} · {{ balance.name }}</th><td>{{ balance.location }}</td><td>{{ balance.quantity }} {{ balance.unit }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>Nenhum saldo registrado nesta filial.</p>{% endif %}{% endif %}
 {% if form %}<form method="post">{% csrf_token %}{{ form.as_p }}<button>{{ action }}</button></form>
 <nav>{% if registration %}<a href="{% url 'login' %}">Voltar ao login</a>{% else %}<a href="{% url 'register' %}">Solicitar acesso</a>{% endif %}</nav>{% endif %}
 {% if account_name %}<p>{{ account_name }}</p>{% if admin %}<h2>Solicitações de acesso</h2>{% for row in requests %}

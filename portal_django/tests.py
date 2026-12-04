@@ -1,8 +1,8 @@
 from uuid import uuid4
-from django.conf import settings
 from django.db import connection
 from django.test import Client, TransactionTestCase
 from portal_django.views import HASHER
+from portal_django.bootstrap import initialize
 
 
 class AccessFlow(TransactionTestCase):
@@ -10,11 +10,13 @@ class AccessFlow(TransactionTestCase):
         # Django's runner creates and drops a separate database for this test.
         self.assertTrue(connection.settings_dict["NAME"].startswith("test_"))
         password = "Acesso!Seguro123"
-        branch, admin = uuid4(), uuid4()
+        admin = uuid4()
+        self.assertTrue(initialize("Administrador Inicial", "inicial@patrus.com.br"))
+        with self.assertRaisesRegex(ValueError, "schema vazio"):
+            initialize("Administrador Inicial", "inicial@patrus.com.br")
         with connection.cursor() as cur:
-            for file in sorted((settings.ROOT / "apps/api/prisma/migrations").glob("*/migration.sql")):
-                cur.execute(file.read_text(encoding="utf-8-sig"))
-            cur.execute("INSERT INTO branches(id,code,name,city) VALUES(%s,'SSA','Salvador','Salvador')", [branch])
+            cur.execute("SELECT id FROM branches WHERE code='SSA'")
+            branch = cur.fetchone()[0]
             cur.execute('''INSERT INTO users(id,name,email,username,"branchId",role,"passwordHash","mustChangePassword","updatedAt")
                 VALUES(%s,'Admin','admin@patrus.com.br','admin',%s,'ADMIN',%s,false,now())''', [admin,branch,HASHER.hash(password)])
         client = Client(enforce_csrf_checks=True)
@@ -29,6 +31,7 @@ class AccessFlow(TransactionTestCase):
         self.assertContains(post("/entrar/",{"username":"novo","password":password}),"Credenciais inválidas")
         self.assertEqual(post("/entrar/",{"username":"admin","password":password}).status_code,302)
         self.assertContains(client.get("/"), "Pessoa Teste")
+        self.assertContains(client.get("/estoque/"), "Nenhum saldo")
         with connection.cursor() as cur:
             cur.execute("SELECT id FROM users WHERE username='novo'")
             user_id = cur.fetchone()[0]
