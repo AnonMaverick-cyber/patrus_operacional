@@ -20,7 +20,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdir } from 'node:fs';
-import { aliasSettings,setUnshippedAlias,stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
+import { configureStaleHours,aliasSettings,setUnshippedAlias,stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
 import { readFile,rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -101,6 +101,13 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() {
     clearInterval(this.timer);
+  }
+  @Post('unshipped/settings/staleness')
+  unshippedStaleness(@Req() req:any,@Body() body:unknown){
+    const actor=towerAccess(req,'import');
+    if(!['ADMIN','SUPERADMIN'].includes(actor.role))throw new ForbiddenException('Configuração restrita à administração.');
+    const {hours}=parse(z.object({hours:z.number().int().min(1).max(8760)}),body);
+    return configureStaleHours(actor,hours);
   }
   @Get('unshipped/mapping')
   unshippedMapping(@Req() req:any){return aliasSettings(towerAccess(req,'import').branchId);}

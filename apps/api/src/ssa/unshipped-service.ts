@@ -8,7 +8,17 @@ import { inspectUnshipped } from './unshipped';
 
 export async function aliasSettings(branchId:string){
   const setting=await db.setting.findUnique({where:{key:'ssa-unshipped-aliases:'+branchId}});
-  return {headers:unshippedHeaders,aliases:(setting?.value||{}) as Record<string,string>};
+  const stale=await db.setting.findUnique({where:{key:'ssa-unshipped-stale:'+branchId}});
+  return {headers:unshippedHeaders,staleHours:Number(stale?.value)||48,aliases:(setting?.value||{}) as Record<string,string>};
+}
+export async function configureStaleHours(actor:Actor,hours:number){
+  return db.$transaction(async tx=>{
+    const key='ssa-unshipped-stale:'+actor.branchId;
+    const old=await tx.setting.findUnique({where:{key}});
+    await tx.setting.upsert({where:{key},create:{key,value:hours},update:{value:hours}});
+    await audit(tx,actor,'CONFIGURE','unshipped-staleness',actor.branchId,{hours},old?.value);
+    return {hours};
+  });
 }
 export async function setUnshippedAlias(actor:Actor,source:string,target:string){
   ensure(!['__proto__','prototype','constructor'].includes(source.toLowerCase())&&(!target||unshippedHeaders.includes(target)),'Nome de coluna inválido.');
@@ -28,7 +38,15 @@ export async function setUnshippedAlias(actor:Actor,source:string,target:string)
 export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer){
   const archive=await require('unzipper').Open.buffer(buffer);
   ensure(archive.files.length<5000 && archive.files.reduce((sum:number,e:{uncompressedSize:number})=>sum+e.uncompressedSize,0)<128*1024*1024,'A planilha expandida excede o limite.');
-  const {rows,report}=inspectUnshipped(buffer,(await aliasSettings(actor.branchId)).aliases);
+  const settings=await aliasSettings(actor.branchId);
+  const {rows,report}=inspectUnshipped(buffer,settings.aliases);
+  const detectedAt=Date.now();
+  for(const row of rows){
+    const date=row.values.last_movement_at;
+    if(date && detectedAt-Date.parse(date+'-03:00')>settings.staleHours*3600000){
+      row.rules.push('AUD012');report.audits.AUD012=(report.audits.AUD012||0)+1;
+    }
+  }
   return db.$transaction(async tx=>{
     const [previous]=await tx.$queryRaw<{id:string;report:any}[]>`SELECT id,report FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
     const prior=new Map<string,any>((previous?.report.schema||[]).map((c:any)=>[c.normalized,c]));
@@ -44,7 +62,7 @@ export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer
     for(const [key,c] of prior)if(!report.schema.some(s=>s.normalized===key))schemaChanges.push(c.original+' · coluna ausente');
     const domains=Object.fromEntries(['document_status','latest_occurrence','origin_branch','current_branch','destination_branch','operational_route','document_type'].map(field=>[field,[...new Set(rows.map(r=>r.values[field]).filter((v):v is string=>v!=null))].sort()]));
     const newValues=Object.fromEntries(Object.entries(domains).map(([field,values])=>[field,previous?.report.domains?values.filter(v=>!previous.report.domains[field]?.includes(v)):[]]));
-    const quality={...report,schemaChanges,newValues,domains,previousRun:previous?.id??null};
+    const quality={...report,staleHours:settings.staleHours,schemaChanges,newValues,domains,previousRun:previous?.id??null};
     const [run]=await tx.$queryRaw<{id:string;published_at:Date|null;report:any}[]>`INSERT INTO ssa_unshipped_runs(branch_id,actor_id,filename,hash,report)
       VALUES(${actor.branchId}::uuid,${actor.id}::uuid,${filename},${report.hash},${JSON.stringify(quality)}::jsonb)
       ON CONFLICT(branch_id,hash) DO UPDATE SET report=CASE WHEN ssa_unshipped_runs.published_at IS NULL THEN excluded.report ELSE ssa_unshipped_runs.report END RETURNING id,published_at,report`;
@@ -75,6 +93,18 @@ export async function publishUnshipped(actor:Actor,id:string,coverage:string){
       FROM (SELECT * FROM ssa_unshipped_rows WHERE run_id=${id}::uuid) n
       FULL JOIN (SELECT * FROM ssa_unshipped_rows WHERE run_id=${prior}::uuid) p USING(document_key)
       WHERE n.payload IS DISTINCT FROM p.payload OR n.raw_cells IS DISTINCT FROM p.raw_cells`;
+    const [delta]=await tx.$queryRaw<any[]>`WITH changes AS (
+      SELECT p.payload AS old,n.payload AS current,p.rules AS old_rules,n.rules AS new_rules
+      FROM (SELECT * FROM ssa_unshipped_rows WHERE run_id=${prior}::uuid) p FULL JOIN
+           (SELECT * FROM ssa_unshipped_rows WHERE run_id=${id}::uuid) n USING(document_key))
+      SELECT count(*) FILTER(WHERE old IS NOT NULL)::int AS previous_documents,
+        count(*) FILTER(WHERE current IS NOT NULL)::int AS current_documents,
+        count(*) FILTER(WHERE old IS NOT NULL AND current IS NOT NULL AND old->>'document_status' IS DISTINCT FROM current->>'document_status')::int AS status_changes,
+        count(*) FILTER(WHERE old IS NOT NULL AND current IS NOT NULL AND old->>'latest_occurrence' IS DISTINCT FROM current->>'latest_occurrence')::int AS occurrence_changes,
+        count(*) FILTER(WHERE old IS NOT NULL AND current IS NOT NULL AND old->>'current_branch' IS DISTINCT FROM current->>'current_branch')::int AS branch_changes,
+        count(*) FILTER(WHERE old IS NOT NULL AND current IS NOT NULL AND old->>'operational_route' IS DISTINCT FROM current->>'operational_route')::int AS route_changes,
+        count(*) FILTER(WHERE (current->>'source_delay_days')::int>(old->>'source_delay_days')::int)::int AS increased_delay
+      FROM changes`;
     await tx.$executeRaw`UPDATE ssa_unshipped_runs SET published_at=clock_timestamp(),published_by=${actor.id}::uuid,coverage=${coverage},
       comparison=(SELECT coalesce(jsonb_object_agg(kind,n),'{}') FROM (SELECT kind,count(*) n FROM ssa_unshipped_changes WHERE run_id=${id}::uuid GROUP BY kind) grouped)
       WHERE id=${id}::uuid`;
@@ -93,7 +123,14 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
       sum((payload->>'volume_count')::numeric)::text AS volumes
     FROM selected CROSS JOIN unnest(ARRAY['document_status','latest_occurrence','origin_branch','destination_branch','destination_state','destination_city','operational_route','document_type']) AS dimension
     GROUP BY 1,2 ORDER BY 1,documents DESC,label`);
-  return {id:run.id,groups,publishedAt:run.published_at,comparison:run.comparison,coverage:run.coverage,audits:run.report.audits,items,...counts};
+  const auditSummary=await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT document_key,rules FROM ssa_unshipped_rows ${where}),
+    latest AS (SELECT DISTINCT ON (a.document_key,a.rule) a.document_key,a.rule,a.state
+       FROM ssa_unshipped_actions a JOIN ssa_unshipped_runs b ON b.id=a.run_id WHERE b.branch_id=${actor.branchId}::uuid
+       ORDER BY a.document_key,a.rule,a.recorded_at DESC,a.id DESC)
+    SELECT coalesce(latest.state,'Novo') AS state,count(*)::int AS findings,count(DISTINCT s.document_key)::int AS documents
+    FROM selected s CROSS JOIN LATERAL unnest(s.rules) rule_code LEFT JOIN latest ON latest.document_key=s.document_key AND latest.rule=rule_code
+    WHERE rule_code<>'AUD009' GROUP BY 1 ORDER BY 1`);
+  return {id:run.id,groups,auditSummary,publishedAt:run.published_at,comparison:run.comparison,coverage:run.coverage,audits:run.report.audits,items,...counts};
 }
 
 export async function unshippedDetail(actor:Actor,id:string,line:number){

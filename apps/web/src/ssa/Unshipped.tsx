@@ -6,7 +6,7 @@ import {usePortal} from '../App';
 import {Button,Field,Modal} from '../ui';
 import {Grid,Pager,Result,root,useRead,useWrite,type Row} from './common';
 
-const rules:Record<string,string>={AUD001:'Embarque registrado com transferência pendente',AUD002:'Sem ocorrência informada',AUD003:'Zero volumes',AUD004:'Sem previsão',AUD005:'Atraso informado',AUD006:'Rota a definir',AUD007:'Sem rota',AUD008:'Sem filial de destino',AUD009:'Data de baixa não informada',AUD010:'Sem data da última transferência',AUD011:'Transferência anterior à emissão'};
+const rules:Record<string,string>={AUD001:'Embarque registrado com transferência pendente',AUD002:'Sem ocorrência informada',AUD003:'Zero volumes',AUD004:'Sem previsão',AUD005:'Atraso informado',AUD006:'Rota a definir',AUD007:'Sem rota',AUD008:'Sem filial de destino',AUD009:'Data de baixa não informada',AUD010:'Sem data da última transferência',AUD011:'Transferência anterior à emissão',AUD012:'Movimentação acima do limite configurado'};
 
 function ImportHistory(){
   const [page,setPage]=useState(1),[id,setId]=useState('');
@@ -20,13 +20,15 @@ function ImportHistory(){
 }
 function ColumnMapping(){
   const q=useRead('imports/unshipped/mapping'),{busy,run}=useWrite();
-  return <details><summary>Mapear cabeçalho alternativo</summary><Result q={q}>{d=><form className="ssa-form" onSubmit={e=>{
+  return <details><summary>Mapeamento de colunas e limite de movimentação</summary><Result q={q}>{d=><><form className="ssa-form" onSubmit={e=>{
     e.preventDefault();const form=e.currentTarget;const body=JSON.stringify(Object.fromEntries(new FormData(form)));
     void run(async()=>{await api('/ssa/imports/unshipped/mapping',{method:'POST',body});form.reset();},'Mapeamento salvo. Selecione novamente o arquivo para validar.');
   }}><Field label="Cabeçalho recebido"><input name="source" required maxLength={160} list="unshipped-aliases"/></Field>
   <datalist id="unshipped-aliases">{Object.keys(d.aliases).map(k=><option key={k} value={k}/>)}</datalist>
   <Field label="Campo correspondente"><select name="target">{d.headers.map((k:string)=><option key={k}>{k}</option>)}<option value="">Remover mapeamento</option></select></Field>
-  <Button busy={busy}>Salvar mapeamento</Button>{Object.entries(d.aliases).map(([k,v])=><p key={k}>{k} → {String(v)}</p>)}</form>}</Result></details>;
+  <Button busy={busy}>Salvar mapeamento</Button>{Object.entries(d.aliases).map(([k,v])=><p key={k}>{k} → {String(v)}</p>)}</form>
+  <form className="ssa-form" onSubmit={e=>{e.preventDefault();const hours=Number(new FormData(e.currentTarget).get('hours'));void run(()=>api('/ssa/imports/unshipped/settings/staleness',{method:'POST',body:JSON.stringify({hours})}),'Limite salvo para as próximas importações.');}}>
+    <Field label="Conferir movimentações acima de (horas)"><input name="hours" type="number" min={1} max={8760} required defaultValue={d.staleHours}/></Field><Button busy={busy}>Salvar limite</Button></form></>}</Result></details>;
 }
 export function UnshippedUpload(){
   const {user}=usePortal();
@@ -82,7 +84,7 @@ export function UnshippedPanel(){
       <div className="ssa-toolbar"><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>{setRule(e.target.value);setPage(1);}}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field></div>
       <p>Cobertura: {d.coverage} · {d.comparison?.new||0} novos · {d.comparison?.changed||0} alterados · {d.comparison?.absent||0} ausentes na consulta</p><p>{d.total} documentos · {d.volumes??'—'} volumes</p>
-      <Breakdown groups={d.groups}/><Grid rows={d.items.map((r:Row)=>({...r.data,line:r.line,id:r.document_key,rules:r.rules}))} cols={ [['Documento',r=><button type="button" className="text-button" onClick={()=>setDetail('imports/unshipped/'+d.id+'/rows/'+r.line)}>{r.document_number}</button>],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
+      <Breakdown groups={d.groups}/><details><summary>Auditoria e situação das tratativas</summary><Grid rows={d.auditSummary} cols={ [['Situação','state'],['Critérios acionados','findings'],['Documentos distintos nesta situação','documents']] }/></details><Grid rows={d.items.map((r:Row)=>({...r.data,line:r.line,id:r.document_key,rules:r.rules}))} cols={ [['Documento',r=><button type="button" className="text-button" onClick={()=>setDetail('imports/unshipped/'+d.id+'/rows/'+r.line)}>{r.document_number}</button>],['Série','document_series'],['Tipo','document_type'],['Filial atual','current_branch'],['Destino','destination_branch'],['Status','document_status'],['Volumes','volume_count'],['Última ocorrência','latest_occurrence'],['Conferência',r=><details><summary>{r.rules.length} critérios</summary>{r.rules.map((k:string)=><p key={k}>{rules[k]}</p>)}</details>]] }/>
       <Pager total={d.total} size={30} page={page} set={setPage}/>
     </>}</Result></section>;
 }
