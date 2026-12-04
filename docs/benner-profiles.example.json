@@ -1,0 +1,9 @@
+{
+  "portal": "http://127.0.0.1:3000",
+  "profiles": [
+    {"name":"Não Embarcados","enabled":false,"importer":"unshipped","inbox":"","localFile":"","coverage":"","intervalMinutes":30,"publish":false,"branch":"SSA","remoteFile":null,"navigation":null,"filters":null,"visualCalibration":null},
+    {"name":"Resumo de Entregas","enabled":false,"importer":"existing"},
+    {"name":"Base Entrega","enabled":false,"importer":null},
+    {"name":"Base Cooperativa","enabled":false,"importer":null}
+  ]
+}
