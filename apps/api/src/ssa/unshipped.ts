@@ -84,15 +84,15 @@ export function inspectUnshipped(buffer:Buffer, aliases:Record<string,string>={}
     keys.add(key);
     const v=values,rules:string[]=[];
     if(normalizeUnshippedHeader(v.document_status)==='AGUARDANDO TRANSFERENCIA'&&normalizeUnshippedHeader(v.latest_occurrence)==='MERCADORIA EMBARCADA')rules.push('AUD001');
-    if(!v.latest_occurrence)rules.push('AUD002');
+    if(Object.hasOwn(v,'latest_occurrence')&&!v.latest_occurrence)rules.push('AUD002');
     if(v.volume_count==='0')rules.push('AUD003');
-    if(!v.expected_delivery_at)rules.push('AUD004');
+    if(Object.hasOwn(v,'expected_delivery_at')&&!v.expected_delivery_at)rules.push('AUD004');
     if(v.source_delay_days&&Number(v.source_delay_days)>0)rules.push('AUD005');
     if(normalizeUnshippedHeader(v.operational_route)==='A DEFINIR')rules.push('AUD006');
-    if(!v.operational_route)rules.push('AUD007');
-    if(!v.destination_branch)rules.push('AUD008');
-    if(!v.occurrence_closed_at)rules.push('AUD009');
-    if(!v.last_transfer_at)rules.push('AUD010');
+    if(Object.hasOwn(v,'operational_route')&&!v.operational_route)rules.push('AUD007');
+    if(Object.hasOwn(v,'destination_branch')&&!v.destination_branch)rules.push('AUD008');
+    if(Object.hasOwn(v,'occurrence_closed_at')&&!v.occurrence_closed_at)rules.push('AUD009');
+    if(Object.hasOwn(v,'last_transfer_at')&&!v.last_transfer_at)rules.push('AUD010');
     if(v.last_transfer_at&&v.issued_at&&v.last_transfer_at<v.issued_at)rules.push('AUD011');
     rows.push({line:r+1,key,values,raw,rules});
   }

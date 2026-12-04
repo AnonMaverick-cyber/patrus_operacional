@@ -1,5 +1,8 @@
 import {expect,test} from '@playwright/test';
 import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 import * as XLS from '@e965/xlsx';
 test('publica uma consulta sintética e confere o documento no portal',async({page})=>{
   const account=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT+'/account.json','utf8'));
@@ -24,4 +27,13 @@ test('publica uma consulta sintética e confere o documento no portal',async({pa
   await panel.getByRole('button',{name:'00001'}).click();
   await expect(page.getByRole('dialog')).toContainText('Mercadoria Embarcada');
   await expect(page.getByRole('dialog')).toContainText('Observações do portal');
+  const folder=process.env.PATRUS_TEST_ROOT!;
+  const buffer=XLS.write(book,{type:'buffer',bookType:'xlsx'});
+  fs.writeFileSync(path.join(folder,'receiver.xlsx'),buffer);
+  const manifest={sha256:createHash('sha256').update(buffer).digest('hex'),bytes:buffer.length,coverage:'SSA integral'};
+  fs.writeFileSync(path.join(folder,'receiver.xlsx.ready.json'),JSON.stringify(manifest));
+  const receiverConfig=path.join(folder,'receiver-test.json');
+  fs.writeFileSync(receiverConfig,JSON.stringify({portal:new URL(page.url()).origin,profiles:[{name:'Teste',branch:'SSA',importer:'unshipped',enabled:true,intervalMinutes:30,inbox:folder,localFile:'receiver.xlsx',coverage:manifest.coverage,publish:true}]}));
+  const output=execFileSync(process.execPath,['scripts/receive-benner.mjs',receiverConfig],{encoding:'utf8',env:{...process.env,FORCE_COLOR:'0',BENNER_RECEIVER_USER:account.username,BENNER_RECEIVER_PASSWORD:account.password}});
+  expect(output).toContain('publicado 1 documentos');
 });
