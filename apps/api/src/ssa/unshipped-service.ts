@@ -106,7 +106,7 @@ export async function publishUnshipped(actor:Actor,id:string,coverage:string){
         count(*) FILTER(WHERE (current->>'source_delay_days')::int>(old->>'source_delay_days')::int)::int AS increased_delay
       FROM changes`;
     await tx.$executeRaw`UPDATE ssa_unshipped_runs SET published_at=clock_timestamp(),published_by=${actor.id}::uuid,coverage=${coverage},
-      comparison=(SELECT coalesce(jsonb_object_agg(kind,n),'{}') FROM (SELECT kind,count(*) n FROM ssa_unshipped_changes WHERE run_id=${id}::uuid GROUP BY kind) grouped)
+      comparison=(SELECT coalesce(jsonb_object_agg(kind,n),'{}') FROM (SELECT kind,count(*) n FROM ssa_unshipped_changes WHERE run_id=${id}::uuid GROUP BY kind) grouped) || ${JSON.stringify(delta)}::jsonb
       WHERE id=${id}::uuid`;
     return {id};
   });
@@ -161,7 +161,16 @@ export async function unshippedDetail(actor:Actor,id:string,line:number){
   const [row]=await db.$queryRaw<any[]>`SELECT r.document_key,r.payload,r.rules,b.report,b.published_at FROM ssa_unshipped_rows r JOIN ssa_unshipped_runs b ON b.id=r.run_id WHERE b.branch_id=${actor.branchId}::uuid AND b.published_at IS NOT NULL AND b.id=${id}::uuid AND r.line=${line}`;
   ensure(row,'Documento não localizado nesta consulta.');
   if(!['ADMIN','SUPERADMIN','SUPERVISOR'].includes(actor.role))for(const k of ['sender_name','recipient_name','service_customer','invoice_numbers','freight_value','total_value'])delete row.payload[k];
-  const observations=await db.$queryRaw<any[]>`SELECT c.kind,b.published_at FROM ssa_unshipped_changes c JOIN ssa_unshipped_runs b ON b.id=c.run_id WHERE b.branch_id=${actor.branchId}::uuid AND c.document_key=${row.document_key} ORDER BY b.published_at DESC`;
+  const versions=await db.$queryRaw<{kind:string;published_at:Date;before:Record<string,string|null>|null;after:Record<string,string|null>|null}[]>`SELECT c.kind,b.published_at,p.payload AS before,n.payload AS after
+    FROM ssa_unshipped_changes c JOIN ssa_unshipped_runs b ON b.id=c.run_id
+    LEFT JOIN ssa_unshipped_rows p ON p.run_id=c.previous_run AND p.document_key=c.document_key
+    LEFT JOIN ssa_unshipped_rows n ON n.run_id=c.run_id AND n.document_key=c.document_key
+    WHERE b.branch_id=${actor.branchId}::uuid AND c.document_key=${row.document_key} ORDER BY b.published_at DESC`;
+  const observations=versions.map(version=>({
+    kind:version.kind,published_at:version.published_at,
+    changes:version.kind==='changed'?row.report.schema.filter((s:any)=>Object.hasOwn(row.payload,s.field)&&version.before?.[s.field]!==version.after?.[s.field])
+      .map((s:any)=>({field:s.original,before:version.before?.[s.field]??null,after:version.after?.[s.field]??null})):[],
+  }));
   const actions=await db.$queryRaw<any[]>`SELECT a.rule,a.state,a.note,u.name,a.recorded_at FROM ssa_unshipped_actions a JOIN ssa_unshipped_runs b ON b.id=a.run_id LEFT JOIN users u ON u.id=a.actor_id WHERE b.branch_id=${actor.branchId}::uuid AND a.document_key=${row.document_key} ORDER BY a.recorded_at DESC`;
   const fields=Object.fromEntries(row.report.schema.filter((s:any)=>Object.hasOwn(row.payload,s.field)).map((s:any)=>[s.original,row.payload[s.field]]));
   const parts=[row.payload.origin_branch,row.payload.document_number,row.payload.document_series,row.payload.document_type].map(v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase());

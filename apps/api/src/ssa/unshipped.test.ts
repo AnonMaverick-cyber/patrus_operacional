@@ -45,8 +45,10 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   const changed=await stageUnshipped(actor,'revisao.xlsx',fixture(r=>{r[2][22]='Nova rota';}));
   await expect(publishUnshipped(actor,changed.id,'Recorte parcial')).rejects.toThrow();
   await publishUnshipped(actor,changed.id,'SSA integral');
-  expect(await readUnshipped(actor,'',1,'')).toMatchObject({comparison:{changed:1}});
-  expect((await unshippedDetail(actor,changed.id,3)).observations).toHaveLength(2);
+  expect(await readUnshipped(actor,'',1,'')).toMatchObject({comparison:{changed:1,route_changes:1,current_documents:137,previous_documents:137}});
+  const observations=(await unshippedDetail(actor,changed.id,3)).observations;
+  expect(observations).toHaveLength(2);
+  expect(observations[0].changes).toContainEqual({field:'Rota',before:'A DEFINIR',after:'Nova rota'});
   expect((await unshippedDetail({...actor,role:'VIEWER'},changed.id,3)).fields).not.toHaveProperty('Valor Frete');
 });it('conserva zeros de máscara, calendário 1904 e horas numéricas ocultas',()=>{
   const book=XLS.read(fixture(),{type:'buffer'});
