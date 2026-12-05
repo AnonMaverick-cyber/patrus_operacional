@@ -77,7 +77,7 @@ test('publica uma consulta sintética e confere o documento no portal',async({pa
   await panel.getByLabel('Observação do lote').fill('Busca em andamento');
   await panel.getByLabel('Encaminhar próxima ação para').selectOption({label:'Usuário de Teste Local'});
   await panel.getByRole('button',{name:'Registrar em 1 documento'}).click();
-  await expect(panel.getByText('Encaminhado para Usuário de Teste Local',{exact:true})).toBeVisible();
+  await expect(panel.getByRole('row',{name:/Busca em andamento/}).getByRole('cell').nth(4)).toHaveText('Usuário de Teste Local');
   const folder=process.env.PATRUS_TEST_ROOT!;
   const buffer=XLS.write(book,{type:'buffer',bookType:'xlsx'});
   fs.writeFileSync(path.join(folder,'receiver.xlsx'),buffer);
