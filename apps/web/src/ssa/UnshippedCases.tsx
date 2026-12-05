@@ -24,7 +24,8 @@ export function UnshippedCases({tab,open,chart}:{tab:CaseTab;open:(path:string)=
   const {user}=usePortal();
   const [page,setPage]=useState(1),[metric,setMetric]=useState(''),[filters,setFilters]=useState<Record<string,string>>({});
   const q=useRead('imports/unshipped/cases?'+new URLSearchParams({...filters,tab,page:String(page),metric}));
-  const [selected,setSelected]=useState<number[]>([]);
+  const [selected,setSelected]=useState<string[]>([]);
+  const rowKey=(r:Row)=>r.run_id+':'+r.line;
   const {busy,run}=useWrite();
   const [hidden,setHidden]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem('unshipped-columns:'+tab)||'[]')}catch{return []}});
   const sensitive=['ADMIN','SUPERADMIN','SUPERVISOR'].includes(user.role);
@@ -37,8 +38,9 @@ export function UnshippedCases({tab,open,chart}:{tab:CaseTab;open:(path:string)=
     history:[doc,['Presença',r=>r.present?'Na consulta':'Ausente na última importação — aguardando validação'],['Reincidente',r=>r.recurrent?'Sim':'Não'],['Primeira observação',r=>stamp(r.first_seen)],['Última observação',r=>stamp(r.last_seen)],['Tratativa',r=>r.state||'Pendente de análise'],['Registrado por','assignee']],
   };
   const selectable=tab==='treatments'&&can(user,'operational','edit');
+  const visibleSelected:Row[]=(q.data?.items||[]).filter((r:Row)=>r.present&&selected.includes(rowKey(r)));
   const cols=columns[tab].filter(([label])=>!hidden.includes(label));
-  if(selectable)cols.unshift(['Selecionar',r=><input type="checkbox" aria-label={'Selecionar documento '+r.number} checked={selected.includes(r.line)} onChange={e=>setSelected(e.target.checked?[...selected,r.line]:selected.filter(n=>n!==r.line))}/>]);
+  if(selectable)cols.unshift(['Selecionar',r=><input type="checkbox" aria-label={'Selecionar documento '+r.number} disabled={!r.present} checked={selected.includes(rowKey(r))} onChange={e=>setSelected(e.target.checked?[...selected,rowKey(r)]:selected.filter(key=>key!==rowKey(r)))}/>]);
   return <section className="case-console"><form className="case-filters" onSubmit={e=>{e.preventDefault();setFilters(Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>);setPage(1);setSelected([]);}}>
     <Field label="Documento"><input name="document" type="search"/></Field><Field label="Filial atual"><input name="branch"/></Field>
     {tab==='audit'?<>{sensitive&&<><Field label="Usuário alterou"><input name="modified"/></Field><Field label="Responsável pela ocorrência"><input name="owner"/></Field></>}<Field label="Ocorrência"><input name="occurrence"/></Field><Field label="Classificação de responsabilidade"><input name="classification"/></Field><Field label="Data da ocorrência"><input name="date" type="date"/></Field><Field label="Viagem"><input name="trip"/></Field></>:<Field label="Responsável pela tratativa"><input name="responsible"/></Field>}
@@ -46,9 +48,9 @@ export function UnshippedCases({tab,open,chart}:{tab:CaseTab;open:(path:string)=
     <Result q={q}>{d=><><div className="case-metrics">{sections[tab].map(key=><button type="button" aria-pressed={metric===key} key={key} onClick={()=>{setMetric(metric===key?'':key);setPage(1);setSelected([]);}}><strong>{Number(d.summary[key]).toLocaleString('pt-BR')}</strong>{metrics[key]}</button>)}</div>
     {tab==='overview'&&<dl className="case-totals">{Object.entries({volumes:'Volumes',weight:'Peso informado',value:'Valor total informado',freight:'Frete informado'}).filter(([key])=>Object.hasOwn(d.summary,key)).map(([key,label])=><div key={key}><dt><button type="button" className="text-button" onClick={()=>{setMetric(({volumes:'sumVolumes',weight:'sumWeight',value:'sumValue',freight:'sumFreight'} as Record<string,string>)[key]);setPage(1);}}>{label}</button></dt><dd>{d.summary[key]==null?'—':Number(d.summary[key]).toLocaleString('pt-BR',{maximumFractionDigits:8})}</dd></div>)}</dl>}
     <details className="case-columns"><summary>Colunas da tabela</summary>{columns[tab].slice(1).map(([label])=><label key={label}><input type="checkbox" checked={!hidden.includes(label)} onChange={e=>{const next=e.target.checked?hidden.filter(h=>h!==label):[...hidden,label];setHidden(next);try{localStorage.setItem('unshipped-columns:'+tab,JSON.stringify(next))}catch{}}}/>{label}</label>)}</details>
-    {selectable&&selected.length>0&&<form className="case-filters" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const values=Object.fromEntries(new FormData(form));const rows=d.items.filter((r:Row)=>selected.includes(r.line));if(rows.length!==selected.length||new Set(rows.map((r:Row)=>r.run_id)).size!==1)return;void run(async()=>{await api('/ssa/imports/unshipped/'+rows[0].run_id+'/bulk',{method:'POST',body:JSON.stringify({...values,lines:selected})});setSelected([]);},'Tratativas registradas.');}}>
+    {selectable&&visibleSelected.length>0&&<form className="case-filters" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const values=Object.fromEntries(new FormData(form));const rows=visibleSelected;void run(async()=>{await api('/ssa/imports/unshipped/'+rows[0].run_id+'/bulk',{method:'POST',body:JSON.stringify({...values,lines:rows.map(r=>r.line)})});setSelected([]);},'Tratativas registradas.');}}>
       <Field label="Situação para os selecionados"><select name="state">{['Em investigação','Em busca física','Aguardando validação','Aguardando retorno de filial'].map(s=><option key={s}>{s}</option>)}</select></Field>
-      <Field label="Observação do lote"><input name="note" required maxLength={2000}/></Field><Button busy={busy}>Registrar em {selected.length} {selected.length===1?'documento':'documentos'}</Button></form>}
+      <Field label="Observação do lote"><input name="note" required maxLength={2000}/></Field><Button busy={busy}>Registrar em {visibleSelected.length} {visibleSelected.length===1?'documento':'documentos'}</Button></form>}
     {tab==='overview'&&chart(d.groups)}<h3>{metric?metrics[metric]:caseTabs[tab]}</h3><Grid rows={d.items} cols={cols} empty="Nenhum documento nesta seleção."/><Pager page={page} set={n=>{setPage(n);setSelected([]);}} size={30} total={d.total}/>
     </>}</Result></section>;
 }

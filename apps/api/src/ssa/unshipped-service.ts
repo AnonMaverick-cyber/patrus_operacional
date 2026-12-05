@@ -245,6 +245,9 @@ export async function recordUnshippedAction(actor:Actor,id:string,line:number,ru
 export async function bulkUnshippedActions(actor:Actor,id:string,lines:number[],state:string,note:string){
   ensure(new Set(lines).size===lines.length,'Documento repetido na seleção.');
   return transaction(async tx=>{
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${actor.branchId+'unshipped'}))`;
+    const [latest]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
+    ensure(latest?.id===id,'A consulta foi atualizada. Confira a seleção antes de registrar o lote.');
     for(const line of [...lines].sort((a,b)=>a-b))await appendAction(tx,actor,id,line,'DOCUMENT',state,note,{});
     return {saved:lines.length};
   });
@@ -255,6 +258,7 @@ async function appendAction(tx:Tx,actor:Actor,id:string,line:number,rule:string,
   if(['Resolvida','Resolvido','Justificado'].includes(previous?.state))ensure(['Reaberta','Reaberto'].includes(state),'Reabra a tratativa antes de registrar outra providência.');
   const preserved=['sector','priority','reason','next','due','delegateId','delegateName'];
   for(const key of preserved)if(!Object.hasOwn(context,key)&&previous?.context?.[key]!=null)context[key]=previous.context[key];
+  if(context.delegateId===''){delete context.delegateId;context.delegateName='';}
   if(context.delegateId){
     const person=await tx.user.findFirst({where:{id:String(context.delegateId),branchId:actor.branchId,active:true},select:{name:true}});
     ensure(person,'Encaminhamento exige um usuário ativo da filial.');

@@ -39,7 +39,8 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     responsible:Prisma.sql`assignee`,state:Prisma.sql`coalesce(state,'Pendente de análise')`,
     occurrence:Prisma.sql`operational->>'AL'`,trip:Prisma.sql`concat_ws(' ',operational->>'AW',operational->>'BB')`,
     classification:Prisma.sql`operational->>'AO'`,
-    ...(sensitive?{modified:Prisma.sql`operational->>'BL'`,owner:Prisma.sql`operational->>'AN'`}:{}),
+    destination:Prisma.sql`payload->>'destination_branch'`,
+    ...(sensitive?{modified:Prisma.sql`operational->>'BL'`,owner:Prisma.sql`operational->>'AN'`,branchCurrent:Prisma.sql`operational->>'AE'`}:{}),
   };
   for(const [key,expression] of Object.entries(fields)){
     const term=String(filters[key]||'').trim().slice(0,150);

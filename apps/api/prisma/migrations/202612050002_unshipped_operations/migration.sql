@@ -29,8 +29,15 @@ CROSS JOIN LATERAL (
    ) candidates
    WHERE regexp_replace(upper(data->>'G'),'[- ]','','g')=regexp_replace(upper(r.payload->>'document_type'),'[- ]','','g')
      AND (upper(btrim(data->>'C'))=upper(btrim(r.payload->>'origin_branch')) OR EXISTS (
-       SELECT 1 FROM branches br WHERE upper(btrim(r.payload->>'origin_branch')) IN (upper(br.code),upper(br.name || ' - ' || br.code))
-       AND upper(btrim(data->>'C')) IN (upper(br.code),upper(br.name || ' - ' || br.code))))
+       SELECT 1 FROM branches br
+       WHERE regexp_replace(upper(translate(btrim(r.payload->>'origin_branch'),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g') IN
+         (regexp_replace(upper(translate(btrim(br.code),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'),
+          regexp_replace(upper(translate(btrim(br.name),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'),
+          regexp_replace(upper(translate(btrim(br.name || br.code),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'))
+       AND regexp_replace(upper(translate(btrim(data->>'C'),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g') IN
+         (regexp_replace(upper(translate(btrim(br.code),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'),
+          regexp_replace(upper(translate(btrim(br.name),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'),
+          regexp_replace(upper(translate(btrim(br.name || br.code),'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ','AAAAAEEEEIIIIOOOOOUUUUC')),'[^A-Z0-9]','','g'))))
    ORDER BY id,rank,reference_at DESC
  ) matched_documents
 ) c;
