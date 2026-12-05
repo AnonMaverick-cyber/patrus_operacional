@@ -6,7 +6,7 @@ import {api,can,save} from '../api';
 import {Button,Field} from '../ui';
 import {Grid,Head,Result,display,stamp,useRead,useWrite,type Row} from './common';
 import './imports.css';
-import {UnshippedUpload} from './Unshipped';
+import {Link} from 'react-router-dom';
 const stages:Record<string,string>={PROCESSING:'Validando arquivo',PREVIEW:'Aguardando importação',PUBLISHED:'Base atualizada',FAILED:'Não importado',REVERTED:'Restaurado'};
 const stage=(d:Row)=>{
  if(d.processing_state==='QUEUED')return 'Na fila';
@@ -65,7 +65,7 @@ export function Imports({embedded=false}:{embedded?:boolean}={}){
      } finally {setUploading('');}
    },'Arquivo recebido para validação.');
  }
- return <div className="ssa-imports">{!embedded&&<Head title="Importações" sub="Atualize a base de entregas e acompanhe o resultado de cada arquivo."/>}{can(user,'operational','import')&&<UnshippedUpload/>}
+ return <div className="ssa-imports">{!embedded&&<Head title="Importações" sub="Atualize a base de entregas e acompanhe o resultado de cada arquivo."/>}{can(user,'operational','import')&&<Link to="/operacional/nao-embarcados">Gerenciar Não Embarcados</Link>}
  <div className={embedded ? "import-dialog-entry" : "import-overview"}>
  {allowed&&<section className="panel import-entry">{!embedded&&<h2>Importar planilha</h2>}
  <label className={'import-drop'+(dragging?' dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{

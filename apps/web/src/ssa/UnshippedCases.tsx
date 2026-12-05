@@ -1,0 +1,54 @@
+import {useState,type ReactNode} from 'react';
+import {api,can} from '../api';
+import {usePortal} from '../App';
+import {Button,Field} from '../ui';
+import {Grid,Pager,Result,stamp,useRead,useWrite,type Col,type Row} from './common';
+
+export const caseTabs={overview:'Visão Geral',queue:'Não Embarcados',treatments:'Tratativas',location:'Localização',audit:'Auditoria',history:'Histórico e Resolvidos',imports:'Importações'};
+type CaseTab=Exclude<keyof typeof caseTabs,'queue'|'imports'>;
+const metrics:Record<string,string>={
+  sumVolumes:'Documentos que compõem os volumes',sumWeight:'Documentos que compõem o peso',sumValue:'Documentos que compõem o valor total',sumFreight:'Documentos que compõem o frete',current:'Documentos na consulta',cte:'CT-e',rps:'RPS',delayed:'Atrasados',transfer:'Aguardando transferência',travel:'Aguardando viagem',
+  noDestination:'Sem destino',noRoute:'Rota vazia ou a definir',matched:'Com correspondência',unmatched:'Sem correspondência',ambiguous:'Correspondência ambígua',
+  searching:'Em busca física',located:'Localizados',partial:'Localizados parcialmente',missing:'Não localizados após busca',
+  pending:'Tratativas pendentes',overdue:'Tratativas vencidas',auditing:'Encaminhados para auditoria',resolved:'Resolvidos',absent:'Ausentes na última consulta',recurrent:'Reincidentes',
+};
+const sections:Record<CaseTab,string[]>={
+  overview:['current','cte','rps','delayed','transfer','travel','noDestination','noRoute'],
+  treatments:['pending','overdue','auditing','resolved'],location:['searching','located','partial','missing'],
+  audit:['matched','unmatched','ambiguous','auditing'],history:['absent','recurrent','resolved'],
+};
+function matchLabel(r:Row){
+  return r.matches>1?'Ambígua':r.matches===0?'Sem correspondência':r.historical?'Histórica':'Encontrada';
+}
+export function UnshippedCases({tab,open,chart}:{tab:CaseTab;open:(path:string)=>void;chart:(groups:Row[])=>ReactNode}){
+  const {user}=usePortal();
+  const [page,setPage]=useState(1),[metric,setMetric]=useState(''),[filters,setFilters]=useState<Record<string,string>>({});
+  const q=useRead('imports/unshipped/cases?'+new URLSearchParams({...filters,tab,page:String(page),metric}));
+  const [selected,setSelected]=useState<number[]>([]);
+  const {busy,run}=useWrite();
+  const [hidden,setHidden]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem('unshipped-columns:'+tab)||'[]')}catch{return []}});
+  const sensitive=['ADMIN','SUPERADMIN','SUPERVISOR'].includes(user.role);
+  const doc:Col=['Documento',r=><button type="button" className="text-button" onClick={()=>open('imports/unshipped/'+r.run_id+'/rows/'+r.line)}>{r.number}<small>{r.type} · Série {r.series}</small></button>];
+  const columns:Record<CaseTab,Col[]>={
+    overview:[doc,['Filial atual','branch'],['Destino','destination'],['Status Benner','status'],['Volumes','volumes'],['Tratativa',r=>r.state||'Pendente de análise']],
+    treatments:[doc,['Situação',r=>r.state||'Pendente de análise'],['Responsável','assignee'],['Prioridade','priority'],['Prazo','due'],['Observação','note'],['Critérios de prioridade','signals'],['Atualização',r=>stamp(r.recorded_at)]],
+    location:[doc,['Filial na consulta','branch'],['Filial no Resumo','operational_branch'],['Viagem atual','trip'],['Nível de localização',r=>r.physical_state||(r.state==='Em investigação'||r.state==='Em busca física'?'Em investigação':r.trip||r.trip_number?'Viagem vinculada':r.operational_branch||r.branch?'Localização sistêmica disponível':'Sem informação')],['Local conferido','location'],['Volumes na consulta','volumes'],['Localizados na busca','located'],['Conferido por','confirmed_by'],['Última conferência',r=>stamp(r.confirmed_at)]],
+    audit:[doc,['Conciliação',matchLabel],['Status na consulta','status'],['Status no Resumo','operational_status'],['Data do Resumo',r=>stamp(r.reference_at)],['Ocorrência operacional','occurrence'],['Data da ocorrência','occurrence_at'],...(sensitive?[['Usuário alterou','modified'],['Usuário incluiu','created'],['Responsável pela ocorrência','owner']] as Col[]:[]),['Classificação','classification'],['Responsável pela tratativa','assignee']],
+    history:[doc,['Presença',r=>r.present?'Na consulta':'Ausente na última importação — aguardando validação'],['Reincidente',r=>r.recurrent?'Sim':'Não'],['Primeira observação',r=>stamp(r.first_seen)],['Última observação',r=>stamp(r.last_seen)],['Tratativa',r=>r.state||'Pendente de análise'],['Registrado por','assignee']],
+  };
+  const selectable=tab==='treatments'&&can(user,'operational','edit');
+  const cols=columns[tab].filter(([label])=>!hidden.includes(label));
+  if(selectable)cols.unshift(['Selecionar',r=><input type="checkbox" aria-label={'Selecionar documento '+r.number} checked={selected.includes(r.line)} onChange={e=>setSelected(e.target.checked?[...selected,r.line]:selected.filter(n=>n!==r.line))}/>]);
+  return <section className="case-console"><form className="case-filters" onSubmit={e=>{e.preventDefault();setFilters(Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>);setPage(1);setSelected([]);}}>
+    <Field label="Documento"><input name="document" type="search"/></Field><Field label="Filial atual"><input name="branch"/></Field>
+    {tab==='audit'?<>{sensitive&&<><Field label="Usuário alterou"><input name="modified"/></Field><Field label="Responsável pela ocorrência"><input name="owner"/></Field></>}<Field label="Ocorrência"><input name="occurrence"/></Field><Field label="Classificação de responsabilidade"><input name="classification"/></Field><Field label="Data da ocorrência"><input name="date" type="date"/></Field><Field label="Viagem"><input name="trip"/></Field></>:<Field label="Responsável pela tratativa"><input name="responsible"/></Field>}
+    <Button>Pesquisar</Button><Button type="reset" variant="ghost" onClick={()=>{setFilters({});setMetric('');setPage(1);setSelected([]);}}>Limpar</Button></form>
+    <Result q={q}>{d=><><div className="case-metrics">{sections[tab].map(key=><button type="button" aria-pressed={metric===key} key={key} onClick={()=>{setMetric(metric===key?'':key);setPage(1);setSelected([]);}}><strong>{Number(d.summary[key]).toLocaleString('pt-BR')}</strong>{metrics[key]}</button>)}</div>
+    {tab==='overview'&&<dl className="case-totals">{Object.entries({volumes:'Volumes',weight:'Peso informado',value:'Valor total informado',freight:'Frete informado'}).filter(([key])=>Object.hasOwn(d.summary,key)).map(([key,label])=><div key={key}><dt><button type="button" className="text-button" onClick={()=>{setMetric(({volumes:'sumVolumes',weight:'sumWeight',value:'sumValue',freight:'sumFreight'} as Record<string,string>)[key]);setPage(1);}}>{label}</button></dt><dd>{d.summary[key]==null?'—':Number(d.summary[key]).toLocaleString('pt-BR',{maximumFractionDigits:8})}</dd></div>)}</dl>}
+    <details className="case-columns"><summary>Colunas da tabela</summary>{columns[tab].slice(1).map(([label])=><label key={label}><input type="checkbox" checked={!hidden.includes(label)} onChange={e=>{const next=e.target.checked?hidden.filter(h=>h!==label):[...hidden,label];setHidden(next);try{localStorage.setItem('unshipped-columns:'+tab,JSON.stringify(next))}catch{}}}/>{label}</label>)}</details>
+    {selectable&&selected.length>0&&<form className="case-filters" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const values=Object.fromEntries(new FormData(form));const rows=d.items.filter((r:Row)=>selected.includes(r.line));if(rows.length!==selected.length||new Set(rows.map((r:Row)=>r.run_id)).size!==1)return;void run(async()=>{await api('/ssa/imports/unshipped/'+rows[0].run_id+'/bulk',{method:'POST',body:JSON.stringify({...values,lines:selected})});setSelected([]);},'Tratativas registradas.');}}>
+      <Field label="Situação para os selecionados"><select name="state">{['Em investigação','Em busca física','Aguardando validação','Aguardando retorno de filial'].map(s=><option key={s}>{s}</option>)}</select></Field>
+      <Field label="Observação do lote"><input name="note" required maxLength={2000}/></Field><Button busy={busy}>Registrar em {selected.length} {selected.length===1?'documento':'documentos'}</Button></form>}
+    {tab==='overview'&&chart(d.groups)}<h3>{metric?metrics[metric]:caseTabs[tab]}</h3><Grid rows={d.items} cols={cols} empty="Nenhum documento nesta seleção."/><Pager page={page} set={n=>{setPage(n);setSelected([]);}} size={30} total={d.total}/>
+    </>}</Result></section>;
+}

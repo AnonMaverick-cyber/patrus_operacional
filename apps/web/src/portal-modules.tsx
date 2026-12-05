@@ -14,6 +14,7 @@ export const portalModules: PortalModule[] = [
     {label:'Visão geral',pages:[['/operacional/dashboard','Dashboard operacional','operational']]},
     {label:'Torre de controle',pages:[['/operacional/torre','Torre de controle','operational'],['/operacional/transferencias','Mercadorias em transferência','operational'],['/operacional/apisul','Rastreamento Apisul','operational']]},
     {label:'Pátio e armazém',pages:[['/operacional/descargas','Carretas e descargas','operational'],['/operacional/docas','Gestão de docas','operational'],['/operacional/armazem','Gestão de armazém','operational']]},
+    {label:'Não Embarcados',pages:[['/operacional/nao-embarcados','Tratamento de Não Embarcados','operational']]},
     {label:'Distribuição',pages:[['/operacional/distribuicao','Entregas por motorista','operational']]},
     {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamentos','Agendamentos','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational'],['/operacional/calamo','Calamo / Boticário','operational']]},
   ]},
