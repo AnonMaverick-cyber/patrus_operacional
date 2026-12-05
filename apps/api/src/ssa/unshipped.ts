@@ -66,6 +66,9 @@ export function inspectUnshipped(buffer:Buffer, aliases:Record<string,string>={}
   for(const r of rowNumbers.filter(r=>r>head!)){
     const present=columns.filter(c=>String(cell(r,c)?.v??'').trim()!=='');
     if(!present.length)continue;
+    if(present.length>=4&&present.every(c=>normalizeUnshippedHeader(cell(r,c)?.v)===schema[c].normalized))continue;
+    const label=normalizeUnshippedHeader(cell(r,present[0])?.v);
+    if(/^SUBTOTAL(?:$| )/.test(label)&&!schema.some((s,c)=>s.field==='document_number'&&cell(r,c)?.v)){footers++;continue;}
     if(present.length===1&&/^MEDIA DE DIAS ATRA[ZS]O\s*:/.test(normalizeUnshippedHeader(cell(r,present[0])?.v))){footers++;continue;}
     const values:Values={},raw:Record<string,unknown>=Object.create(null);
     for(const c of present)raw[schema[c].original]=cell(r,c)?.v;
@@ -83,7 +86,6 @@ export function inspectUnshipped(buffer:Buffer, aliases:Record<string,string>={}
     if(ids.some(v=>!v)||keys.has(key))errors.push('Chave incompleta ou duplicada na linha '+(r+1));
     keys.add(key);
     const v=values,rules:string[]=[];
-    if(normalizeUnshippedHeader(v.document_status)==='AGUARDANDO TRANSFERENCIA'&&normalizeUnshippedHeader(v.latest_occurrence)==='MERCADORIA EMBARCADA')rules.push('AUD001');
     if(Object.hasOwn(v,'latest_occurrence')&&!v.latest_occurrence)rules.push('AUD002');
     if(v.volume_count==='0')rules.push('AUD003');
     if(Object.hasOwn(v,'expected_delivery_at')&&!v.expected_delivery_at)rules.push('AUD004');

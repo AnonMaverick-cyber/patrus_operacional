@@ -1,3 +1,5 @@
+import {unshippedPolicy,saveUnshippedPolicy,policySchema} from './unshipped-policy';
+import {unshippedCases} from './unshipped-cases';
 import {
   Controller,
   Get,
@@ -20,7 +22,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { mkdir } from 'node:fs';
-import { configureStaleHours,aliasSettings,setUnshippedAlias,stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
+import { bulkUnshippedActions,configureStaleHours,aliasSettings,setUnshippedAlias,stageUnshipped,publishUnshipped,readUnshipped,unshippedDetail,recordUnshippedAction } from './unshipped-service';
 import { readFile,rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -122,7 +124,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   async unshippedRuns(@Req() req:any){
     const actor=towerAccess(req,'import');
     const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
-    const runs=await db.$queryRaw<any[]>`SELECT id,filename,received_at,published_at,coverage,report->>'documents' AS documents,
+    const runs=await db.$queryRaw<any[]>`SELECT (SELECT name FROM users WHERE id=ssa_unshipped_runs.actor_id) AS importer,(SELECT name FROM users WHERE id=ssa_unshipped_runs.published_by) AS publisher,id,filename,received_at,published_at,coverage,report->>'documents' AS documents,
       jsonb_array_length(report->'errors') AS errors FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid ORDER BY received_at DESC LIMIT 20 OFFSET ${(page-1)*20}`;
     return {runs};
   }
@@ -131,6 +133,32 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     const actor=towerAccess(req,'import'),id=parse(uuid,run);
     const [result]=await db.$queryRaw<any[]>`SELECT id,filename,hash,received_at,published_at,coverage,comparison,report FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND id=${id}::uuid`;
     ensure(result,'Importação não localizada.');return result;
+  }
+  @Get('unshipped/cases')
+  unshippedCases(@Req() req:any){
+    const actor=towerAccess(req);
+    const tab=parse(z.enum(['overview','treatments','location','audit','history']),req.query.tab||'overview');
+    const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
+    return unshippedCases(actor,tab,page,req.query);
+  }
+  @Post('unshipped/:id/bulk')
+  unshippedBulk(@Req() req:any,@Param('id') id:string,@Body() body:unknown){
+    const actor=towerAccess(req,'edit');
+    const input=parse(z.object({lines:z.array(z.number().int().positive()).min(1).max(100),state:z.enum(['Em investigação','Em busca física','Aguardando validação','Aguardando retorno de filial']),note:z.string().trim().min(1).max(2000)}),body);
+    return bulkUnshippedActions(actor,parse(uuid,id),input.lines,input.state,input.note);
+  }
+  @Get('unshipped/policy')
+  policy(@Req() req:any){return unshippedPolicy(towerAccess(req));}
+  @Post('unshipped/policy')
+  configurePolicy(@Req() req:any,@Body() body:unknown){
+    const actor=towerAccess(req,'edit');
+    if(!['ADMIN','SUPERADMIN'].includes(actor.role))throw new ForbiddenException('Configuração restrita à administração.');
+    return saveUnshippedPolicy(actor,parse(policySchema,body));
+  }
+  @Get('unshipped/team')
+  unshippedTeam(@Req() req:any){
+    const actor=towerAccess(req,'edit');
+    return db.user.findMany({where:{branchId:actor.branchId,active:true},select:{id:true,name:true},orderBy:{name:'asc'}});
   }
   @Get('unshipped/current')
   async unshippedCurrent(@Req() req:any){
@@ -154,8 +182,8 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   @Post('unshipped/:id/rows/:line/actions')
   unshippedAction(@Req() req:any,@Param('id') id:string,@Param('line') line:string,@Body() body:unknown){
     const actor=towerAccess(req,'edit');
-    const input=parse(z.object({rule:z.string().regex(/^AUD\d{3}$/),state:z.enum(['Novo','Em análise','Aguardando conferência física','Aguardando atualização do Benner','Aguardando retorno','Resolvido','Justificado','Reaberto']),note:z.string().trim().min(1).max(2000)}),body);
-    return recordUnshippedAction(actor,parse(uuid,id),parse(z.coerce.number().int().positive(),line),input.rule,input.state,input.note);
+    const input=parse(z.object({rule:z.union([z.literal('DOCUMENT'),z.string().regex(/^AUD\d{3}$/)]),state:z.enum(["Pendente de análise","Em investigação","Em busca física","Localizada","Localizada parcialmente","Não localizada","Aguardando retorno de filial","Aguardando transferência","Aguardando definição de rota","Aguardando regularização sistêmica","Encaminhada para auditoria","Aguardando validação","Resolvida","Reaberta","Em análise","Resolvido","Reaberto","Novo","Justificado","Aguardando conferência física","Aguardando atualização do Benner","Aguardando retorno"]),note:z.string().trim().min(1).max(2000),context:z.object({assessment:z.enum(['','Informação complementar','Necessita validação','Possível divergência','Divergência confirmada','Resolvida']).optional(),confirmedResponsibility:z.string().max(180).optional(),delegateId:z.string().uuid().or(z.literal("")).optional(),scans:z.string().max(8000).optional(),sector:z.string().max(100),priority:z.enum(["Normal","Alta","Urgente"]),reason:z.string().max(180),location:z.string().max(160),located:z.number().int().nonnegative().nullable(),next:z.string().max(300),due:z.string().date().or(z.literal("")),evidence:z.string().max(500)}).optional()}),body);
+    return recordUnshippedAction(actor,parse(uuid,id),parse(z.coerce.number().int().positive(),line),input.rule,input.state,input.note,input.context);
   }
   @Post('customers')
   @UseGuards(UploadPermission)
