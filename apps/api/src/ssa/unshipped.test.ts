@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {inspectUnshipped} from './unshipped';
+import {type Actor} from '../access';
 
 const headers='Filial Origem|Filial Atual|Status Documento|Número|Serie|Tipo Documento|Data Emissão|Volumes|Peso|Valor Frete|Valor Total|Filial Destino|Municipio Destino|UF Destino|Remetente|Destinatário|Previsão Entrega|Dias Atraso|TPD|Última Ocorrência|Data Baixa Ocorrência|Ultima Transferencia|Rota|Rota Etiqueta|Notas Fiscais|Data de Movimentação|Tomador Serviço'.split('|');
 function fixture(change?:(rows:unknown[][])=>void){
@@ -14,7 +15,8 @@ function fixture(change?:(rows:unknown[][])=>void){
 }
 it('reconcilia os totais e critérios de referência sem expor registros reais',()=>{
   const {report,rows}=inspectUnshipped(fixture());
-  expect(report).toMatchObject({documents:137,footers:2,errors:[],audits:{AUD001:88,AUD002:34,AUD003:8,AUD004:8,AUD005:2,AUD006:13,AUD007:9,AUD008:1,AUD009:137,AUD010:122,AUD011:1},totals:{weight:'910.531',freight_value:'4913.11',total_value:'113125.21',volume_count:'161'}});
+  expect(report).toMatchObject({documents:137,footers:2,errors:[],audits:{AUD002:34,AUD003:8,AUD004:8,AUD005:2,AUD006:13,AUD007:9,AUD008:1,AUD009:137,AUD010:122,AUD011:1},totals:{weight:'910.531',freight_value:'4913.11',total_value:'113125.21',volume_count:'161'}});
+  expect(rows[0].rules).not.toContain('AUD001');
   expect(rows[0].values).toMatchObject({document_number:'00001',document_series:'01',source_delay_days:null,last_movement_at:'2023-03-17T12:00:00.000'});
 });
 it('preserva colunas novas e identifica duplicidades, campos ausentes e erros no rodapé',()=>{
@@ -34,18 +36,21 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   expect((await stageUnshipped(actor,'copia.xlsx',buffer)).id).toBe(batch.id);
   expect(await readUnshipped(actor,'',1,'')).toBeNull();
   await publishUnshipped(actor,batch.id,'SSA integral');await publishUnshipped(actor,batch.id,'SSA integral');
-  expect(await readUnshipped(actor,'',1,'AUD001')).toMatchObject({total:88});
+  expect(await readUnshipped(actor,'',1,'AUD001')).toMatchObject({total:0,priorities:{documents:137,volumes:'161',no_destination:1,no_deadline:8,delayed:2,stale:137}});
   expect(await readUnshipped({...actor,branchId:randomUUID()},'',1,'')).toBeNull();
-  expect(await readUnshipped(actor,'',1,'',{document_type:'RPS',volume_count_from:1,origin_branch:'ORIG'})).toMatchObject({total:9});
+  expect(await readUnshipped(actor,'',1,'',{document_type:'RPS',volume_count_from:1,origin_branch:'ORIG'})).toMatchObject({total:9,priorities:{documents:9,volumes:'9',no_destination:0,no_deadline:0,delayed:0,stale:9}});
+  expect(await readUnshipped(actor,'00009',1,'AUD004')).toMatchObject({total:0,volumes:null,priorities:{documents:1,no_destination:0,no_deadline:0,delayed:1}});
   const invalid=await stageUnshipped(actor,'invalido.xlsx',fixture(r=>{r.at(-2)![7]=0;}));
   await expect(publishUnshipped(actor,invalid.id,'SSA integral')).rejects.toThrow();
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({id:batch.id,total:137,volumes:'161'});
-  await recordUnshippedAction(actor,batch.id,3,'AUD001','Em análise','Verificar documento sintético');
+  await recordUnshippedAction(actor,batch.id,3,'AUD003','Em análise','Verificar documento sintético');
   expect(await unshippedDetail(actor,batch.id,3)).toMatchObject({actions:[{state:'Em análise'}],fields:{Número:'00001'}});
+  await recordUnshippedAction(actor,batch.id,3,'DOCUMENT','Em análise','Verificar na doca');
   const changed=await stageUnshipped(actor,'revisao.xlsx',fixture(r=>{r[2][22]='Nova rota';}));
   await expect(publishUnshipped(actor,changed.id,'Recorte parcial')).rejects.toThrow();
   await publishUnshipped(actor,changed.id,'SSA integral');
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({comparison:{changed:1,route_changes:1,current_documents:137,previous_documents:137}});
+  expect((await readUnshipped(actor,'00001',1,''))?.items[0].treatment).toMatchObject({state:'Em análise',assignee:actor.name,note:'Verificar na doca'});
   const observations=(await unshippedDetail(actor,changed.id,3)).observations;
   expect(observations).toHaveLength(2);
   expect(observations[0].changes).toContainEqual({field:'Rota',before:'A DEFINIR',after:'Nova rota'});
@@ -62,4 +67,62 @@ it('rejeita base vazia e concilia uma coluna renomeada somente com alias conheci
   const renamed=fixture(r=>{r[1][3]='Código de origem';});
   expect(inspectUnshipped(renamed).report.errors.length).toBeGreaterThan(0);
   expect(inspectUnshipped(renamed,{'Código de origem':'Número'}).report.errors).toEqual([]);
+});
+it('ignora cabeçalhos repetidos e subtotais sem criar documentos',()=>{
+  const data=inspectUnshipped(fixture(rows=>rows.splice(15,0,[...headers],['Subtotal'])));
+  expect(data.report).toMatchObject({documents:137,errors:[],footers:3});
+});
+it('concilia a identidade completa, preserva a busca física e acompanha ausência e reincidência',async()=>{
+  const {unshippedCases}=await import('./unshipped-cases');
+  const branch=await db.branch.create({data:{code:'ORIG',name:'Origem Teste',city:'Teste'}});
+  const op:Actor={...actor,branchId:branch.id};
+  const run=await stageUnshipped(op,'inicial.xlsx',fixture());
+  await publishUnshipped(op,run.id,'Integral');
+  const cases=(tab:string,filters:Record<string,string>={})=>unshippedCases(op,tab,1,filters);
+  expect((await unshippedDetail(op,run.id,11)).reconciliation).toBe('Aguardando atualização da base operacional');
+  const add=async(key:string,origin:string,series:string,historical=false)=>{
+    const data={C:origin,E:'00009',F:series,G:'CTE',AD:'Outro status',BL:'usuario-teste',AW:'V1',BB:'V2',AY:'Condutor A',BD:'Condutor B'};
+    await db.$executeRaw`INSERT INTO logistics_documents(branch_id,composite_key,data,reference_at,historical_only) VALUES(${op.branchId}::uuid,${key},${JSON.stringify(data)}::jsonb,now(),${historical})`;
+  };
+  await add('outra origem','OUTRA','01');await add('outra série','ORIG','02');
+  expect((await unshippedDetail(op,run.id,11)).reconciliation).toBe('Documento não encontrado');
+  await add('correto','Origem Teste - ORIG','01',true);
+  expect(await unshippedDetail(op,run.id,11)).toMatchObject({reconciliation:'Correspondência histórica',related:{trip_number:'V1',trip:'V2'}});
+  await db.$executeRaw`UPDATE logistics_documents SET historical_only=false WHERE branch_id=${op.branchId}::uuid AND composite_key='correto'`;
+  const detail=await unshippedDetail(op,run.id,11);
+  expect(detail.reconciliation).toBe('Correspondência encontrada');
+  expect(detail.differences).toContainEqual({label:'Status',left:'Aguardando Transferência',right:'Outro status'});
+  expect(detail.sourceFields.filter(f=>['AY','BD'].includes(f.column)).map(f=>f.value)).toEqual(['Condutor A','Condutor B']);
+  expect(detail.actions).toEqual([]);expect(detail.rules).not.toContain('AUD001');
+  expect((await cases('audit',{modified:'usuario-teste'})).total).toBe(1);
+  expect((await cases('location',{document:'00009'})).items[0]).toMatchObject({physical_state:null,state:null});
+  await expect(recordUnshippedAction(op,run.id,11,'DOCUMENT','Resolvida','Conclusão')).rejects.toThrow();
+  const physical={location:'Doca de teste',located:1,evidence:'Conferência de teste',scans:'0000001'};
+  await recordUnshippedAction(op,run.id,11,'DOCUMENT','Localizada parcialmente','Busca',physical);
+  await expect(recordUnshippedAction(op,run.id,11,'DOCUMENT','Localizada','Busca',physical)).rejects.toThrow();
+  const user=await db.user.create({data:{name:'Operador sintético',username:'historico-teste',email:'hist@example.invalid',passwordHash:'teste',branchId:branch.id}});
+  const batchId=randomUUID();
+  await db.$executeRaw`INSERT INTO data_import_batches(id,branch_id,actor_id,filename,extension,file_hash,mode,reference_at,status) VALUES(${batchId}::uuid,${branch.id}::uuid,${user.id}::uuid,'teste.xlsx','xlsx','hash','historical',now(),'PUBLISHED')`;
+  const payload=JSON.stringify({data:{C:'ORIG',E:'00007',F:'01',G:'CT-e',BB:'HIST'},extra:{}});
+  await db.$executeRaw`INSERT INTO ssa_content(digest,payload) VALUES(ssa_digest(${payload}::jsonb),${payload}::jsonb)`;
+  await db.$executeRaw`INSERT INTO logistics_document_observations(document_id,batch_id,reference_at,composite_key,state_digest) SELECT id,${batchId}::uuid,now(),'anterior',ssa_digest(${payload}::jsonb) FROM logistics_documents WHERE branch_id=${branch.id}::uuid AND composite_key='correto'`;
+  expect(await unshippedDetail(op,run.id,9)).toMatchObject({reconciliation:'Correspondência histórica',related:{trip:'HIST'}});
+  const {bulkUnshippedActions}=await import('./unshipped-service');
+  await expect(bulkUnshippedActions(op,run.id,[3,999],'Em investigação','Lote inválido')).rejects.toThrow();
+  expect((await unshippedDetail(op,run.id,3)).actions).toHaveLength(0);
+  await bulkUnshippedActions(op,run.id,[3,4],'Em investigação','Lote teste');
+  expect((await unshippedDetail(op,run.id,3)).actions).toHaveLength(1);
+  expect(await db.auditLog.count({where:{branchId:op.branchId,module:'unshipped-treatment'}})).toBe(3);
+  await add('ambígua','ORIG','01');
+  expect(await unshippedDetail(op,run.id,11)).toMatchObject({reconciliation:'Correspondência ambígua',related:null});
+  const reduced=await stageUnshipped(op,'menos.xlsx',fixture(rows=>{rows.splice(10,1);rows.at(-2)![2]='136';rows.at(-2)![7]=159;rows.at(-2)![17]=1;}));
+  await publishUnshipped(op,reduced.id,'Integral');
+  expect((await cases('history',{metric:'absent'})).items[0]).toMatchObject({number:'00009',present:false,physical_state:'Localizada parcialmente'});
+  await recordUnshippedAction(op,run.id,11,'DOCUMENT','Em investigação','Consulta ausente');
+  const next=await stageUnshipped(op,'retorno.xlsx',fixture(rows=>{rows[10][22]='Rota B';}));
+  await publishUnshipped(op,next.id,'Integral');
+  expect((await cases('history',{metric:'recurrent'})).items[0]).toMatchObject({number:'00009',present:true,state:'Em investigação',physical_state:'Localizada parcialmente',located:'1'});
+  const latest=await unshippedDetail(op,next.id,11);
+  expect(latest.actions).toHaveLength(2);expect(latest.rules).not.toContain('AUD001');
+  expect(latest.actions[1]).toMatchObject({assignee:op.name,context:{expected:2,missing:1}});
 });
