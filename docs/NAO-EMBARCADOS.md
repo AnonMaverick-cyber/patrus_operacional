@@ -6,8 +6,8 @@
 2. Na raiz do projeto execute npm.cmd ci e npm.cmd run db:generate. Para o banco local do portal, use npm.cmd run db:local. Para o PostgreSQL corporativo use a configuração de conexão fornecida pela TI.
 3. Execute npm.cmd run db:migrate. O migrador do portal gera backup criptografado antes de atualizar um banco existente. Confira o sucesso antes de reiniciar o serviço.
 4. Execute npm.cmd run build. Inicie pelo procedimento existente (iniciar-servidor.cmd). A consulta requer acesso operacional da filial SSA. O envio e a publicação requerem a permissão de importação.
-5. Em Importações, abra **Importar Não Embarcados** e escolha o XLSX com a aba Consulta. Confira as quantidades, as colunas reconhecidas e os erros da prévia. Informe os filtros, filial e período que definem a cobertura. Use uma descrição estável para exportações comparáveis.
-6. Publique e abra **Mercadorias em transferência → Não Embarcados**. Confira documentos, volumes, filtros e agrupamentos. Clique no número de um documento para abrir os campos, o vínculo com o Resumo e as tratativas. Para registrar uma ação é necessária a permissão de edição.
+5. Em **Operacional → Tratamento de Não Embarcados → Importações**, abra **Importar Não Embarcados** e escolha o XLSX com a aba Consulta. Confira as quantidades, as colunas reconhecidas e os erros da prévia. Informe os filtros, filial e período que definem a cobertura. Use uma descrição estável para exportações comparáveis.
+6. Publique e selecione **Não Embarcados** na mesma página. Confira documentos, volumes, filtros e agrupamentos. Clique no número de um documento para abrir os campos, o vínculo com o Resumo e as tratativas. Para registrar uma ação é necessária a permissão de edição.
 7. Para corrigir dados, ajuste a origem autorizada, exporte novamente e valide uma nova prévia. As versões anteriores ficam no PostgreSQL. Enviar os mesmos bytes novamente reutiliza o lote. Uma consulta parcial pode ser inspecionada na prévia; publique somente quando os filtros e a cobertura corresponderem à consulta vigente. O programa compara a cobertura declarada. O XLSX estático não comprova quais filtros foram usados no Benner.
 
 ## O que cada fonte oferece
@@ -25,15 +25,27 @@ O Resumo de Entregas tem um layout de referência de 65 colunas. Não Embarcados
 
 Os campos que devem permanecer independentes são TPD, data da última transferência, data da última movimentação, baixa da ocorrência e as duas rotas. Preserve também os prazos, valores e dias de atraso por fonte. A unidade do peso e a definição do TPD aguardam confirmação. Manifesto oficial, embarque físico, viagem anterior e histórico de ocorrências não podem ser deduzidos dessa planilha. Registros operacionais do pátio no portal têm origem própria.
 
-A conferência local da amostra encontrou 4 documentos com coincidência de número, série e tipo, mas zero com coincidência também da filial de origem. A consulta adicional pela chave canônica do importador do Resumo também retornou zero. O vínculo exibido exige uma correspondência única, da mesma filial de acesso, na base ativa. Confirmar se as exportações cobrem as mesmas filiais e datas antes de propor equivalências.
+## Conferência local das três referências
 
-## Validação da amostra
+| Referência | Conteúdo observado | Uso no módulo |
+|---|---|---|
+| nao_embarcados.xlsx | Consulta, 27 colunas, 61 documentos e 66 volumes | Alimenta a fila por upload. As duas linhas finais servem à conferência. |
+| base 2.xlsx | 65 colunas, 16.025 documentos | Complementa o documento a partir do importador operacional existente. |
+| DOCS NÃO EMBARCADOS BASE 3.xlsx | 9 abas. BASE DE DADOS reúne as 27 colunas e seis auxiliares. OBS RPS inclui RESPONSAVEL e Planilha2 inclui SITUAÇÃO. | Referência de trabalho para o acompanhamento manual e a consulta de usuários da origem. |
+
+Entre as duas exportações, três dos 61 documentos coincidem por número, série e tipo. Os demais 58 continuam elegíveis para acompanhamento. Essa contagem preliminar não estabelece três vínculos confirmados. A confirmação depende também da origem e de uma única identidade no banco da filial. O sistema consulta tanto a posição atual quanto as versões de lotes publicados. Um cadastro interno identificado em várias versões conta uma vez. Duas identidades distintas exigem validação. A tela apresenta a data de referência da versão que originou a correspondência.
+
+Na Base 2, BL e BM estão preenchidos em 16.025 registros, AW em 14.210 e BB em 11.473. Ocorrência operacional AL e responsável AN estão preenchidos em 1.888. BI, AQ, Y e Z estão vazios nesta exportação. Os dois campos Motorista ficam associados às posições AY e BD. O vínculo específico do segundo motorista com o puxador depende de homologação.
+
+Na Base 3, DATA ATUAL usa a data da consulta. DIAS EM ABERTO SSA usa a distância em dias até Data de Movimentação e DIAS EM ABERTO DOC usa Data Emissão. A primeira medida não comprova permanência física em Salvador. O portal informa os dias desde a movimentação e desde a emissão e registra separadamente a primeira e a última observação na lista. As colunas manuais Ultimo usuario alterou e Ultimo usuario incluiu procuram pelo número em BASE RPS. Nesse layout específico, os retornos ficam em BI e BK. Na Base 2 padrão, os campos correspondentes ficam em BL e BM. PEDIDO consulta Numero Pedido na aba PEDIDO. O layout padrão de 65 colunas não contém esse campo. Não há vínculo homologado para preencher pedido automaticamente.
+
+## Validação da amostra anterior de 137 documentos
 
 137 documentos, 161 volumes, peso 910,531, frete 4.913,11 e valor total 113.125,21 reconciliados. A soma de Dias Atraso é 2. O totalizador de TPD e o rodapé de média ficam fora da soma. O arquivo usa o calendário Excel 1900. Os horários sem fuso são tratados como horários locais de America/Bahia; o serial original também permanece no registro bruto.
 
 | Critério | Ocorrências na amostra |
 |---|---:|
-| AUD001 · Embarque registrado com transferência pendente | 88 |
+| Ocorrência informativa Mercadoria Embarcada | 88 |
 | AUD002 · Sem última ocorrência informada | 34 |
 | AUD003 · Zero volumes | 8 |
 | AUD004 · Sem previsão | 8 |
@@ -74,3 +86,23 @@ Use node scripts/receive-benner.mjs .local/benner-profiles.json para uma leitura
 Administradores também podem cadastrar nomes alternativos de coluna em Importações, em **Mapear cabeçalho alternativo**. O portal registra o autor da configuração e aplica o mapeamento ao revalidar o arquivo. A API oferece GET e POST /api/ssa/imports/unshipped/mapping. Alterações de presença, preenchimento e tipos das colunas aparecem na prévia seguinte.
 
 O teste de ponta a ponta usa o navegador, conta de teste, arquivo sintético e uma instância descartável do PostgreSQL. Execute node scripts/test-runner.mjs e2e tests/unshipped.spec.ts para testar a prévia, publicação, detalhe em largura móvel e recepção autenticada de um arquivo concluído.
+
+## Gestão da fila e evidências
+
+Use **Não Embarcados** para pesquisar e abrir um documento. Em **Tratativas**, selecione documentos para registrar uma providência em lote. O servidor grava o usuário autenticado e aplica a seleção em uma transação. O encaminhamento da próxima ação é opcional. A localização, a resolução e a reabertura são decisões por documento. Situação e observação aparecem no topo do painel. O histórico logo abaixo identifica autor e horário. O cadastro de motivos, locais e limites fica em **Importações → Motivos, locais e prioridade da fila**, disponível à administração.
+
+Em **Localização**, a filial e a viagem são referências sistêmicas. Para registrar uma busca, informe resultado, local, quantidade e evidência. Um leitor em modo teclado pode preencher um código por linha. Quando informados, os códigos devem ser distintos e a quantidade deve coincidir com a conferência. A quantidade esperada e a faltante ficam registradas no momento da busca. Uma nota posterior preserva a última conferência. As leituras da descarga existentes identificam a viagem e não contêm chave individual de documento. A conferência manual é necessária para atribuir volumes a um documento. Evidências em PDF, PNG ou JPEG usam o armazenamento existente do portal, a verificação de integridade e as permissões de edição da filial.
+
+**Auditoria** permite pesquisar o usuário de alteração, o responsável pela ocorrência, a classificação, o documento, a filial, a data e as viagens. Os dados da Base 2 aparecem com a sua data de referência. A diferença de status, previsão, volumes ou filial atual pede conferência. A confirmação de uma divergência ou de responsabilidade exige supervisão, motivo e referência de evidência. A ocorrência de cliente “Mercadoria Embarcada” permanece disponível para leitura. Somente uma ação explícita com justificativa e evidência pode encerrar a tratativa.
+
+**Histórico e Resolvidos** inclui ausências, reincidências e encerramentos. Ausência é observada entre publicações compatíveis. Reincidência exige reaparecimento após uma ausência. A equipe pode concluir a investigação de um documento ausente. O histórico da tratativa e da localização sobrevive a novas importações. A publicação de uma base não executa resolução automática.
+
+**Visão Geral** oferece totais e agrupamentos por documento ou volume. A fila considera a prioridade registrada e a quantidade de critérios aplicáveis, incluindo atraso, prazo atualizado, tempo na lista, ausência de movimentação, busca sem localização, volume faltante, ocorrência de falta, retorno à lista e prazo interno vencido. O critério de valor só é aplicado para perfis com visibilidade financeira e limite configurado. Os limites iniciais são parâmetros locais para homologação.
+
+## Entrega técnica
+
+- A migration `202612050001_unshipped_assignee` acrescenta o responsável registrado na ação. `202612050002_unshipped_operations` acrescenta o contexto da investigação, índices de identidade, as views `ssa_unshipped_matches` e `ssa_unshipped_cases` e o vínculo de evidências. Os relatórios antigos permanecem como registros das importações originais.
+- `GET /api/ssa/imports/unshipped/cases` consulta as filas paginadas, os indicadores e a cobertura do cruzamento. Aceita aba, página, indicador e filtros. `GET /api/ssa/imports/unshipped/team` consulta os destinatários de encaminhamento da filial.
+- `GET|POST /api/ssa/imports/unshipped/policy` consulta ou configura motivos, locais e critérios. `POST /api/ssa/imports/unshipped/:id/bulk` registra uma providência em lote. O vínculo de evidência usa a API existente `/api/ssa/evidence`, com `kind=unshipped`.
+- O servidor separa as ações manuais, as observações da importação e o log administrativo. As informações financeiras, comerciais e de autoria da Base 2 seguem a projeção autorizada pelo servidor.
+- Para homologar, publique uma exportação com escopo conhecido, confira uma correspondência ativa, uma ausência e uma busca parcial, e repita com outra exportação compatível. Valide a fila com os filtros e o cadastro de filiais corporativos antes de ativar o receptor automático.
