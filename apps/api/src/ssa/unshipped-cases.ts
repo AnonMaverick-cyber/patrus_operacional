@@ -13,6 +13,7 @@ const metrics={
   delayed:Prisma.sql`present AND 'AUD005'=ANY(rules)`, noRoute:Prisma.sql`present AND ('AUD006'=ANY(rules) OR 'AUD007'=ANY(rules))`,
   noDestination:Prisma.sql`present AND 'AUD008'=ANY(rules)`,
   matched:Prisma.sql`present AND matches=1`, unmatched:Prisma.sql`present AND matches=0`, ambiguous:Prisma.sql`present AND matches>1`,
+  staleComplement:Prisma.sql`present AND matches=1 AND reference_at IS NOT NULL AND payload->>'last_movement_at' IS NOT NULL AND reference_at < ((payload->>'last_movement_at')::timestamp AT TIME ZONE 'America/Bahia')`,
   searching:Prisma.sql`present AND state='Em busca física'`, located:Prisma.sql`present AND physical_state='Localizada'`,
   partial:Prisma.sql`present AND physical_state='Localizada parcialmente'`, missing:Prisma.sql`present AND physical_state='Não localizada'`,
   pending:Prisma.sql`present AND (${closed}) IS NOT TRUE`,
@@ -36,11 +37,12 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
   const parts=[Prisma.sql`branch_id=${actor.branchId}::uuid`];
   const fields:Record<string,Prisma.Sql>={
     document:Prisma.sql`payload->>'document_number'`,branch:Prisma.sql`payload->>'current_branch'`,
-    responsible:Prisma.sql`assignee`,state:Prisma.sql`coalesce(state,'Pendente de análise')`,
-    occurrence:Prisma.sql`operational->>'AL'`,trip:Prisma.sql`concat_ws(' ',operational->>'AW',operational->>'BB')`,
+    series:Prisma.sql`payload->>'document_series'`,type:Prisma.sql`payload->>'document_type'`,status:Prisma.sql`payload->>'document_status'`,
+    responsible:Prisma.sql`context->>'delegateName'`,state:Prisma.sql`coalesce(state,'Pendente de análise')`,
+    occurrence:Prisma.sql`operational->>'AL'`,trip:Prisma.sql`operational->>'AW'`,tripCurrent:Prisma.sql`operational->>'BB'`,
     classification:Prisma.sql`operational->>'AO'`,
     destination:Prisma.sql`payload->>'destination_branch'`,
-    ...(sensitive?{modified:Prisma.sql`operational->>'BL'`,owner:Prisma.sql`operational->>'AN'`,branchCurrent:Prisma.sql`operational->>'AE'`}:{}),
+    ...(sensitive?{modified:Prisma.sql`operational->>'BL'`,created:Prisma.sql`operational->>'BM'`,owner:Prisma.sql`operational->>'AN'`,branchCurrent:Prisma.sql`operational->>'AE'`}:{}),
   };
   for(const [key,expression] of Object.entries(fields)){
     const term=String(filters[key]||'').trim().slice(0,150);
@@ -68,11 +70,11 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     operational->>'AM' AS occurrence_at,operational->>'AO' AS classification,
     ${sensitive?Prisma.sql`operational->>'AN' AS owner,operational->>'BL' AS modified,operational->>'BM' AS created,`:Prisma.empty}
     matches,historical,reference_at,first_seen,last_seen,present,recurrent,state,note,assignee,context->>'priority' AS priority,
-    context->>'due' AS due,physical_state,physical->>'location' AS location,physical->>'located' AS located,
+    context->>'due' AS due,context->>'delegateName' AS delegate,physical_state,physical->>'location' AS location,physical->>'located' AS located,
     confirmed_by,confirmed_at,recorded_at,(${score}) AS signals ${where}
     ORDER BY present DESC,CASE context->>'priority' WHEN 'Urgente' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
     signals DESC,nullif(context->>'due','') NULLS LAST,(payload->>'source_delay_days')::int DESC NULLS LAST,document_key
     LIMIT 30 OFFSET ${(page-1)*30}`);
-  const groups=tab==='overview'?await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT * ${where}) SELECT g.dimension,coalesce(nullif(g.label,''),'Não informado') AS label,count(*)::int AS documents,sum((payload->>'volume_count')::numeric)::text AS volumes FROM selected CROSS JOIN LATERAL (VALUES ('origin_branch',payload->>'origin_branch'),('destination_branch',payload->>'destination_branch'),('operational_route',payload->>'operational_route'),('document_status',payload->>'document_status'),('latest_occurrence',payload->>'latest_occurrence'),('document_type',payload->>'document_type'),('destination_state',payload->>'destination_state'),('destination_city',payload->>'destination_city'),('assignee',assignee),('reason',context->>'reason'),('physical',physical_state),('age',CASE WHEN last_seen-first_seen<interval '1 day' THEN 'Menos de 1 dia' WHEN last_seen-first_seen<interval '3 days' THEN '1 a 2 dias' WHEN last_seen-first_seen<interval '7 days' THEN '3 a 6 dias' ELSE '7 dias ou mais' END)) g(dimension,label) GROUP BY 1,2 ORDER BY 1,documents DESC,label`):[];
+  const groups=tab==='overview'?await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT * ${where}) SELECT g.dimension,coalesce(nullif(g.label,''),'Não informado') AS label,count(*)::int AS documents,sum((payload->>'volume_count')::numeric)::text AS volumes FROM selected CROSS JOIN LATERAL (VALUES ('origin_branch',payload->>'origin_branch'),('destination_branch',payload->>'destination_branch'),('operational_route',payload->>'operational_route'),('document_status',payload->>'document_status'),('latest_occurrence',payload->>'latest_occurrence'),('document_type',payload->>'document_type'),('destination_state',payload->>'destination_state'),('destination_city',payload->>'destination_city'),('responsible',context->>'delegateName'),('reason',context->>'reason'),('physical',physical_state),('age',CASE WHEN last_seen-first_seen<interval '1 day' THEN 'Menos de 1 dia' WHEN last_seen-first_seen<interval '3 days' THEN '1 a 2 dias' WHEN last_seen-first_seen<interval '7 days' THEN '3 a 6 dias' ELSE '7 dias ou mais' END)) g(dimension,label) GROUP BY 1,2 ORDER BY 1,documents DESC,label`):[];
   return {items,total:count.total,summary,groups};
 }

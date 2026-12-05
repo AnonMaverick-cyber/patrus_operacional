@@ -242,13 +242,14 @@ export async function unshippedDetail(actor:Actor,id:string,line:number){
 export async function recordUnshippedAction(actor:Actor,id:string,line:number,rule:string,state:string,note:string,context:Record<string,unknown>={}){
   return transaction(tx=>appendAction(tx,actor,id,line,rule,state,note,context));
 }
-export async function bulkUnshippedActions(actor:Actor,id:string,lines:number[],state:string,note:string){
+export async function bulkUnshippedActions(actor:Actor,id:string,lines:number[],state:string,note:string,delegateId=''){
   ensure(new Set(lines).size===lines.length,'Documento repetido na seleção.');
   return transaction(async tx=>{
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${actor.branchId+'unshipped'}))`;
     const [latest]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
     ensure(latest?.id===id,'A consulta foi atualizada. Confira a seleção antes de registrar o lote.');
-    for(const line of [...lines].sort((a,b)=>a-b))await appendAction(tx,actor,id,line,'DOCUMENT',state,note,{});
+    const context=delegateId?{delegateId}:{};
+    for(const line of [...lines].sort((a,b)=>a-b))await appendAction(tx,actor,id,line,'DOCUMENT',state,note,{...context});
     return {saved:lines.length};
   });
 }

@@ -112,7 +112,9 @@ it('concilia a identidade completa, preserva a busca física e acompanha ausênc
   expect((await unshippedDetail(op,run.id,3)).actions).toHaveLength(0);
   await bulkUnshippedActions(op,run.id,[3,4],'Em investigação','Lote teste');
   expect((await unshippedDetail(op,run.id,3)).actions).toHaveLength(1);
-  expect(await db.auditLog.count({where:{branchId:op.branchId,module:'unshipped-treatment'}})).toBe(3);
+  await bulkUnshippedActions(op,run.id,[5],'Em investigação','Encaminhamento em lote',user.id);
+  expect((await unshippedDetail(op,run.id,5)).actions[0]).toMatchObject({assignee:op.name,context:{delegateId:user.id,delegateName:user.name}});
+  expect(await db.auditLog.count({where:{branchId:op.branchId,module:'unshipped-treatment'}})).toBe(4);
   await add('ambígua','ORIG','01');
   expect(await unshippedDetail(op,run.id,11)).toMatchObject({reconciliation:'Correspondência ambígua',related:null});
   const reduced=await stageUnshipped(op,'menos.xlsx',fixture(rows=>{rows.splice(10,1);rows.at(-2)![2]='136';rows.at(-2)![7]=159;rows.at(-2)![17]=1;}));

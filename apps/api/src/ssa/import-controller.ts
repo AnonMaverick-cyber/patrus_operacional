@@ -144,8 +144,8 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   @Post('unshipped/:id/bulk')
   unshippedBulk(@Req() req:any,@Param('id') id:string,@Body() body:unknown){
     const actor=towerAccess(req,'edit');
-    const input=parse(z.object({lines:z.array(z.number().int().positive()).min(1).max(100),state:z.enum(['Em investigação','Em busca física','Aguardando validação','Aguardando retorno de filial']),note:z.string().trim().min(1).max(2000)}),body);
-    return bulkUnshippedActions(actor,parse(uuid,id),input.lines,input.state,input.note);
+    const input=parse(z.object({lines:z.array(z.number().int().positive()).min(1).max(100),state:z.enum(['Em investigação','Em busca física','Aguardando validação','Aguardando retorno de filial']),note:z.string().trim().min(1).max(2000),delegateId:z.string().uuid().or(z.literal('')).optional()}),body);
+    return bulkUnshippedActions(actor,parse(uuid,id),input.lines,input.state,input.note,input.delegateId||'');
   }
   @Get('unshipped/policy')
   policy(@Req() req:any){return unshippedPolicy(towerAccess(req));}
