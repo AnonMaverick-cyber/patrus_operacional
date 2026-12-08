@@ -17,7 +17,7 @@ test('central de importações, busca global e saúde usam a base publicada',asy
  const csv=[headers,cells].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
  const upload=(name:string)=>page.request.post('/api/ssa/imports/upload',{
   headers:{'x-csrf-token':user.csrf},multipart:{
-   mode:'incremental',referenceAt:new Date(Date.now()-300000).toISOString(),file:{name,mimeType:'text/csv',buffer:Buffer.from(csv)},
+   mode:'incremental',referenceAt:new Date().toISOString(),file:{name,mimeType:'text/csv',buffer:Buffer.from(csv)},
   },
  });
  const received=await upload('primeiro.csv');

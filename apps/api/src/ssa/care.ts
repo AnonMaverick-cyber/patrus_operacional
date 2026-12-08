@@ -136,10 +136,18 @@ export async function treatments(a:Actor,id?:string){
 }
 export async function treat(a:Actor,input:unknown){
   const p=parse(z.object({documents:docIds,assigneeId:z.uuid().optional(),status:z.enum(['analysis','awaiting_unloading','awaiting_branch','awaiting_appointment','awaiting_client','awaiting_resolution','action_taken','resolved']),
-    note:noteField.min(1),nextAction:noteField.default(''),dueAt:instant.optional()}),input);
+    previousTreatmentId:z.uuid().nullable().optional(),note:noteField.min(1),nextAction:noteField.default(''),dueAt:instant.optional()}),input);
   return transaction(async tx=>{
     await checkDocuments(tx,a.branchId,p.documents);
-    if(p.assigneeId&&p.assigneeId!==a.id) authorize(a,'operational','approve');
+    let previousOwner:string|null=null;
+    if(p.previousTreatmentId!==undefined){
+      ensure(p.documents.length===1,'A continuidade exige um documento.');
+      const [latest]=await tx.$queryRaw<{id:string;assignee_id:string|null}[]>`SELECT id,assignee_id FROM ssa_treatments
+        WHERE document_id=${p.documents[0]}::uuid AND branch_id=${a.branchId}::uuid ORDER BY created_at DESC,id DESC LIMIT 1`;
+      if((latest?.id??null)!==p.previousTreatmentId)throw new ConflictException('A tratativa mudou. Volte à lista e atualize a consulta antes de continuar.');
+      previousOwner=latest?.assignee_id??null;
+    }
+    if(p.assigneeId&&p.assigneeId!==a.id&&p.assigneeId!==previousOwner) authorize(a,'operational','approve');
     const assignee=p.assigneeId||a.id;
     const user=await tx.user.findFirst({where:{id:assignee,active:true,OR:[{branchId:a.branchId},{branches:{some:{branchId:a.branchId}}}]}});
     ensure(user&&can(user,'operational','treat'),'Responsável indisponível na filial.');
@@ -159,24 +167,3 @@ export async function overridePriority(a:Actor,input:unknown){
     await recordEvent(tx,a,'priority',p,p.trip);return p;
   });
 }
-export async function palletLinks(a:Actor,trip:string){
-  authorize(a,'transfers');parse(tripField,trip);
-  const links=await db.$queryRaw<{transfer_id:string}[]>`SELECT transfer_id FROM ssa_pallet_links WHERE branch_id=${a.branchId}::uuid AND trip=${trip}`;
-  const transfers=await db.transfer.findMany({where:{id:{in:links.map(r=>r.transfer_id)},OR:[{destinationId:a.branchId},{originId:a.branchId}]},
-    select:{id:true,code:true,rps:true,status:true,originId:true,destinationId:true,items:{include:{palletType:true}},receipts:true}});
-  const discrepancies=await db.discrepancy.findMany({where:{branchId:a.branchId,transferId:{in:transfers.map(r=>r.id)}}});
-  return {rows:transfers.map(t=>{const sent=t.items.reduce((s,i)=>s+i.quantity,0),received=t.items.reduce((s,i)=>s+i.received,0);return {...t,sent,received,pending:Math.max(0,sent-received),discrepancies:discrepancies.filter(d=>d.transferId===t.id)};})};
-}
-export async function linkPallet(a:Actor,input:unknown){
-  authorize(a,'transfers'); const p=parse(z.object({trip:tripField,transferId:z.uuid(),note:noteField.min(3)}),input);
-  return transaction(async tx=>{
-    await requireTrip(tx,a.branchId,p.trip);
-    const t=await tx.transfer.findFirst({where:{id:p.transferId,OR:[{destinationId:a.branchId},{originId:a.branchId}],status:{notIn:['CANCELLED','REVERSED']}}});
-    ensure(t,'Transferência não encontrada na filial.');
-    const n=await tx.$executeRaw`INSERT INTO ssa_pallet_links(branch_id,trip,transfer_id,note,user_id) VALUES
-      (${a.branchId}::uuid,${p.trip},${t.id}::uuid,${p.note},${a.id}::uuid) ON CONFLICT DO NOTHING`;
-    ensure(n,'Transferência já vinculada.');
-    await recordEvent(tx,a,'pallet_link',p,p.trip);return {id:t.id};
-  });
-}
-

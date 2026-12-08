@@ -15,26 +15,15 @@ import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import { db, transaction } from './db';
 import { config } from './config';
-import { hashToken, safeUser, Actor } from './access';
+import { hashToken, safeUser } from './access';
 import { ensure, parse } from './validation';
 import { audit } from './ledger';
 import { decryptSecret, validateTotp } from './mfa';
+import { AttemptLimiter } from './rate-limit';
 
-const attempts = new Map<string, { count: number; until: number }>();
+const attempts = new AttemptLimiter();
 export function rateLimit(key: string, max = 10, window = 15 * 60000) {
-  const now = Date.now();
-  const entry = attempts.get(key);
-  if (attempts.size > 10000) for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
-  ensure(
-    !entry || entry.until < now || entry.count < max,
-    'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
-  );
-  attempts.set(
-    key,
-    entry && entry.until > now
-      ? { ...entry, count: entry.count + 1 }
-      : { count: 1, until: now + window },
-  );
+  attempts.consume(key, max, window);
 }
 export function temporaryPassword() {
   return `P!${randomBytes(18).toString('base64url')}9a`;
@@ -295,6 +284,7 @@ export class AccountController {
   }
   @Post('password')
   async change(@Req() req: any, @Body() input: any) {
+    rateLimit(`password:${req.actor.id}`, 8);
     const data = parse(
       z.object({ current: z.string().max(128), password: z.string().max(128) }),
       input,
@@ -310,11 +300,17 @@ export class AccountController {
       );
     const hashed = await passwordHash(data.password);
     await transaction(async (tx) => {
+      const current = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+      ensure(
+        current.active && current.passwordHash === user.passwordHash,
+        'A conta foi alterada. Entre novamente.',
+      );
       await tx.user.update({
         where: { id: user.id },
         data: { passwordHash: hashed, mustChangePassword: false, temporaryExpiresAt: null },
       });
       await tx.session.deleteMany({ where: { userId: user.id } });
+      await tx.passwordReset.deleteMany({ where: { userId: user.id } });
       await audit(tx, req.actor, 'PASSWORD_CHANGE', 'auth', user.id);
     });
     return { ok: true, message: 'Senha alterada. Entre novamente com a nova senha.' };

@@ -5,6 +5,7 @@ import {existsSync} from 'node:fs';
 import {readFile,copyFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import * as XLS from '@e965/xlsx';
+import {controlWorkbook as file} from '../../../../scripts/benner-references';
 import {readLogistics} from './import-reader';
 const url=new URL(process.env.DATABASE_URL!);
 if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Teste exige banco local.');
@@ -13,7 +14,6 @@ process.env.STORAGE_PATH=process.env.PATRUS_TEST_ROOT+'/'+schema;
 const {db}=await import('../db');
 const {enqueue,processImport,batchDetail,publishImport,uploadDirectory}=await import('./import-service');
 const {importCustomers}=await import('./workspaces');
-const file=process.env.SSA_CONTROL_REFERENCE_XLSX||path.resolve('../../.local/fixtures/benner/GESTÃO DE VIAGENS (1).xlsx');
 let actor:any;
 beforeAll(async()=>{
  execFileSync(process.execPath,[path.resolve('../../node_modules/prisma/build/index.js'),'migrate','deploy'],{cwd:process.cwd(),env:process.env,stdio:'pipe'});

@@ -168,3 +168,26 @@ it('persiste visualizações somente para o usuário e valida a configuração',
  expect(preferences((await db.user.findUniqueOrThrow({where:{id:second.id}})).preferences).tower.views).toHaveLength(0);
  await expect(controller.setPreferences({actor},{tower:{views:[{id:'a',name:'A',settings:{pageSize:999}}]}})).rejects.toThrow();
 });
+
+it('reconcilia os sinais por documento e separa os vínculos de cada viagem no mesmo agendamento',async()=>{
+ const {saveAppointment}=await import('./care');
+ const docs=await documents(actor.branchId,{trip:'A'});
+ const other=await documents(actor.branchId,{trip:'B'});
+ const selected=docs.items.slice(0,2);
+ const ids=selected.map(row=>row.id);
+ const windowStart=new Date(Date.now()+86400000).toISOString();
+ const {id}=await saveAppointment(actor,{status:'confirmed',windowStart,windowEnd:windowStart,documents:[...ids,other.items[0].id]});
+ await saveAppointment(actor,{status:'pending',documents:[docs.items[2].id]});
+ await db.$executeRaw`UPDATE logistics_documents SET data=jsonb_set(data,'{AL}','"Conferência registrada"') WHERE id=${ids[0]}::uuid`;
+ const scope={tripQuery:'trip=A',filter:'open'};
+ const row=(await trips(actor.branchId,{trip:'A'})).items[0];
+ expect(row.appointments).toBe(2);
+ const confirmed=await documents(actor.branchId,{...scope,measureFilter:'scheduled'});
+ expect(confirmed.items.map(x=>x.id).sort()).toEqual(ids.sort());
+ const occurrences=await documents(actor.branchId,{...scope,documentFilter:'occurrence'});
+ expect(occurrences.total).toBe(row.occurrenceDocs);
+ expect(occurrences.items.map(x=>x.id)).toContain(selected[0].id);
+ expect((await documents(actor.branchId,{...scope,measureFilter:'critical'})).total).toBe(row.criticalDocs);
+ const trip=await tripDetail(actor,'A');
+ expect(trip.appointments.find(a=>a.id===id)?.documents).toEqual(selected.map(d=>[d.type,d.number,d.series].join(' ')).sort((a,b)=>a.split(' ')[1].localeCompare(b.split(' ')[1])));
+});

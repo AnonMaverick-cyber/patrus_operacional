@@ -36,6 +36,18 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   expect((await stageUnshipped(actor,'copia.xlsx',buffer)).id).toBe(batch.id);
   expect(await readUnshipped(actor,'',1,'')).toBeNull();
   await publishUnshipped(actor,batch.id,'SSA integral');await publishUnshipped(actor,batch.id,'SSA integral');
+  const queue=await readUnshipped(actor,'',1,'',{scope:'outbound'});
+  expect(queue).toMatchObject({total:136,priorities:{documents:136}});
+  expect(queue?.groups).toContainEqual(expect.objectContaining({dimension:'service_customer',label:'Tomador fictício',documents:136}));
+  const restricted=await readUnshipped({...actor,role:'VIEWER'},'',1,'',{scope:'outbound'});
+  expect(restricted?.groups.some(row=>['service_customer','sender_name','recipient_name'].includes(row.dimension))).toBe(false);
+  expect(restricted?.items[0].data).not.toHaveProperty('sender_name');
+  const senderGroup=await readUnshipped(actor,'',1,'',{clientDimension:'sender_name',clientLabel:'Remetente fictício'});
+  expect(senderGroup).toMatchObject({total:137});
+  expect(senderGroup?.items[0].data.sender_name).toBe('Remetente fictício');
+  await expect(readUnshipped({...actor,role:'VIEWER'},'',1,'',{clientDimension:'sender_name',clientLabel:'Remetente fictício'})).rejects.toThrow();
+  expect(await readUnshipped({...actor,role:'VIEWER'},'',1,'',{clientDimension:'document_type',clientLabel:'RPS'})).toMatchObject({total:9});
+
   expect(await readUnshipped(actor,'',1,'AUD001')).toMatchObject({total:0,priorities:{documents:137,volumes:'161',no_destination:1,no_deadline:8,delayed:2,stale:137}});
   expect(await readUnshipped({...actor,branchId:randomUUID()},'',1,'')).toBeNull();
   expect(await readUnshipped(actor,'',1,'',{document_type:'RPS',volume_count_from:1,origin_branch:'ORIG'})).toMatchObject({total:9,priorities:{documents:9,volumes:'9',no_destination:0,no_deadline:0,delayed:0,stale:9}});
@@ -127,4 +139,24 @@ it('concilia a identidade completa, preserva a busca física e acompanha ausênc
   const latest=await unshippedDetail(op,next.id,11);
   expect(latest.actions).toHaveLength(2);expect(latest.rules).not.toContain('AUD001');
   expect(latest.actions[1]).toMatchObject({assignee:op.name,context:{expected:2,missing:1}});
+});
+
+it('prioriza emissão antiga antes da paginação, do remetente e da prioridade manual',async()=>{
+  const op={...actor,branchId:randomUUID()};
+  const batch=await stageUnshipped(op,'antiguidade.xlsx',fixture(rows=>{
+    rows[138][6]=44000; rows[137][6]=44001; rows[136][6]=null; rows[135][6]=80000;
+  }));
+  await publishUnshipped(op,batch.id,'Integral');
+  const first=await readUnshipped(op,'',1,'');
+  expect(first.items.slice(0,2).map(r=>r.data.document_number)).toEqual(['00137','00136']);
+  expect(first.items[0].emission_days).toBeGreaterThan(first.items[1].emission_days);
+  const grouped=await readUnshipped(op,'',1,'',{clientDimension:'sender_name',clientLabel:'Remetente fictício'});
+  expect(grouped.items[0].data.document_number).toBe('00137');
+  const last=await readUnshipped(op,'',5,'');
+  expect(last.items.at(-1)).toMatchObject({data:{document_number:'00135'},emission_days:null});
+  expect(last.items.at(-2).emission_days).toBeLessThan(0);
+  const {unshippedCases}=await import('./unshipped-cases');
+  const cases=await unshippedCases(op,'treatments',1,{});
+  expect(cases.items.slice(0,2).map(r=>r.number)).toEqual(['00137','00136']);
+  expect(cases.items[0].emission_days).toBe(first.items[0].emission_days);
 });

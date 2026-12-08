@@ -1,18 +1,20 @@
-import {Search, ArrowLeft, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, Boxes, History, LayoutDashboard} from 'lucide-react';
+import { Search, ArrowLeft, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, History, LayoutDashboard } from 'lucide-react';
 import './trip-page.css';
-import {useState} from 'react';
-import {Link,useParams,useSearchParams} from 'react-router-dom';
-import {usePortal} from '../App';
-import {can,number} from '../api';
-import {Button} from '../ui';
-import {Grid,Pager,Result,display,dayLabel,root,stamp,useRead,type Row} from './common';
-import {TripActions} from './Local';
-import {OperationalTable,type OperationalColumn} from './OperationalTable';
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { usePortal } from '../App';
+import { can, number } from '../api';
+import { Button } from '../ui';
+import { Grid, Pager, Result, display, dayLabel, root, stamp, useRead } from './common';
+import { TripActions } from './Local';
+import {positivePage,selectedValue} from './route-values';
+import {statusLabel} from './labels';
+import { OperationalTable, type OperationalColumn } from './OperationalTable';
 
-const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Agendamentos','Descarga','Ocorrências','Tratamentos','Paletes','Histórico'];
-const tabIcons=[LayoutDashboard,FileText,Package,MapPin,Clock3,CalendarDays,Warehouse,TriangleAlert,ListChecks,Boxes,History];
+const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Agendamentos','Descarga','Ocorrências','Tratamentos','Histórico'];
+const tabIcons=[LayoutDashboard,FileText,Package,MapPin,Clock3,CalendarDays,Warehouse,TriangleAlert,ListChecks,History];
 export function TripPage(){
- const {trip=''}=useParams(),[params,setParams]=useSearchParams(),page=Number(params.get('page')||1),tab=params.get('tab')||'Visão geral';
+ const {trip=''}=useParams(),[params,setParams]=useSearchParams(),page=positivePage(params.get('page')),tab=selectedValue(params.get('tab'),tabs,'Visão geral');
  const relation=['Documentos','Volumes','Prazos','Ocorrências'].includes(tab);
  const term=relation ? params.get('q')||'' : '';
  const query=new URLSearchParams({page:String(page)});
@@ -62,16 +64,15 @@ export function TripPage(){
    <Pager total={d.documents.total} page={page} size={d.documents.pageSize} set={n=>change('page',String(n))}/>
  </>}
  {tab==='Rastreamento'&&<><p>Previsões e posições conservam a referência da captura. Uma posição GPS não confirma uma chegada física.</p><Grid rows={d.tracking} cols={[[ 'Captura',x=>stamp(x.capturedAt)],['Última posição',x=>stamp(x.observedAt)],['Localização',x=>display(x.data?.location)],['Distância',x=>display(x.data?.distanceKm)],['Referência da distância',x=>display(x.data?.extra?.distanceScope)],['Previsão',x=>stamp(x.data?.extra?.eta)],['Referência da previsão',x=>display(x.data?.extra?.etaScope)]]}/><Link to={root+'apisul?q='+encodeURIComponent(trip)}>Conferir correspondência de rastreamento</Link></>}
- {tab==='Agendamentos'&&<><Grid rows={d.appointments} cols={[[ 'Situação','status'],['Início',x=>stamp(x.window_start)],['Fim',x=>stamp(x.window_end)],['Protocolo','protocol']]}/><Link to={root+'agendamentos'}>Abrir central de agendamentos</Link></>}
- {tab==='Descarga'&&(session?<><dl className="ssa-facts">{[['Etapa',session.status],['Chegada confirmada',stamp(session.arrived_at)],['Início',stamp(session.started_at)],['Conclusão',stamp(session.finished_at)],['Liberação',stamp(session.released_at)],['Previstos',session.expected],['Registrados',session.confirmed]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl><Link to={root+'descargas'}>Consultar operação física e docas</Link></>:<p>Não há chegada física confirmada nesta viagem.</p>)}
+ {tab==='Agendamentos'&&<><Grid empty="Nenhum agendamento vinculado a esta viagem." rows={d.appointments} cols={[[ 'Situação',x=>statusLabel(x.status)],['Início',x=>stamp(x.window_start)],['Fim',x=>stamp(x.window_end)],['Protocolo','protocol']]}/><Link to={root+'agendamentos'}>Abrir central de agendamentos</Link></>}
+ {tab==='Descarga'&&(session?<><dl className="ssa-facts">{[['Etapa',session.status],['Chegada confirmada',stamp(session.arrived_at)],['Início',stamp(session.started_at)],['Conclusão',stamp(session.finished_at)],['Liberação',stamp(session.released_at)],['Previstos',session.expected],['Registrados',session.confirmed]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl></>:<p>Não há chegada física confirmada nesta viagem.</p>)}
  {tab==='Descarga'&&d.unloadingHistory?.length>0&&<><h2>Conciliação Benner</h2><Grid rows={d.unloadingHistory} cols={[
-  ['Referência',x=>stamp(x.reference_at)],['Iniciais','initial'],['Conciliados','conciliated'],['Restantes','remaining'],
+  ['Referência',x=>stamp(x.reference_at)],['Iniciais','initial'],['Conciliados','conciliated'],['Restantes',x=>number(Math.max(0,x.initial-x.conciliated))],
   ['Em outra viagem','transferred'],['Sem conciliação','unknown'],['Divergências','discrepancies'],
   ['Estimativa',x=>x.initial>0?Math.round(100*x.conciliated/x.initial)+'%':'—'],
  ]}/></>}
- {tab==='Tratamentos'&&<Grid rows={d.treatments} cols={[[ 'Documento','document'],['Situação','status'],['Responsável','assignee'],['Justificativa','note'],['Próxima ação','nextAction'],['Registro',x=>stamp(x.createdAt)]]}/>}
- {tab==='Paletes'&&<><p>Somente transferências vinculadas pela equipe são apresentadas. RPS logísticas não geram movimentações de paletes automaticamente.</p><Grid rows={d.pallets?.rows||[]} cols={[[ 'RPS',x=><Link to={'/transfers?q='+encodeURIComponent(x.rps)}>{x.rps}</Link>],['Situação','status'],['Paletes',x=>(x.items||[]).reduce((n:number,item:Row)=>n+item.quantity,0)]]}/></>}
- {tab==='Histórico'&&<><Grid rows={d.events} cols={[[ 'Data',x=>stamp(x.createdAt)],['Evento','kind'],['Fonte','source'],['Responsável','userName']]}/></>}
+ {tab==='Tratamentos'&&<Grid empty="Nenhum tratamento registrado nesta viagem." rows={d.treatments} cols={[[ 'Documento','document'],['Situação',x=>statusLabel(x.status)],['Responsável','assignee'],['Justificativa','note'],['Próxima ação','nextAction'],['Registro',x=>stamp(x.createdAt)]]}/>}
+ {tab==='Histórico'&&<><Grid empty="Nenhum evento registrado nesta viagem." rows={d.events} cols={[[ 'Data',x=>stamp(x.createdAt)],['Evento',x=>statusLabel(x.kind)],['Fonte',x=>statusLabel(x.source)],['Responsável','userName']]}/></>}
  </div></section>{operate&&<TripActions trip={r} close={()=>setOperate(false)}/>}</div>;
  }}</Result>;
 }

@@ -1,0 +1,45 @@
+.transfer-directions {display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px}
+.transfer-directions a {display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 16px; border:1px solid var(--border); border-radius:9px; color:var(--text); background:var(--surface); font-weight:650; text-decoration:none}
+.transfer-directions a[aria-current="page"] {background:var(--red); border-color:var(--red); color:#fff}
+.transfer-directions a:hover {box-shadow:0 2px 8px #142b461a}
+.outbound-metrics {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0}
+.outbound-metrics article {display:grid; grid-template-columns:auto 1fr; align-items:center; gap:8px 12px; padding:16px; border-top:3px solid var(--red)}
+.outbound-metrics svg {color:var(--red)}
+.outbound-metrics article:nth-child(2) {border-top-color:#147c86}
+.outbound-metrics article:nth-child(2) svg {color:#147c86}
+.outbound-metrics article:nth-child(3) {border-top-color:#245fbd}
+.outbound-metrics article:nth-child(3) svg {color:#245fbd}
+.outbound-metrics span {font-size:.85rem; color:var(--muted)}
+.outbound-metrics strong {grid-column:2; font-size:1.9rem; line-height:1.1; font-variant-numeric:tabular-nums}
+.outbound-panel {overflow:hidden}
+.outbound-source {margin:0 16px 10px; font-size:.8rem; color:var(--muted)}
+.outbound-table {max-width:100%; overflow:auto}
+.outbound-table table {width:100%; border-collapse:collapse; font-size:.85rem}
+.outbound-table th,.outbound-table td {padding:14px 16px; text-align:left; border-bottom:1px solid var(--border); vertical-align:top}
+.outbound-table thead {background:var(--soft)}
+.outbound-table td {min-width:105px; max-width:260px; overflow-wrap:anywhere}
+.outbound-table small {display:block; margin-top:5px; line-height:1.4; color:var(--muted)}
+.outbound-table tfoot {background:var(--soft); font-weight:700; font-variant-numeric:tabular-nums}
+.outbound-status {display:inline-block; padding:5px 8px; border-radius:6px; background:var(--soft); font-size:.78rem; font-weight:650}
+.outbound-status.transit {background:color-mix(in srgb,#245fbd 12%,var(--surface)); color:var(--text); border-left:3px solid #245fbd}
+.outbound-table .outbound-warning {color:var(--red); font-weight:600}
+.outbound-documents {display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid #245fbd; border-radius:7px; background:color-mix(in srgb,#245fbd 10%,var(--surface)); color:var(--text); font-weight:750; text-decoration:underline; text-underline-offset:3px; cursor:pointer}
+.outbound-documents:hover {background:color-mix(in srgb,#245fbd 20%,var(--surface))}
+.outbound-empty {padding:30px 16px; text-align:center; color:var(--muted)}
+@media(max-width:700px) {
+  .transfer-directions a {flex:1; padding:10px; font-size:.85rem}
+  .outbound-metrics {gap:8px}
+  .outbound-metrics article {display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:12px}
+  .outbound-metrics strong {font-size:1.5rem}
+  .outbound-metrics span {font-size:.75rem}
+  .outbound-table table,.outbound-table tbody,.outbound-table tfoot {display:block}
+  .outbound-table thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .outbound-table tbody tr {display:grid; grid-template-columns:1fr 1fr; margin:12px; border:1px solid var(--border); border-radius:10px; overflow:hidden}
+  .outbound-table td {display:block; min-width:0; max-width:none; padding:12px; border:0}
+  .outbound-table td::before {content:attr(data-label); display:block; margin-bottom:5px; font-size:.72rem; color:var(--muted)}
+  .outbound-table td:first-child {grid-column:1/-1; background:var(--soft)}
+  .outbound-table td:last-child {grid-column:1/-1; border-top:1px solid var(--border)}
+  .outbound-table tfoot tr {display:flex; align-items:center; justify-content:space-between; padding:12px}
+  .outbound-table tfoot th,.outbound-table tfoot td {padding:4px; border:0}
+  .outbound-table tfoot td:last-child {display:none}
+}

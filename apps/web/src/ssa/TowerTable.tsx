@@ -1,3 +1,4 @@
+import {TripDocumentSignals} from './TripDocumentSignals';
 import {useMediaQuery} from '../layout/useMediaQuery';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import {TripActions} from './Local';
 import {DocumentDrawer,OperationalTable,type OperationalColumn,type OperationalGroup} from './OperationalTable';
 import {TowerCustomization,towerGroupOptions} from './TowerCustomization';
 import {TowerTripDrawer} from './TowerTripDrawer';
-import {TowerAnalytics,TowerDeadlines,TowerMetrics,TowerStatusFilters,type DeadlineSlice} from './TowerAnalytics';
+import {TowerAnalytics,TowerDeadlines,TowerCriticality,TowerMetrics,TowerStatusFilters,type DeadlineSlice} from './TowerAnalytics';
 import {AdvancedTowerFilters,TowerDateSettings,towerUnits,trackingOptions} from './TowerFilters';
 import {dateColumns,dateValue,offsetDay,planningDays,rangeForPreset,shortDay,specificDays,weekday,type DateColumn} from './tower-dates';
 import {UnloadingProgress} from './TowerColumns';
@@ -20,6 +21,7 @@ import {ArrivalCell,FinalDistanceCell,LocationCell,builtinTowerViews,legacyTower
 import './tower-table.css';
 import './tower-location.css';
 import './tower-refresh.css';
+import './tower-patrus.css';
 
 type View={id:string;name:string;settings:TowerSettings};
 type ViewAction='save'|'copy'|'rename'|'delete';
@@ -239,7 +241,9 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
   cell:row=>valueButton(dateValue(row,id,unit,d?.day,days),()=>openDocuments(label,slice,unit,row)),
  });
  const columns:OperationalColumn[]=[
-  {id:'trip',label:'Viagem',sort:'trip',cell:row=><button type="button" className="text-button tower-trip-link" onClick={()=>showTrip(row.trip)}>{row.trip}</button>},
+  {id:'trip',label:'Viagem',sort:'trip',cell:row=><div className="tower-trip-signals"><button type="button" className="text-button tower-trip-link" onClick={()=>showTrip(row.trip)}>{row.trip}</button>
+   <TripDocumentSignals row={row} open={(label,filter)=>openDocuments(label,filter,'docs',row)}/>
+  </div>},
   {id:'status',label:'Status',sort:'status',cell:row=><StatusBadge row={row} compact/>},
   {id:'priority',label:'Prioridade',sort:'priority',cell:row=><span title={(row.reasons||[]).join(' · ')} className={'ct-priority '+row.priority}>{row.priority}</span>},
   ...[['line','Linha de viagem'],['origin','Filial de origem'],['destination','Filial de destino'],['driver','Motorista'],['tractor','Cavalo'],['trailer1','Carreta 1'],['trailer2','Carreta 2']]
@@ -330,19 +334,23 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
   setCustomize(false);
  };
  const compact=useMediaQuery("(max-width: 720px)");
+ const [workspace,setWorkspace]=useState<'overview'|'trips'>(()=>transfer||params.has('q')||params.has('statuses')?'trips':'overview');
+ const overview=workspace==='overview'||settings.mode==='monitor';
+ const trips=workspace==='trips'||settings.mode==='monitor';
  const [actionsOpen,setActionsOpen]=useState(false);
  const metrics=d ? <TowerMetrics data={d} settings={settings} unitLabel={unitLabel}/> : q.isPending && <div className="tower-overview-loading" role="status" aria-label="Carregando indicadores"><div className="skeleton"/></div>;
  const analytical=settings.mode==='analytical';
  const toggleModule=(id:typeof settings.modules[number])=>settingsPatch({collapsedModules:settings.collapsedModules.includes(id)?settings.collapsedModules.filter(item=>item!==id):[...settings.collapsedModules,id]});
  const charts=d&&analytical&&settings.modules.some(id=>id!=='status'&&!settings.hiddenModules.includes(id))&&<TowerAnalytics data={d} settings={settings} period={period} specific={specific} unitLabel={unitLabel} open={openDocuments} collapse={toggleModule}/>;
- return <div ref={container} className={'tower-workspace tower-mode-'+settings.mode+(full?' tower-fullscreen':'')}>
+  return <div ref={container} className={'tower-workspace tower-redesign tower-mode-'+settings.mode+(full?' tower-fullscreen':'')}>
   <header className="tower-header">
-   <div><h1>{transfer?'Mercadorias em transferência':'Torre de Controle — SSA (Salvador)'}</h1>
-    <p>{q.dataUpdatedAt?'Consulta atualizada em '+stamp(new Date(q.dataUpdatedAt).toISOString()):'Consultando viagens da operação…'}</p></div>
+    <div className="tower-title-block"><h1>{transfer?'Mercadorias em transferência':'Torre de controle'}</h1>
+     <p>{q.dataUpdatedAt?'Consulta atualizada em '+stamp(new Date(q.dataUpdatedAt).toISOString()):'Consultando viagens da operação…'}</p></div>
    <div className="tower-header-actions">
-    <Link className="btn secondary" to={root+'distribuicao'}>Entregas por motorista</Link><Button variant="secondary" busy={q.isFetching} onClick={()=>void q.refetch()}>{!q.isFetching&&<RefreshCw size={14}/>}Atualizar agora</Button>
+    <Button variant="secondary" busy={q.isFetching} onClick={()=>void q.refetch()}>{!q.isFetching&&<RefreshCw size={14}/>}Atualizar</Button>
     <Button variant="secondary" aria-expanded={actionsOpen} aria-controls={matrixId+'-actions'} onClick={()=>setActionsOpen(!actionsOpen)}><Ellipsis size={16}/>Mais ações</Button>
     <div id={matrixId+'-actions'} className="tower-extra-actions" hidden={!actionsOpen}>
+    <Link className="btn secondary" to={root+'distribuicao'}>Entregas por motorista</Link>
     <Field label="Modo da torre"><select value={settings.mode} onChange={e=>setMode(e.target.value as TowerSettings['mode'])}><option value="operational">Operacional</option><option value="analytical">Analítico</option><option value="monitor">Monitoramento</option></select></Field><Access user={user} action="export"><Button variant="secondary" onClick={()=>setExportOpen(true)}><FileDown size={14}/>Exportar</Button></Access>
     <Button variant="secondary" onClick={()=>setSavedOpen(true)}><Star size={14}/>Consultas salvas</Button>
     <Button onClick={()=>setCustomize(true)}><Settings2 size={14}/>Personalizar visualização</Button>
@@ -351,14 +359,29 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     </div>
    </div>
   </header>
-  {d&&<TowerDeadlines data={d} settings={settings} open={openDocuments}/>}
-  {(metrics||charts)&&<details className="tower-mobile-overview tower-analysis-drawer"><summary>Indicadores e análises das viagens</summary>{metrics}{charts}</details>}  {settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
+  {settings.mode!=='monitor'&&<nav className="tower-switch" aria-label="Áreas da torre">
+   <button aria-pressed={overview} onClick={()=>setWorkspace('overview')}><LayoutList size={16}/>Painel operacional</button>
+   <button aria-pressed={trips} onClick={()=>setWorkspace('trips')}><Truck size={16}/>Consulta de viagens</button>
+  </nav>}
+  {overview&&<>
+   <div className="tower-dashboard-pair">
+    <TowerCriticality data={d}/>
+    <TowerDeadlines data={d} settings={settings} open={openDocuments}/>
+   </div>
+   <section className="tower-fleet-panel"><h2>Indicadores da operação</h2>{metrics}</section>
+   {charts}
+  </>}
+  {trips&&settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
    <div className="tower-filterbar">
     <label className="field tower-trip-search">Buscar viagem, placa ou motorista
      <span><Search size={17} aria-hidden="true"/><input type="search" maxLength={150} value={search} onChange={e=>setSearch(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter')update({q:search.trim()});if(e.key==='Escape'){setSearch('');update({q:''});}}}
       placeholder="Número da viagem, placa ou nome"/></span>
     </label>
+    <Button variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
+   </div>
+   <details className="tower-query-options"><summary>Período e contagem</summary>
+    <div className="tower-query-fields">
     <Field label="Horizonte de prazos"><select value={period==='range'?'next'+p.get('horizon'):period} onChange={e=>e.target.value==='custom'||e.target.value==='specific'?setDatesOpen(true):setPeriod(e.target.value)}>
      {!['range','custom','specific',...horizonOptions.map(([value])=>value)].includes(period)&&<option value={period}>Período salvo</option>}
      {horizonOptions.map(([value,label])=><option key={value} value={value}>{label}</option>)}<option value="custom">Período personalizado</option><option value="specific">Datas específicas</option>
@@ -367,8 +390,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     <Field label="Referência dos prazos"><select value={p.get('deadlineMode')||'updated'} onChange={e=>update({deadlineMode:e.target.value})}>
      <option value="updated">Prazo atualizado</option><option value="original">Prazo original</option><option value="comparison">Original e atualizado</option>
     </select></Field>
-    <Button variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
-   </div>
+    </div>
+   </details>
    {compact&&d&&<a className="tower-relation-link" href={'#'+relationId}>Ir para a relação de viagens</a>}
    <div className="tower-filter-chips">
     {chips.map(([key,label])=>{
@@ -391,7 +414,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      {!settings.collapsedModules.includes('status')&&<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}
    </div>:<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>)}
   </section>}
-  <Result q={q}>{data=><section id={relationId} tabIndex={-1} className="tower-relation tower-matrix" aria-label="Relação operacional de viagens">
+  {(trips||q.isError)&&<Result q={q}>{data=><section id={relationId} tabIndex={-1} className="tower-relation tower-matrix" aria-label="Relação operacional de viagens">
    {data.reconciliation?.apisul?.stale&&<p className="ssa-source stale" role="status">
     {data.reconciliation.apisul.label}
     {data.reconciliation.snapshotAt&&' · Última captura válida: '+stamp(data.reconciliation.snapshotAt)}
@@ -422,8 +445,9 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      {settings.queryTotals&&<div>Total geral da consulta <strong>{number(data.totals.totalGeneral)}</strong><small>{number(data.total)} viagens</small></div>}
     </div>}/>
    <Pager total={data.total} page={data.page} size={data.pageSize} set={page=>update({page:String(page)})}/>
+   <a className="tower-back-top" href="#portal-main">Voltar ao topo e aos filtros</a>
    </div>
-  </section>}</Result>
+  </section>}</Result>}
   {advanced&&<div className="op-drawer tower-filter-drawer"><Modal title="Filtros avançados" onClose={()=>setAdvanced(false)}>
    <AdvancedTowerFilters params={p} update={update} data={d} transfer={transfer}>
     {!transfer&&<label className="tower-filter-check"><input type="checkbox" checked={p.get('includeDistributed')==='true'}

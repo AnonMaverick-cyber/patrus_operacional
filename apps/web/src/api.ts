@@ -75,6 +75,7 @@ export function can(user: User | undefined, module: string, action = 'view') {
   if(user.role==='MONITOR') return false;
   if(module==='operational' && user.branch.code!=='SSA') return false;
   if (user.role === 'SUPERADMIN') return true;
+  if (['users', 'settings', 'branches', 'audit'].includes(module) && user.role !== 'ADMIN') return false;
   if(module==='operational' && ['arrive','unload','schedule','treat'].includes(action)){
     if(!can(user,module,'create'))return false;
     const custom=user.permissions?.[module+':'+action];
@@ -83,12 +84,10 @@ export function can(user: User | undefined, module: string, action = 'view') {
     const operationalRoles:Record<string,string[]>={arrive:['OPERATOR','CHECKER'],unload:['CHECKER'],schedule:['OPERATOR','SCHEDULER'],treat:['OPERATOR','DISTRIBUTION','SCHEDULER']};
     return operationalRoles[action].includes(user.role);
   }
-  if (user.permissions?.['pallets:view'] === false && ['pallets','dashboard','dispatches','returns','transfers','stock','pallet-types','jacks','collections','reports','imports','apisul','drivers','vehicles'].includes(module)) return false;
+  if (user.permissions?.['pallets:view'] === false && module === 'apisul') return false;
   const o = user.permissions[`${module}:${action}`];
   if (typeof o === 'boolean') return o;
   if(['DISTRIBUTION','SCHEDULER'].includes(user.role))return module==='operational'?['view','create','export'].includes(action):['notifications','drivers','vehicles'].includes(module)&&action==='view';
-  if (['users', 'settings'].includes(module) && user.role !== 'ADMIN') return false;
-  if (module === 'audit' && !['ADMIN', 'SUPERVISOR'].includes(user.role)) return false;
   const roles: Record<string, string[]> = {
     ADMIN: [
       'view',

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {UploadCloud,FileSpreadsheet,Search,ArrowUpRight,CheckCircle2,Clock3,AlertCircle,History} from 'lucide-react';
-import {useQueryClient} from '@tanstack/react-query';
+import {UploadCloud,FileSpreadsheet,Search,ArrowUpRight,CheckCircle2,Clock3,LoaderCircle,AlertCircle,History} from 'lucide-react';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {usePortal} from '../App';
 import {api,can,save} from '../api';
 import {Button,Field} from '../ui';
@@ -30,8 +30,25 @@ function Status({batch}:{batch:Row}){
  return <span className={'import-state '+tone}><Icon size={14} aria-hidden="true"/>{batch.status==='PUBLISHED'&&batch.mode==='historical'?'Histórico atualizado':stage(batch)}</span>;
 }
 const stats:Record<string,string>={records:'Linhas de dados',trips:'Viagens identificadas',valid:'Documentos únicos válidos',volumes:'Volumes informados',unknownVolumes:'Documentos sem quantidade informada',invoiceRowsConsolidated:'Linhas de NF consolidadas',documentsWithInvoices:'Documentos com várias NFs',duplicates:'Linhas idênticas ignoradas',invalid:'Inválidos',noDeadline:'Sem prazo',outOfScope:'Outras filiais de entrega',totalRows:'Linhas de totais excluídas',repeatedHeaders:'Cabeçalhos repetidos',conflicts:'Conflitos',inserted:'Novos',changed:'Serão atualizados',unchanged:'Sem alteração',older:'Somente histórico (referência anterior)',periodStart:'Emissão inicial',periodEnd:'Emissão final'};
-export function Imports({embedded=false}:{embedded?:boolean}={}){
- const {user}=usePortal(),{busy,run}=useWrite();const [id,select]=useState(''),[restore,setRestore]=useState(false);const [uploadNotice,setUploadNotice]=useState('');
+function processing(batch:Row){
+ return batch.status==='PROCESSING'||(batch.status==='PREVIEW'&&batch.auto_publish&&group(batch)==='pending'&&!batch.stats?.stagingExpired);
+}
+export function ImportProgress({id,onInspect}:{id:string;onInspect:()=>void}){
+ const {user}=usePortal(),client=useQueryClient();
+ const query=useQuery<Row>({queryKey:['ssa',user.id,user.branchId,'imports/'+id],queryFn:({signal})=>api('/ssa/imports/'+id,{signal}),retry:false,
+   refetchInterval:query=>!query.state.data||processing(query.state.data)?2000:false});
+ const published=query.data?.status==='PUBLISHED';
+ useEffect(()=>{
+   if(published)void client.invalidateQueries({predicate:q=>q.queryKey[0]==='ssa'&&!String(q.queryKey[3]).startsWith('imports')});
+ },[published,client,id]);
+ const active=!query.isError&&(!query.data||processing(query.data));
+ const Icon=active?LoaderCircle:published?CheckCircle2:AlertCircle;
+ const label=query.isError?'Verificar importação':query.data?stage(query.data):'Processando planilha';
+ return <button type="button" className="button secondary import-progress" onClick={onInspect} title={'Ver detalhes da importação'+(query.data?.filename?' · '+query.data.filename:'')}>
+   <Icon aria-hidden="true" size={16} className={active?'import-progress-ring':undefined}/><span role="status">{label}</span></button>;
+}
+export function Imports({embedded=false,initialId='',onReceived}:{embedded?:boolean;initialId?:string;onReceived?:(id:string)=>void}={}){
+ const {user}=usePortal(),{busy,run}=useWrite();const [id,select]=useState(initialId),[restore,setRestore]=useState(false);const [uploadNotice,setUploadNotice]=useState('');
  const list=useRead('imports',true,2000),detail=useRead('imports/'+id,!!id,1000);const [uploading,setUploading]=useState('');
  const qc=useQueryClient(),seen=useRef(new Set<string>()),initialized=useRef(false);
  useEffect(()=>{
@@ -59,6 +76,7 @@ export function Imports({embedded=false}:{embedded?:boolean}={}){
        data.append('file',file);
        if(file.lastModified>0)data.append('fileModified',new Date(file.lastModified).toISOString());
        const batch=await api('/ssa/imports/upload',{method:'POST',body:data});
+       if(onReceived){onReceived(batch.id);return;}
        openBatch(batch.id);
        if(batch.duplicate)setUploadNotice('Este conteúdo já está registrado. Consulte o estado do lote abaixo.');
        await list.refetch();
@@ -67,13 +85,13 @@ export function Imports({embedded=false}:{embedded?:boolean}={}){
  }
  return <div className="ssa-imports">{!embedded&&<Head title="Importações" sub="Atualize a base de entregas e acompanhe o resultado de cada arquivo."/>}{can(user,'operational','import')&&<Link to="/operacional/nao-embarcados">Gerenciar Não Embarcados</Link>}
  <div className={embedded ? "import-dialog-entry" : "import-overview"}>
- {allowed&&<section className="panel import-entry">{!embedded&&<h2>Importar planilha</h2>}
+ {allowed&&<section className="panel import-entry"><h2>Importar Resumo de Entregas</h2><p className="import-meta">Escolha a exportação do Resumo de Entregas do Benner para atualizar os documentos, viagens e prazos do painel operacional.</p>
  <label className={'import-drop'+(dragging?' dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={e=>{
    e.preventDefault();setDragging(false);if(busy||uploading)return;
    if(e.dataTransfer.files.length!==1){setUploadNotice('Envie uma planilha por vez.');return;}void upload(e.dataTransfer.files[0]);
  }}>
  <input type="file" aria-label="Selecione a planilha" accept=".xlsx,.xls,.xlsm,.csv" disabled={busy||!!uploading} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file);}}/>
- <span className="import-upload-icon"><UploadCloud size={26}/></span><strong>{uploading?'Enviando '+uploading:'Arraste a planilha ou selecione o arquivo'}</strong><span>XLSX, XLS, XLSM ou CSV</span>
+ <span className="import-upload-icon"><UploadCloud size={26}/></span><strong>{uploading?'Enviando '+uploading:'Arraste ou selecione o Resumo de Entregas'}</strong><span>XLSX, XLS, XLSM ou CSV</span>
  </label><p className="import-hint" role="status">{uploadNotice||'A publicação é automática após a validação.'}</p></section>}
  {!embedded&&<section className="panel import-current"><h2><CheckCircle2 size={18}/>Última base publicada</h2><Result q={list}>{()=>latest?<><div className="import-current-title"><strong>{latest.filename}</strong><button type="button" className="text-button" onClick={()=>openBatch(latest.id)}>Ver lote <ArrowUpRight size={14}/></button></div><p className="import-meta">Referência {stamp(latest.reference_at)} · {latest.username||latest.responsible}</p>
  <dl className="import-metrics">{[['Documentos',latest.stats?.valid],['Novos',latest.stats?.inserted],['Atualizados',latest.stats?.changed]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{display(value)}</dd></div>)}</dl></>:<p className="import-meta">Nenhuma base operacional publicada no histórico recente.</p>}</Result></section>}</div>

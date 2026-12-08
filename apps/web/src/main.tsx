@@ -16,6 +16,8 @@ import './control-tower.css';
 import './responsive-system.css';
 import './portal-polish.css';
 import './access-login.css';
+import './operation-review.css';
+import './layout/sidebar.css';
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 15000 } },
 });

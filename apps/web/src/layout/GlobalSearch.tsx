@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, ArrowUpRight } from 'lucide-react';
+import { Search, ArrowUpRight, X } from 'lucide-react';
 import { api, type User } from '../api';
 import { Button, Field, Modal, Skeleton } from '../ui';
 
 type SearchItem = {kind:string; title:string; subtitle?:string; path:string};
-const categories:Record<string,string>={document:'Documentos logísticos',trip:'Viagens',driver:'Motoristas',vehicle:'Veículos',equipment:'Paleteiras',branch:'Filiais'};
+const categories:Record<string,string>={document:'Documentos logísticos',trip:'Viagens',branch:'Filiais'};
 export function GlobalSearch({user,onClose}:{user:User;onClose:()=>void}) {
   const [text,setText]=useState(''),[term,setTerm]=useState('');
   const input=useRef<HTMLInputElement>(null),navigate=useNavigate();
@@ -19,11 +19,19 @@ export function GlobalSearch({user,onClose}:{user:User;onClose:()=>void}) {
   });
   return <Modal title="Busca global" subtitle="Consulte documentos, notas fiscais, viagens, placas, clientes e cadastros da sua filial." onClose={onClose} wide>
     <form className="shell-search-form" onSubmit={e=>{e.preventDefault();if(text.trim().length>=2){navigate('/search?q='+encodeURIComponent(text.trim()));onClose();}}}>
-      <Field label="Pesquisar no portal"><div className="shell-search-input"><Search size={19}/><input ref={input} value={text} maxLength={120} onChange={e=>setText(e.target.value)} placeholder="Documento, viagem, placa ou nome" autoComplete="off"/></div></Field>
-      <Button variant="ghost" disabled={text.trim().length<2}>Consultar movimentações</Button>
+      <Field label="Pesquisar no portal">
+        <div className="shell-search-input">
+          <Search size={19} aria-hidden="true"/>
+          <input ref={input} value={text} maxLength={120} onChange={e=>setText(e.target.value)}
+            placeholder="Documento, viagem, placa ou nome" autoComplete="off" enterKeyHint="search"/>
+          {text && <button type="button" className="shell-search-clear" aria-label="Limpar busca"
+            onClick={()=>{setText('');input.current?.focus();}}><X size={16} aria-hidden="true"/></button>}
+        </div>
+      </Field>
+      <Button type="submit" disabled={text.trim().length<2}>Consultar movimentações</Button>
     </form>
     <div className="shell-search-results" aria-live="polite" aria-busy={result.isFetching}>
-      {term.length<2?<p className="muted">Digite pelo menos dois caracteres.</p>:result.isPending?<Skeleton/>:result.error?<p role="alert" className="notice">{result.error.message}</p>:<>
+      {text.trim().length<2?<p className="muted">Digite pelo menos dois caracteres.</p>:term!==text.trim()||result.isPending?<Skeleton/>:result.error?<p role="alert" className="notice">{result.error.message}</p>:<>
         <p className="shell-search-count">{result.data?.items.length||0} resultados apresentados nesta consulta</p>
         {Object.entries(categories).map(([kind,label])=>{
           const items=result.data?.items.filter(item=>item.kind===kind)||[];

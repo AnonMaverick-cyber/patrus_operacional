@@ -43,7 +43,7 @@ As planilhas foram analisadas localmente; ver [fontes, mapeamento e cobertura](S
 
 Em 24/11/2026 às 23h20, um backup criptografado do schema de testes foi restaurado no PostgreSQL nativo. O verificador confirmou banco, saldos e anexos. O relatório local foi gravado em `.local/completion-backups/patrus-2026-11-25T02-20-01-449Z.pbackup.verified.json`.
 
-Após remover a configuração de Docker, `npm.cmd run build` e `npm.cmd run test:e2e` passaram no Windows. Os seis testes do Edge executaram a API e a interface pelo `scripts/server.mjs`, usando PostgreSQL local e schema de teste. A conexão local configurada utiliza `127.0.0.1:54329`. Para iniciar o portal, use `iniciar-servidor.cmd` ou execute `main.py` no PyCharm.
+Após remover a configuração de Docker, `npm.cmd run build` e `npm.cmd run test:e2e` passaram no Windows. Os seis testes do Edge executaram a API e a interface pelo `scripts/server.mjs`, usando PostgreSQL local e schema de teste. A conexão local configurada utiliza `127.0.0.1:54329`. Para iniciar o portal, use `node scripts/server.mjs` ou execute `main.py` no PyCharm.
 
 ## Adequação ao controle completo de paletes
 
@@ -51,7 +51,7 @@ Após remover a configuração de Docker, `npm.cmd run build` e `npm.cmd run tes
 - Edge com seis testes aprovados, incluindo estoque inicial de 100, saída física de 50, retorno conferido de 30, estoque disponível de 80, obrigação remanescente de 20 e exportação XLSX de estoque.
 - Navegação exercitada nos módulos de estoque, tipos, inventários, ajustes, RPS, divergências, compensações, cobranças, viagens e torre SSA. O ensaio também verifica o menu no celular.
 - Referências de viagem e RPS conferidas entre o controle de viagens e o razão físico. O backend rejeita a prestação simplificada sobre um documento que exige devolução física conferida.
-- A execução adotada é nativa no Windows: Node.js e PostgreSQL local persistente, iniciados por `iniciar-servidor.cmd` ou pelo `main.py` no PyCharm. Os arquivos e as instruções de implantação em Docker foram removidos conforme solicitado. Os ensaios anteriores nesse ambiente não atestam a recuperação do servidor nativo; consulte o registro de recuperação local abaixo.
+- A execução adotada é nativa no Windows: Node.js e PostgreSQL local persistente, iniciados por `node scripts/server.mjs` ou pelo `main.py` no PyCharm. Os arquivos e as instruções de implantação em Docker foram removidos conforme solicitado. Os ensaios anteriores nesse ambiente não atestam a recuperação do servidor nativo; consulte o registro de recuperação local abaixo.
 - Auditoria npm das dependências de produção executada com zero vulnerabilidades reportadas.
 - Análise de trabalho do PyCharm solicitada para 13 fontes alteradas, incluindo o inicializador administrativo com validade configurável da senha provisória. Permanecem avisos anteriores de imports sem uso e inferência de retorno em chamadas de teste. A resposta não detalhou individualmente todas as fontes. A análise integral do IDE permanece sem atestado de limpeza. TypeScript, testes e execução real dos fluxos acima foram aprovados.
 

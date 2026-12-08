@@ -74,7 +74,7 @@ export function apisulSetupIssue(mode?: 'browser'|'corporate'|'manual') {
   if (mode === 'corporate') return snapshot ? null : 'Configure APISUL_SOURCE_DB com uma captura SQLite existente dentro do projeto e reinicie o portal.';
   if (mode === 'manual' || collector || (!mode && snapshot)) return null;
   if (process.env.APISUL_TI_AUTHORIZED !== 'true') return 'O coletor requer autorização da TI. Após a autorização, configure APISUL_TI_AUTHORIZED=true no .env e reinicie o portal.';
-  return 'Coletor local incompleto. Execute preparar-coletor.cmd no Windows e confira APISUL_PYTHON_EXECUTABLE caso tenha configurado um caminho personalizado.';
+  return 'Coletor local incompleto. Execute python main.py --preparar-coletor no Windows e confira APISUL_PYTHON_EXECUTABLE caso tenha configurado um caminho personalizado.';
 }
 export const apisulConfigured = () => {
   if (process.env.APISUL_ENABLED === 'false') return false;

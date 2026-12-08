@@ -62,3 +62,35 @@ it('move o documento pelo último evento sem apagar o histórico e protege atrib
  const controller=new SsaOperationsController();
  expect(()=>controller.treat({actor:{...operator,permissions:{'operational:treat':false}}},{documents:[untreated],status:'analysis',note:'Acesso negado'})).toThrow('autorização');
 });
+
+it('explica a regra do cliente e a prioridade manual quando o documento está sem prazo',async()=>{
+ const branch=actor.branchId;
+ const data={E:'TESTE-SEM-PRAZO',F:'1',G:'CT-e',O:'00000000000001'};
+ const [doc]=await db.$queryRaw<{id:string}[]>`INSERT INTO logistics_documents(branch_id,composite_key,data,reference_at)
+   VALUES(${branch}::uuid,'teste-sem-prazo',${JSON.stringify(data)}::jsonb,now()) RETURNING id`;
+ await db.setting.create({data:{key:'ssa-rules:'+branch,value:{customerPriorities:[{
+  party:'recipient',document:data.O,active:true,priority:'P1',reason:'Janela contratual de teste',
+ }]}}});
+ const list=()=>documents(branch,{id:doc.id,filter:'open',measureFilter:'critical'});
+ expect((await list()).items[0]).toMatchObject({priority:'P1',due:null,deadlineSource:'Sem prazo',
+  priorityExplanation:'Regra do cliente: Janela contratual de teste'});
+ const {overridePriority}=await import('./care');
+ await overridePriority(actor,{documentId:doc.id,priority:'P0',note:'Conferência manual de teste'});
+ expect((await list()).items[0]).toMatchObject({priority:'P0',due:null,
+  priorityExplanation:'Prioridade definida manualmente · Conferência manual de teste'});
+});
+
+it('continua a tratativa atual, preserva o responsável e rejeita uma versão desatualizada',async()=>{
+ const doc=untreated;
+ const load=async()=>(await documents(actor.branchId,{id:doc,filter:'open',measureFilter:'critical'})).items[0];
+ expect((await load()).latestTreatment).toBeNull();
+ await treat(actor,{documents:[doc],previousTreatmentId:null,assigneeId:actor.id,status:'analysis',note:'Conferir documento',nextAction:'Conferir janela'});
+ const previous=(await load()).latestTreatment;
+ expect(previous).toMatchObject({assignee:actor.name,nextAction:'Conferir janela'});
+ const continuation={documents:[doc],previousTreatmentId:previous.id,assigneeId:actor.id,status:'action_taken',note:'Janela conferida',nextAction:'Acompanhar descarga'};
+ await treat(operator,continuation);
+ expect((await load()).latestTreatment).toMatchObject({assignee:actor.name,nextAction:'Acompanhar descarga'});
+ await expect(treat(operator,continuation)).rejects.toThrow('tratativa mudou');
+ const {rows}=await (await import('./care')).treatments(actor,doc) as {rows:{next_action:string}[]};
+ expect(rows.map(r=>r.next_action)).toEqual(['Acompanhar descarga','Conferir janela']);
+});

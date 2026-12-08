@@ -82,12 +82,12 @@ it('deduplica alertas transacionalmente e permite reaparecimento após mudança 
  expect(withinAlertHours('22:00','06:00',new Date('2026-11-25T02:00:00Z'))).toBe(true);
  expect(withinAlertHours('22:00','06:00',new Date('2026-11-25T15:00:00Z'))).toBe(false);
 });
-it('alerta pausas excedidas e escalona sem repetir uma condição estável',async()=>{
- await saveAlertPolicy(actor,{roles:['ADMIN'],pauseMinutes:1,escalationMinutes:1});
- await db.$executeRaw`INSERT INTO ssa_unloading(branch_id,trip,status,expected,documents,confirmed,driver,tractor,trailers,paused_at,arrived_at) VALUES(${actor.branchId}::uuid,'PAUSA-TESTE','paused',10,1,1,'','','',now()-interval '2 minutes',now()-interval '3 hours')`;
+it('alerta falha de rastreamento e escalona sem repetir uma condição estável',async()=>{
+ await saveAlertPolicy(actor,{roles:['ADMIN'],escalationMinutes:1});
+ await db.trackingRun.create({data:{branchId:actor.branchId,source:'teste',sourceVersion:'1',status:'FAILED'}});
  await operationalAlerts(actor.branchId);
  const n=await db.notification.count();await operationalAlerts(actor.branchId);expect(await db.notification.count()).toBe(n);
- await db.$executeRaw`UPDATE ssa_alert_states SET changed_at=now()-interval '2 minutes' WHERE key='condition:yard:PAUSA-TESTE' AND branch_id=${actor.branchId}::uuid`;
+ await db.$executeRaw`UPDATE ssa_alert_states SET changed_at=now()-interval '2 minutes' WHERE key='condition:tracking' AND branch_id=${actor.branchId}::uuid`;
  await operationalAlerts(actor.branchId);expect(await db.notification.count()).toBeGreaterThan(n);
  const escalated=await db.notification.count();await operationalAlerts(actor.branchId);expect(await db.notification.count()).toBe(escalated);
 });

@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMediaQuery } from './layout/useMediaQuery';
 import { Select } from './ui';
-import { ArrowRight, Boxes, Home, Settings, ShieldCheck, RadioTower, ChartNoAxesCombined, Plug } from 'lucide-react';
+import { ArrowRight, Home, Settings, ShieldCheck, RadioTower, ChartNoAxesCombined, Plug } from 'lucide-react';
 import { can, type User } from './api';
 import './portal-modules.css';
 
@@ -9,28 +9,14 @@ type Page = [path: string, title: string, permission: string];
 type Section = { label: string; pages: Page[] };
 type PortalModule = { key: string; label: string; group:string; icon: typeof Home; sections: Section[] };
 export const portalModules: PortalModule[] = [
-  { key: 'home', label: 'Dashboard', group:'VISÃO GERAL',icon: Home, sections: [{ label: 'Visão geral', pages: [['/', 'Dashboard', ''],['/activities','Minhas atividades','dashboard'],['/notifications','Central de notificações','notifications']] }] },
+  { key: 'home', label: 'Dashboard', group:'VISÃO GERAL',icon: Home, sections: [{ label: 'Visão geral', pages: [['/', 'Dashboard', ''],['/notifications','Central de notificações','notifications']] }] },
   { key:'operational',label:'Operacional',group:'OPERACIONAL',icon:RadioTower,sections:[
     {label:'Visão geral',pages:[['/operacional/dashboard','Dashboard operacional','operational']]},
     {label:'Torre de controle',pages:[['/operacional/torre','Torre de controle','operational'],['/operacional/transferencias','Mercadorias em transferência','operational'],['/operacional/apisul','Rastreamento Apisul','operational']]},
-    {label:'Pátio e armazém',pages:[['/operacional/descargas','Carretas e descargas','operational'],['/operacional/docas','Gestão de docas','operational'],['/operacional/armazem','Gestão de armazém','operational']]},
+    {label:'Armazém',pages:[['/operacional/armazem','Gestão de armazém','operational']]},
     {label:'Não Embarcados',pages:[['/operacional/nao-embarcados','Tratamento de Não Embarcados','operational']]},
     {label:'Distribuição',pages:[['/operacional/distribuicao','Entregas por motorista','operational']]},
     {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamentos','Agendamentos','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational'],['/operacional/calamo','Calamo / Boticário','operational']]},
-  ]},
-  { key: 'pallets', label: 'Gestão de Paletes', group:'EQUIPAMENTOS', icon: Boxes, sections: [
-    { label: 'Visão geral', pages: [['/paletes','Visão geral','pallets']] },
-    { label: 'Saídas e retornos', pages: [['/dispatches','Saída de paletes','dispatches'],['/returns','Retorno de paletes','returns'],['/pending','Pendências de motoristas','dispatches']] },
-    { label: 'Transferências', pages: [['/transfers','Transferências e RPS','transfers'],['/transito','Em trânsito','transfers'],['/balances','Saldo por filial','transfers'],['/discrepancies','Divergências','transfers'],['/compensations','Compensações autorizadas','transfers']] },
-    { label: 'Estoque', pages: [['/stock','Estoque físico e inventário','stock'],['/pallet-types','Tipos de paletes','pallet-types'],['/stock-actions','Movimentações e descarte','stock'],['/liability-adjustments','Baixas administrativas','stock']] },
-    { label: 'Motoristas', pages: [['/drivers','Motoristas','drivers'],['/vehicles','Veículos','vehicles']] },
-    { label: 'Paleteiras', pages: [['/jacks','Equipamentos','jacks'],['/maintenance','Manutenção','jacks']] },
-    { label: 'Monitoramento Apisul', pages: [['/apisul','Viagens para Salvador','apisul']] },
-    { label: 'Histórico', pages: [['/history','Histórico de movimentações','stock']] },
-    { label: 'Gestão de pendências', pages: [['/pending-hub','Central de pendências','dashboard'],['/collections','Central de cobranças','collections']] },
-    { label: 'Viagens e devoluções', pages: [['/viagens','Resumo de viagens','pallets'],['/viagens/mistas','Viagens mistas','dispatches'],['/viagens/retornos','Prestação de contas por viagem','returns'],['/viagens/transferencias','Viagens de transferência','transfers'],['/viagens/motoristas','Acompanhamento por motorista','dispatches'],['/viagens/historico','Histórico de viagens','pallets']] },
-    { label: 'Importação de dados', pages: [['/imports','Importar planilhas','imports']] },
-    { label: 'Relatórios', pages: [['/reports','Relatórios e exportação','reports']] },
   ]},
   {key:'intelligence',label:'Inteligência operacional',group:'INTELIGÊNCIA OPERACIONAL',icon:ChartNoAxesCombined,sections:[
     {label:'Desempenho',pages:[['/operacional/produtividade','Produtividade e indicadores','operational']]},
@@ -75,7 +61,7 @@ export function ModuleNav({user}:{user:User}) {
 export function PortalHome({user}:{user:User}) {
   const modules=accessibleModules(user).filter(m=>m.key!=='home');
   return <><div className="page-heading"><div><span className="eyebrow">FILIAL {user.branch.code} · {user.branch.name}</span><h1>Portal Operacional</h1><p>Selecione uma área de trabalho.</p></div></div>
-    <div className="portal-areas">{modules.map(m=><Link className="panel portal-area" key={m.key} to={m.sections[0].pages[0][0]}><m.icon size={25}/><div><h2>{m.label}</h2><p>{m.key==='operational'?'Torre de Controle Operacional · Patrus SSA.':m.key==='pallets'?'Viagens, prestações de contas e acompanhamento das devoluções.':m.key==='settings'?'Parâmetros operacionais e preferências do sistema.':'Cadastros corporativos, acessos e auditoria.'}</p></div><ArrowRight size={18}/></Link>)}</div>
-    <nav className="module-subnav" aria-label="Acompanhamento pessoal">{can(user,'dashboard')&&<Link to="/activities">Minhas atividades</Link>}{can(user,'notifications')&&<Link to="/notifications">Central de notificações</Link>}</nav></>;
+    <div className="portal-areas">{modules.map(m=><Link className="panel portal-area" key={m.key} to={m.sections[0].pages[0][0]}><m.icon size={25}/><div><h2>{m.label}</h2><p>{m.key==='operational'?'Torre de Controle Operacional · Patrus SSA.':m.key==='settings'?'Parâmetros operacionais e preferências do sistema.':'Cadastros corporativos, acessos e auditoria.'}</p></div><ArrowRight size={18}/></Link>)}</div>
+    <nav className="module-subnav" aria-label="Acompanhamento pessoal">{can(user,'notifications')&&<Link to="/notifications">Central de notificações</Link>}</nav></>;
 }
 

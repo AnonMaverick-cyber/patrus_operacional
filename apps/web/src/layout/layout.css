@@ -48,6 +48,15 @@
 .shell-search-trigger > span {flex:1;text-align:left;}
 .shell-search-input {display:flex;align-items:center;border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:0 12px;gap:10px;}
 .shell-search-input input {border:0;box-shadow:none!important;min-width:0;flex:1;font-size:15px;}
+.shell-search-form {display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;}
+.shell-search-form > .field {flex:1 1 260px;min-width:0;margin:0;}
+.shell-search-form > .button {min-height:44px;}
+.shell-search-form .shell-search-input {min-height:44px;}
+.shell-search-form .shell-search-input:focus-within {border-color:var(--brand-action);outline:2px solid var(--brand-action);outline-offset:1px;}
+.shell-search-form .shell-search-input input {background:transparent;padding-inline:0;}
+.shell-search-form .shell-search-input input:focus-visible {outline:none;}
+.shell-search-clear {display:grid;place-items:center;width:32px;height:32px;flex-shrink:0;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer;}
+.shell-search-clear:hover {background:var(--soft);color:var(--text);}
 .shell-search-count {font-size:12px;color:var(--muted);margin:14px 0;}
 .shell-search-result {display:flex;align-items:center;gap:12px;padding:12px 5px;border-bottom:1px solid var(--border);}
 .shell-search-result:hover {background:var(--soft);}
@@ -162,57 +171,3 @@
 
 .ops-shell .header .ops-shell-tools .icon-button { display:flex; align-items:center; justify-content:flex-start; gap:10px; width:100%; min-width:0; padding:8px; min-height:40px; }
 .ops-shell-tools .icon-button::after { content:attr(aria-label); font-size:12px; }
-
-.sidebar .shell-nav-module { --nav-accent: #8bc7ff; }
-.sidebar [data-module="operational"] { --nav-accent: #ff91a5; }
-.sidebar [data-module="pallets"], .sidebar [data-section="Pátio e armazém"] { --nav-accent: #ffc274; }
-.sidebar [data-module="integrations"], .sidebar [data-section="Torre de controle"] { --nav-accent: #72dfd5; }
-.sidebar [data-module="intelligence"], .sidebar [data-section="Documentos e prazos"] { --nav-accent: #c7adff; }
-.sidebar [data-section="Visão geral"] { --nav-accent: #8bc7ff; }
-.sidebar .shell-nav-heading > a svg { color: var(--nav-accent); }
-.sidebar .shell-navigation .shell-nav-section {
-  box-shadow: inset 2px 0 color-mix(in srgb, var(--nav-accent) 55%, transparent);
-}
-.sidebar .shell-navigation :is(.shell-section-toggle, .ops-nav-section-heading > a):not(.active) {
-  color: var(--nav-accent);
-  background: color-mix(in srgb, var(--nav-accent) 8%, transparent);
-  border-radius: 5px;
-}
-.app .sidebar .shell-navigation a.active {
-  color: white;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--nav-accent) 28%, #182337), #283349);
-  box-shadow: inset 3px 0 var(--nav-accent);
-}
-.sidebar .shell-navigation :is(a, button):focus-visible {
-  outline: 2px solid var(--nav-accent);
-  outline-offset: -2px;
-}
-
-.app .sidebar {
-  background: linear-gradient(160deg, #253e60, #192c47 40%, #101f34);
-}
-.app .sidebar .shell-navigation {
-  scrollbar-gutter: stable;
-  gap: 12px;
-}
-.app .sidebar .shell-navigation .shell-nav-section {
-  margin: 3px 0 3px 10px;
-  padding-left: 8px;
-  border-left: 0;
-}
-.app .sidebar .ops-nav-section-heading {
-  background: color-mix(in srgb, var(--nav-accent) 15%, #1b304c);
-  border-radius: 7px;
-}
-.app .sidebar .ops-nav-section-heading > a:not(.active) {
-  background: transparent;
-}
-.app .sidebar .shell-navigation .ct-nav-links {
-  margin-left: 0;
-  border: 0;
-}
-.app .sidebar .shell-navigation a[aria-current="page"] {
-  background: #aa1743;
-  color: white;
-  box-shadow: inset 3px 0 #ffac73;
-}

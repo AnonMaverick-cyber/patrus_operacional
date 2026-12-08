@@ -11,7 +11,6 @@ import path from 'node:path';
 import { AuthGuard } from './access';
 import { AuthController, AccountController, rateLimit } from './auth';
 import { PortalController } from './controller';
-import { PalletTripsController } from './pallet-trips';
 import { config } from './config';
 import { db } from './db';
 import { initialize } from './admin';
@@ -69,7 +68,6 @@ class Errors implements ExceptionFilter {
     AccountController,
     PersonalController,
     PortalController,
-    PalletTripsController,
     ExtensionController,
     TrackingController,
     TowerController,
@@ -159,13 +157,26 @@ export async function createApp() {
   }
   const webRoot = path.resolve(config.root, process.env.WEB_DIST_PATH || 'apps/web/dist');
   if (process.env.SERVE_WEB === 'true' && fs.existsSync(path.join(webRoot, 'index.html'))) {
-    const staticFiles = express.static(webRoot, { index: false });
+    const staticFiles = express.static(webRoot, {
+      index: false,
+      setHeaders: (res, file) => {
+        // Vite fingerprints build assets; a new build generates a new URL.
+        const relative = path.relative(webRoot, file).split(path.sep).join('/');
+        res.setHeader('Cache-Control',
+          /^assets\/.+-[A-Za-z0-9_-]{8,}\.[^/]+$/.test(relative)
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache');
+      },
+    });
     app.use((req: any, res: any, next: any) => {
       if (req.path === '/api' || req.path.startsWith('/api/')) return next();
       if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
       // The configured build directory may live under .local during tests.
       // Only this fixed entry file can be served by the SPA fallback.
-      staticFiles(req, res, () => res.sendFile(path.join(webRoot, 'index.html'), {dotfiles:'allow'}));
+      staticFiles(req, res, () => res.sendFile(path.join(webRoot, 'index.html'), {
+        dotfiles: 'allow',
+        headers: { 'Cache-Control': 'no-cache' },
+      }));
     });
   }
   app.enableShutdownHooks();

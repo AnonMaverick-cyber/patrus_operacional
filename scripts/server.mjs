@@ -12,7 +12,7 @@ if (
   !fs.existsSync(path.join(root, 'apps/api/dist/main.js')) ||
   !fs.existsSync(path.join(root, 'apps/web/dist/index.html'))
 ) {
-  console.error('Execute main.py para preparar e iniciar o portal.');
+  console.error('Prepare o portal com npm ci e npm run prepare:server, ou execute main.py.');
   process.exit(1);
 }
 if (!process.argv.includes('--prepared')) await import('./setup.mjs');

@@ -63,6 +63,9 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
   const [count]=await db.$queryRaw<{total:number}[]>(Prisma.sql`SELECT count(*)::int AS total ${where}`);
   const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT run_id,line,payload->>'document_number' AS number,payload->>'document_type' AS type,
     payload->>'document_series' AS series,payload->>'volume_count' AS volumes,payload->>'current_branch' AS branch,
+    payload->>'issued_at' AS issued_at,
+    (now() AT TIME ZONE 'America/Bahia')::date-(payload->>'issued_at')::timestamp::date AS emission_days,
+    (now() AT TIME ZONE 'America/Bahia')::date-(payload->>'last_movement_at')::timestamp::date AS movement_days,
     payload->>'document_status' AS status,payload->>'destination_branch' AS destination,
     payload->>'last_transfer_at' AS transfer,operational->>'AE' AS operational_branch,
     operational->>'AD' AS operational_status,operational->>'AI' AS operational_volumes,
@@ -72,7 +75,7 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     matches,historical,reference_at,first_seen,last_seen,present,recurrent,state,note,assignee,context->>'priority' AS priority,
     context->>'due' AS due,context->>'delegateName' AS delegate,physical_state,physical->>'location' AS location,physical->>'located' AS located,
     confirmed_by,confirmed_at,recorded_at,(${score}) AS signals ${where}
-    ORDER BY present DESC,CASE context->>'priority' WHEN 'Urgente' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
+    ORDER BY present DESC,(payload->>'issued_at')::timestamp ASC NULLS LAST,CASE context->>'priority' WHEN 'Urgente' THEN 0 WHEN 'Alta' THEN 1 ELSE 2 END,
     signals DESC,nullif(context->>'due','') NULLS LAST,(payload->>'source_delay_days')::int DESC NULLS LAST,document_key
     LIMIT 30 OFFSET ${(page-1)*30}`);
   const groups=tab==='overview'?await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT * ${where}) SELECT g.dimension,coalesce(nullif(g.label,''),'Não informado') AS label,count(*)::int AS documents,sum((payload->>'volume_count')::numeric)::text AS volumes FROM selected CROSS JOIN LATERAL (VALUES ('origin_branch',payload->>'origin_branch'),('destination_branch',payload->>'destination_branch'),('operational_route',payload->>'operational_route'),('document_status',payload->>'document_status'),('latest_occurrence',payload->>'latest_occurrence'),('document_type',payload->>'document_type'),('destination_state',payload->>'destination_state'),('destination_city',payload->>'destination_city'),('responsible',context->>'delegateName'),('reason',context->>'reason'),('physical',physical_state),('age',CASE WHEN last_seen-first_seen<interval '1 day' THEN 'Menos de 1 dia' WHEN last_seen-first_seen<interval '3 days' THEN '1 a 2 dias' WHEN last_seen-first_seen<interval '7 days' THEN '3 a 6 dias' ELSE '7 dias ou mais' END)) g(dimension,label) GROUP BY 1,2 ORDER BY 1,documents DESC,label`):[];

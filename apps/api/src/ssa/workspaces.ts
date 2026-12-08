@@ -22,10 +22,14 @@ export async function distribution(branch:string,q:any,includeFinancial=false):P
     CASE WHEN count(data->>'AB')=count(*) THEN sum((data->>'AB')::numeric)::text END AS taxes`:Prisma.empty;
   const where=sql`WHERE NOT missing AND NOT historical_only AND status IN ('Distribuído','Em Trânsito','Aguardando Distribuição','Aguardando Redistribuição','Aguardando Distribuição Agendada','Aguardando Redistribuição Agendada')
     AND position(lower(${needle}) IN lower(concat_ws(' ',data->>'AY',data->>'BD',data->>'AX',data->>'BA',trip)))>0`;
+  const queueCounts=sql`count(*) FILTER (WHERE NOT delivered AND status IN ('Distribuído','Em Trânsito'))::int AS "inTransit",
+    count(*) FILTER (WHERE NOT delivered AND status IN ('Aguardando Distribuição','Aguardando Distribuição Agendada'))::int AS waiting,
+    count(*) FILTER (WHERE NOT delivered AND status='Aguardando Redistribuição')::int AS returned,
+    count(*) FILTER (WHERE NOT delivered AND status='Aguardando Redistribuição Agendada')::int AS "scheduledRedistribution"`;
   const [rows,[total],[summary]]=await Promise.all([
     db.$queryRaw<any[]>(sql`${prefix} SELECT coalesce(nullif(data->>'AY',''),nullif(data->>'BD',''),'Não informado') AS driver,
       data->>'AX' AS vehicle,data->>'BA' AS region,trip,status ${financial},sum((data->>'AG')::numeric)::float8 AS weight,count(*)::int AS documents,sum(volumes)::int AS volumes,
-      count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
+      ${queueCounts},count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
       count(*) FILTER(WHERE NOT delivered AND days<0)::int overdue,count(*) FILTER(WHERE NOT delivered AND days=0)::int today,
       count(*) FILTER(WHERE NOT delivered AND days=1)::int tomorrow,count(*) FILTER(WHERE scheduled IS NOT NULL)::int appointments,
       count(*) FILTER(WHERE occurrence IS NOT NULL)::int occurrences
@@ -34,7 +38,7 @@ export async function distribution(branch:string,q:any,includeFinancial=false):P
     db.$queryRaw<any[]>(sql`${prefix} SELECT count(*)::int documents,coalesce(sum(volumes),0)::int volumes,
       count(DISTINCT coalesce(nullif(data->>'AY',''),nullif(data->>'BD',''))) FILTER(WHERE NOT delivered)::int drivers,
       count(DISTINCT nullif(data->>'AX','')) FILTER(WHERE NOT delivered)::int vehicles,
-      count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
+      ${queueCounts},count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
       count(*) FILTER(WHERE NOT delivered AND days<0)::int overdue,count(*) FILTER(WHERE occurrence IS NOT NULL)::int occurrences
       FROM facts ${where}`)
   ]);

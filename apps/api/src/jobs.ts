@@ -21,7 +21,6 @@ import { ensure, parse } from './validation';
 import { audit } from './ledger';
 import { config } from './config';
 import { syncTracking } from './tracking';
-import { syncNotifications } from './notifications';
 import { networkTime } from './network-time';
 const backupSchema = z.object({
   enabled: z.boolean().default(false),
@@ -205,7 +204,6 @@ export class BackgroundJobs implements OnModuleInit, OnModuleDestroy {
       await towerJobs().catch(() =>
         console.error('Falha ao atualizar o histórico e os avisos operacionais SSA.'),
       );
-      await syncNotifications();
       await db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       await db.passwordReset.deleteMany({ where: { expiresAt: { lt: new Date() } } });
       const settings = await backupSettings();

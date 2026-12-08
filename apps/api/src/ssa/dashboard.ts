@@ -12,7 +12,8 @@ const tripLabels={transfer:'Viagens em transferência',etaToday:'Chegada previst
 function measures(labels:Record<string,string>,unit:string,values:Record<string,number>,page:string,prefix=''){
  return Object.entries(labels).map(([k,label])=>({key:prefix+k,label,value:Number(values[prefix+k]||0),unit,path:root+page+'?filter='+k}));
 }
-export async function dashboard(branch:string,includeDistributed=false){
+export async function dashboard(branch:string,includeDistributed=false,requestSettings?:ReturnType<typeof readSettings>){
+ const settingsForRequest=requestSettings??readSettings(branch);
  const day=bahiaDay(),prefix=facts(branch,day,7);
  const counts=Object.keys(docLabels).map(k=>k==='missing'
    ?sql`(SELECT count(*)::int FROM facts WHERE missing OR historical_only) AS ${Prisma.raw('"'+k+'"')}`
@@ -21,12 +22,12 @@ export async function dashboard(branch:string,includeDistributed=false){
  const [[vals],[source],fleet,distributedFleet,groups,[docks],appointments,settings,last,history,shifts,[discrepancy]]=await Promise.all([
    db.$queryRaw<any[]>(sql`${prefix} SELECT ${Prisma.join([...counts,...sums])},coalesce(sum(volumes),0)::float8 AS all_volumes FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only`),
    db.$queryRaw<any[]>`SELECT reference_at AS "referenceAt",published_at AS "updatedAt" FROM data_import_batches WHERE branch_id=${branch}::uuid AND status='PUBLISHED' AND mode<>'historical' ORDER BY reference_at DESC,published_at DESC LIMIT 1`,
-   trips(branch,includeDistributed?{includeDistributed:'true',distributedOrigin:'all'}:{},true),
-   trips(branch,{pageSize:1,includeDistributed:'true',distributedOrigin:'all',statuses:'distribution'}),
+    trips(branch,includeDistributed?{includeDistributed:'true',distributedOrigin:'all'}:{},true,settingsForRequest),
+    trips(branch,{pageSize:1,includeDistributed:'true',distributedOrigin:'all',statuses:'distribution'},false,settingsForRequest),
    db.$queryRaw<any[]>(sql`${prefix} SELECT branch,status,bucket,count(*)::int n,sum(volumes)::float8 volumes,grouping(branch,status,bucket) g FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only GROUP BY GROUPING SETS ((branch),(status),(bucket)) ORDER BY n DESC`),
    db.$queryRaw<any[]>`SELECT count(*) FILTER(WHERE u.trip IS NULL AND r.id IS NULL AND d.status='available')::int free,count(*) FILTER(WHERE u.trip IS NOT NULL)::int occupied FROM ssa_docks d LEFT JOIN ssa_unloading u ON u.dock_id=d.id AND u.status<>'released' LEFT JOIN ssa_dock_reservations r ON r.dock_id=d.id AND r.ended_at IS NULL WHERE d.branch_id=${branch}::uuid`,
    db.$queryRaw<any[]>`SELECT to_char(window_start AT TIME ZONE 'America/Bahia','YYYY-MM-DD') AS label,count(*)::int value FROM ssa_appointments WHERE branch_id=${branch}::uuid AND status='confirmed' GROUP BY 1 ORDER BY 1`,
-   readSettings(branch),
+    settingsForRequest,
    db.trackingRun.findFirst({where:{branchId:branch,source:'APISUL',status:'SUCCESS'},orderBy:{capturedAt:'desc'}}),
    db.$queryRaw<any[]>`SELECT day::text AS day,payload->'metrics' metrics FROM ssa_daily_snapshots WHERE branch_id=${branch}::uuid ORDER BY day DESC LIMIT 30`,
    db.$queryRaw<any[]>`SELECT CASE WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<6 THEN 'Madrugada' WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<12 THEN 'Manhã' WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<18 THEN 'Tarde' ELSE 'Noite' END AS label,count(*)::int value,round(avg(extract(epoch from finished_at-started_at)-pause_seconds)/60)::int unload,round(avg(extract(epoch from started_at-arrived_at))/60)::int yard FROM ssa_unloading WHERE branch_id=${branch}::uuid AND finished_at IS NOT NULL GROUP BY 1 ORDER BY 1`,
@@ -68,11 +69,32 @@ export async function historyDay(branch:string,value:unknown){
  const recorded=row.ref&&bahiaDay(row.ref)===day;
  return {day,coverageFrom:coverage.first,referenceAt:recorded?row.ref:null,metrics:recorded?measures({open:docLabels.open,overdue:docLabels.overdue,tomorrow:docLabels.tomorrow},'documentos',row,'historico').map(m=>({...m,path:root+'historico?day='+day})):[],charts:[],summary:recorded?'Observações logísticas conhecidas até o fim do dia. A cobertura pode ser parcial e não há captura confirmada das etapas locais.':'Sem cobertura nesta data.'};
 }
+export function dailyBennerFinalizations(branch:string,day:string){
+ return db.$queryRaw<{finalizedTrips:number|null}[]>`WITH published AS NOT MATERIALIZED (
+   SELECT id,reference_at FROM data_import_batches
+   WHERE branch_id=${branch}::uuid AND status='PUBLISHED'
+ ), bounds AS (
+   SELECT ${day}::date::timestamp AT TIME ZONE 'America/Bahia' AS start_at,
+          (${day}::date+1)::timestamp AT TIME ZONE 'America/Bahia' AS end_at
+ ), today_batches AS (
+   SELECT p.id FROM published p,bounds WHERE p.reference_at>=start_at AND p.reference_at<end_at
+ ), finalized AS NOT MATERIALIZED (
+   SELECT v.batch_id,nullif(trim(v.data->>'BB'),'') AS trip FROM logistics_document_versions v
+   WHERE NOT v.missing AND lower(trim(v.data->>'AD')) IN ('viagem finalizada','finalizado','finalizada')
+ ), candidates AS (
+   SELECT DISTINCT f.trip FROM today_batches b JOIN finalized f ON f.batch_id=b.id WHERE f.trip IS NOT NULL
+ ) SELECT CASE WHEN EXISTS (SELECT 1 FROM today_batches) THEN (
+   SELECT count(*)::int FROM candidates c WHERE NOT EXISTS (
+     SELECT 1 FROM finalized f JOIN published p ON p.id=f.batch_id CROSS JOIN bounds
+     WHERE f.trip=c.trip AND p.reference_at<bounds.start_at
+   )
+ ) END AS "finalizedTrips"`;
+}
 export async function television(branch:string){
  const settings=await readSettings(branch);
  const day=bahiaDay();
- const [d,docks,baselines,history,appointments,[production],[reconciled]]=await Promise.all([
-   dashboard(branch,settings.tvIncludeDistributed),
+ const [d,docks,baselines,history,appointments,[production],[reconciled],[benner]]=await Promise.all([
+    dashboard(branch,settings.tvIncludeDistributed,Promise.resolve(settings)),
    db.$queryRaw<any[]>`SELECT u.trip,u.status,coalesce(d.name,'Pátio') AS dock,u.expected,u.confirmed,
      (SELECT max(e.created_at) FROM ssa_events e WHERE e.branch_id=u.branch_id AND e.trip=u.trip) AS "updatedAt"
      FROM ssa_unloading u LEFT JOIN ssa_docks d ON u.dock_id=d.id WHERE u.branch_id=${branch}::uuid AND u.status<>'released' ORDER BY u.arrived_at,u.trip`,
@@ -93,7 +115,8 @@ export async function television(branch:string){
      WHERE p.branch_id=${branch}::uuid AND p.initial>0 AND p.conciliated=p.initial AND p.discrepancies=0
      GROUP BY p.trip
    ) completions WHERE (first_full AT TIME ZONE 'America/Bahia')::date=${day}::date`,
+   dailyBennerFinalizations(branch,day),
  ]);
- return presentTelevision(d,settings,{docks,baselines,history,appointments,production:{...production,...reconciled}});
+ return presentTelevision(d,settings,{docks,baselines,history,appointments,production:{...production,...reconciled,...benner}});
 }
 

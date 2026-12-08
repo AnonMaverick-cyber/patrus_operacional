@@ -34,15 +34,6 @@ export async function globalSearch(actor:Actor,query:unknown,includeLogistics:bo
     ) t WHERE nullif(trip,'') IS NOT NULL ORDER BY trip LIMIT 12`).then(rows=>rows.map(r=>({kind:'trip',title:r.trip,subtitle:'Viagem · fonte Benner ou operação física',path:root+'viagens/'+encodeURIComponent(r.trip)}))));
   }
   const b=actor.branchId;
-  if(can(actor,'drivers'))tasks.push(db.$queryRaw<{name:string}[]>`SELECT name FROM drivers WHERE "branchId"=${b}::uuid
-   AND (lower(registration)=${term} OR ssa_search_text(name)=${term} OR (${partial} AND position(${term} IN ssa_search_text(name))>0))
-   ORDER BY name LIMIT 8`.then(rows=>rows.map(r=>({kind:'driver',title:r.name,subtitle:'Motorista cadastrado',path:'/drivers?q='+encodeURIComponent(r.name)}))));
-  if(can(actor,'vehicles'))tasks.push(db.$queryRaw<{plate:string}[]>`SELECT plate FROM vehicles WHERE "branchId"=${b}::uuid
-    AND (plate=${plate||q.toUpperCase()} OR (${partial} AND position(ssa_search_plate(${q}) IN ssa_search_plate(plate))>0 AND ssa_search_plate(${q})<>''))
-    ORDER BY plate LIMIT 8`.then(rows=>rows.map(r=>({kind:'vehicle',title:r.plate,subtitle:'Veículo cadastrado',path:'/vehicles?q='+encodeURIComponent(r.plate)}))));
-  if(can(actor,'jacks'))tasks.push(db.$queryRaw<{id:string;code:string;asset:string}[]>`SELECT id,code,asset FROM pallet_jacks WHERE "branchId"=${b}::uuid
-   AND (lower(code)=${term} OR lower(asset)=${term} OR (${partial} AND position(${term} IN lower(concat_ws(' ',code,asset)))>0))
-   ORDER BY code LIMIT 8`.then(rows=>rows.map(r=>({kind:'equipment',title:r.code,subtitle:r.asset||'Paleteira',path:'/jacks?equipment='+r.id}))));
   if(can(actor,'branches'))tasks.push(db.$queryRaw<{code:string;name:string}[]>`SELECT code,name FROM branches WHERE id=${b}::uuid
    AND (lower(code)=${term} OR (${partial} AND position(${term} IN ssa_search_text(name))>0))`.then(rows=>rows.map(r=>({kind:'branch',title:r.code+' — '+r.name,subtitle:'Filial da sessão',path:'/branches?q='+encodeURIComponent(r.code)}))));
   const rows=(await Promise.all(tasks)).flat();

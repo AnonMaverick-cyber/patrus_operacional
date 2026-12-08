@@ -24,7 +24,8 @@ export function SystemHealth(){
      'Aguardando retomada':number(data.benner.queue.recovering),'Com erro':number(data.benner.queue.failed),
     },
     'Recuperação':{
-     'Último backup':stamp(data.backup.last?.finishedAt),'Última restauração verificada':stamp(data.backup.lastVerification?.finishedAt),
+      'Último backup':data.backup.last?.finishedAt?stamp(data.backup.last.finishedAt):'Nenhum backup registrado',
+      'Última restauração verificada':data.backup.lastVerification?.finishedAt?stamp(data.backup.lastVerification.finishedAt):'Nenhuma verificação registrada',
     },
     'Banco e armazenamento':{
      'Tamanho do banco':megabytes(data.database.bytes),'Documentos únicos':number(data.database.counts.documents),

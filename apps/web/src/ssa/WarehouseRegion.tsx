@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {Link,useSearchParams} from 'react-router-dom';
 import {CalendarClock,Layers,MapPin,Search} from 'lucide-react';
-import {Field} from '../ui';
+import {Button,Field} from '../ui';
 import {Result,stamp,useRead,type Row} from './common';
 import {planningDays} from './tower-dates';
 import './warehouse-region.css';
@@ -45,9 +45,9 @@ export function WarehouseRegion({params}:{params:URLSearchParams}){
         <form className="wr-city" onSubmit={e=>{e.preventDefault();navigate(scope({city:cityDraft.trim()}));}}>
           <Field label="Cidade de destino"><input list="warehouse-cities" value={cityDraft} placeholder="Pesquisar cidade" onChange={e=>setCityDraft(e.target.value)}/></Field>
           <datalist id="warehouse-cities">{(d.cities||[]).filter(Boolean).map((name:string)=><option key={name} value={name}/>)}</datalist>
-          <button className="btn secondary" aria-label="Aplicar cidade de destino"><Search size={16}/></button>
+          <Button variant="secondary" type="submit" aria-label="Aplicar cidade de destino"><Search size={16}/></Button>
         </form>
-        <div><span className="wr-label">Filiais atuais</span><button type="button" className="btn secondary" aria-expanded={expanded} onClick={()=>expand(!expanded)}><Search size={16}/>{branches.length?branches.length+' selecionada(s)':'Selecionar filiais'}</button></div>
+        <div><span className="wr-label">Filiais atuais</span><Button type="button" variant="secondary" aria-expanded={expanded} onClick={()=>expand(!expanded)}><Search size={16}/>{branches.length?branches.length+' selecionada(s)':'Selecionar filiais'}</Button></div>
         <Link to="/operacional/armazem" onClick={()=>{setSearch('');expand(false);}}>Limpar filtros</Link></div>
         {expanded&&<fieldset className="wr-picker"><legend>Selecionar filiais atuais</legend><Field label="Pesquisar filial"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nome ou sigla"/></Field><div>{options.map(b=><label key={b}><input type="checkbox" checked={branches.includes(b)} onChange={()=>choose(branches.includes(b)?branches.filter(v=>v!==b):[...branches,b])}/>{b||'Filial não informada'}</label>)}{!options.length&&<p>Nenhuma filial corresponde à pesquisa.</p>}</div></fieldset>}
         {!!branches.length&&<div className="wr-tags">{branches.map(b=><button key={b} onClick={()=>choose(branches.filter(v=>v!==b))} aria-label={'Remover filial '+b}>{b||'Filial não informada'} ×</button>)}</div>}
@@ -56,7 +56,7 @@ export function WarehouseRegion({params}:{params:URLSearchParams}){
           <div className="wr-controls">
             <Field label="Vencimento de"><input type="date" value={params.get('dueFrom')||''} max={params.get('dueTo')||undefined} onChange={e=>{if(e.target.validity.valid)navigate(scope({dueFrom:e.target.value,warehouseDeadline:''}));}}/></Field>
             <Field label="Vencimento até"><input type="date" value={params.get('dueTo')||''} min={params.get('dueFrom')||undefined} onChange={e=>{if(e.target.validity.valid)navigate(scope({dueTo:e.target.value,warehouseDeadline:''}));}}/></Field>
-            {(params.has('dueFrom')||params.has('dueTo'))&&<button className="btn secondary" onClick={()=>navigate(scope({dueFrom:'',dueTo:''}))}>Limpar período</button>}
+            {(params.has('dueFrom')||params.has('dueTo'))&&<Button variant="secondary" onClick={()=>navigate(scope({dueFrom:'',dueTo:''}))}>Limpar período</Button>}
           </div>
         </details>
       </section>

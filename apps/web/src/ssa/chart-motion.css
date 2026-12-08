@@ -1,0 +1,29 @@
+@media (prefers-reduced-motion: no-preference) {
+  [data-chart-visible] :is(.ssa-bar i, .unshipped-bar i) {
+    transform-origin:left;
+    animation:chart-grow-across .7s ease-out;
+    transition:width .45s ease-out;
+  }
+  [data-chart-visible] .tower-bar-fill {
+    animation:chart-rise .75s ease-out;
+    transition:height .45s ease-out;
+  }
+  [data-chart-visible] .recharts-line-curve,
+  [data-chart-visible] progress {
+    animation:chart-reveal-across .8s ease-out;
+  }
+  [data-chart-visible] .recharts-bar-rectangle path {
+    transform-box:fill-box;
+    transform-origin:center bottom;
+    animation:chart-grow-up .75s ease-out;
+  }
+  [data-chart-visible].workspace-heatmap > div {
+    animation:chart-hour-entry .45s ease-out backwards;
+    animation-delay:var(--hour-delay,0ms);
+  }
+  @keyframes chart-grow-across { from { transform:scaleX(0); } }
+  @keyframes chart-rise { from { height:0; } }
+  @keyframes chart-reveal-across { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
+  @keyframes chart-grow-up { from { transform:scaleY(0); } }
+  @keyframes chart-hour-entry { from { opacity:.55; transform:translateY(3px); } }
+}

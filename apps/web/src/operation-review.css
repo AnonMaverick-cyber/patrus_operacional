@@ -1,0 +1,80 @@
+/* Geometry stays constant as navigation and data states change. */
+html:has(.app) { scrollbar-gutter: stable; }
+@media (min-width: 951px) {
+  .app { --rail-width: 248px; }
+  .app.collapsed { --rail-width: 72px; }
+  .app .sidebar, .app:not(.collapsed) .sidebar { width: var(--rail-width); }
+  .app .app-main, .app:not(.collapsed) .app-main { margin-left: var(--rail-width); }
+}
+.module-navigation .module-tabs a, .module-navigation .module-tabs a[aria-current] {
+  flex: none; border-bottom: 3px solid transparent; font-weight: 600;
+}
+.module-navigation .module-tabs a[aria-current] {
+  border-color: var(--brand); color: var(--accent-text); background: var(--accent-soft);
+}
+.module-navigation .module-subnav a, .module-navigation .module-subnav a[aria-current],
+.ssa-tabs button, .ssa-tabs button[aria-current] { font-weight: 600; }
+.page-heading h1 { text-wrap: balance; }
+.panel, .page-heading > *, .ssa-toolbar > * { min-width: 0; }
+main :is(.table-scroll,.op-table-scroll) { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.panel :is(td,.chart-total), .document-summary dd, .tv-numeric { font-variant-numeric: tabular-nums; }
+.panel.pending-panel, .panel.ops-deadlines { border-block-start: 3px solid var(--warning); }
+.ops-deadline-summary > a:first-child { color: var(--danger); background: var(--danger-soft); }
+.query-state[role="alert"] { border-radius: var(--radius); padding: 12px 16px; }
+.query-state[role="alert"] { background: var(--danger-soft); color: var(--danger); border-inline-start: 3px solid currentColor; }
+.branch-chart:has(.empty) { min-height: 0; align-self: start; }
+.branch-chart .empty { min-height: 0; padding-block: 16px; }
+.panel.appointment-controls { background: var(--surface); }
+.appointment-controls .ssa-tabs button { color: var(--muted); background: transparent; border: 1px solid transparent; }
+.appointment-controls .ssa-tabs button[aria-current] { color: var(--info); background: var(--info-soft); border-color: var(--info); }
+.appointment-controls .ssa-toolbar { border-block-start: 1px solid var(--border); padding-block-start: 12px; }
+.document-detail { display: grid; gap: 16px; min-width: 0; }
+.document-detail .document-type { color: var(--accent-text); font-weight: 600; margin: 8px 0 0; }
+.document-detail h3 { margin: 0 0 8px; }
+.document-detail .ops-document-fields {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr));
+  gap: 12px 20px; margin: 0; padding: 12px 16px; background: var(--soft); border-radius: var(--radius);
+}
+.document-detail .document-summary { background: var(--info-soft); border-inline-start: 3px solid var(--info); }
+.document-detail dt { color: var(--muted); font-size: var(--type-label); }
+.document-detail dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--text); font-weight: 600; }
+@media (max-width: 720px) {
+  .module-jump select, .ssa-tabs button, .ops-doc-back { min-height: 44px; }
+  .appointment-controls .ssa-toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: end; }
+  .appointment-controls .ssa-toolbar > :nth-child(n+4) { grid-column: 1 / -1; }
+  .appointment-controls .ssa-toolbar input { min-width: 0; width: 100%; }
+  .document-detail .ops-document-fields { gap: 10px 16px; }
+}
+.ssa-tabs button[aria-current="page"], .trip-tabs button[aria-current="page"] {
+  box-shadow: inset 0 -2px var(--info); color: var(--info); background: var(--info-soft);
+}
+.route-content :is(.op-empty,.outbound-empty,.unshipped-empty) {
+  margin-block: 8px; padding: 12px 16px; border-radius: var(--radius); background: var(--soft); color: var(--muted);
+}
+.route-content :is(.unshipped-delay,.tv-danger) { font-weight: 700; }
+.route-content :is(.ssa-facts,.import-metrics) dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .route-content .ssa-form .field, .import-filters .field { min-width: 0; max-width: 100%; }
+  .route-content :is(.ssa-form,.import-filters) :is(select,input,textarea) { max-width: 100%; }
+}
+.ops-dashboard .ops-ledger-wrap { position: relative; min-width: 0; overscroll-behavior-x: contain; }
+.profile-button .sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .ops-dashboard .ops-deadline-summary > div > a {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-inline: 6px;
+  }
+}
+
+/* Dialog headings and form controls must fit without stealing the close target. */
+.modal-head {flex-shrink:0}
+.modal-head>div {min-width:0;overflow-wrap:anywhere}
+.modal-head>.icon-button {flex:0 0 44px;min-height:44px}
+.modal-body {min-height:0;overscroll-behavior:contain}
+.modal-body .field {min-width:0;max-width:100%}
+.modal-body :is(input,select,textarea) {max-width:100%}
+@media(max-width:600px){
+ .modal-body :is(input,select,textarea) {font-size:16px}
+ .modal-body input[type=file] {width:100%;min-width:0}
+}

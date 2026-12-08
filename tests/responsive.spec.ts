@@ -49,9 +49,8 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   await expect(page).toHaveURL(/deadlinePreset=all/);
 
   const routes = [
-    'paletes', 'apisul', 'dispatches', 'returns', 'transfers', 'pending', 'history', 'jacks',
-    'drivers', 'vehicles', 'branches', 'reports', 'imports', 'users', 'settings', 'audit',
-    'notifications', 'activities', 'maintenance', 'stock', 'balances', 'discrepancies',
+    'branches', 'users', 'settings', 'audit', 'notifications',
+    'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
     'operacional/dashboard', 'operacional/torre', 'operacional/descargas', 'operacional/docas',
     'operacional/armazem', 'operacional/documentos', 'operacional/prioridades',
     'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',

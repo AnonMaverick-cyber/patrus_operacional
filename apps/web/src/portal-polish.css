@@ -85,7 +85,7 @@ main:focus { outline: none; }
 .shell-navigation .nav-group a, .shell-navigation .ct-nav-links a { color: var(--sidebar-text); border-radius: var(--radius); }
 .shell-navigation .nav-group a:hover, .shell-nav-toggle:hover, .shell-section-toggle:hover { background: var(--sidebar-hover); color: var(--sidebar-text); transform: none; }
 .shell-navigation .nav-group a.active, [data-theme=dark] .shell-navigation .nav-group a.active {
-  color: var(--sidebar-text); background: var(--sidebar-active); box-shadow: inset 2px 0 #ff668b;
+  color: var(--sidebar-text); background: var(--sidebar-active); box-shadow: inset 2px 0 #898989;
 }
 .shell-navigation .nav-group a.active::before { display: none; }
 .shell-nav-toggle, .shell-section-toggle { color: var(--sidebar-muted); }
@@ -453,6 +453,6 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
 
 .module-subnav a[aria-current] {
   font-weight: 700;
-  background: color-mix(in srgb,var(--accent-text) 14%,var(--surface));
+  background: var(--soft);
   box-shadow: inset 0 -2px var(--accent-text);
 }

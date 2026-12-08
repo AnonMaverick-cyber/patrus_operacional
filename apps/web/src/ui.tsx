@@ -26,7 +26,7 @@ import {
   ChevronRight,
   Loader2,
 } from 'lucide-react';
-import { useReactTable, getCoreRowModel, flexRender, type CellContext, type HeaderContext, type RowData, type ColumnDef, type Table } from '@tanstack/react-table';
+import { useReactTable, getCoreRowModel, flexRender, type CellContext, type RowData, type ColumnDef, type Table } from '@tanstack/react-table';
 import { labels, number } from './api';
 import { useDialogFocus } from './layout/useDialogFocus';
 import { useMediaQuery } from './layout/useMediaQuery';
@@ -291,16 +291,12 @@ type SortState = { key: string; direction: 'asc' | 'desc' };
 declare module '@tanstack/react-table' {
   interface ColumnMeta<TData extends RowData, TValue> {
     renderRow?: (row: TData) => ReactNode;
-    headerContent?: ReactNode;
     sortable?: boolean;
   }
 }
 function DataCell({column,row,getValue}: CellContext<any,unknown>) {
   const render=column.columnDef.meta?.renderRow;
   return render ? render(row.original) : String(getValue() ?? '—');
-}
-export function ContentHeader({column}: HeaderContext<any,unknown>) {
-  return column.columnDef.meta?.headerContent;
 }
 export function dataColumn(key:string, title:string, renderRow?:(row:any)=>ReactNode, sortable=false): ColumnDef<any> {
   return {accessorKey:key, header:title, cell:DataCell, meta:{renderRow,sortable}};

@@ -7,8 +7,8 @@ import {
   Building2,
   ShieldCheck,
   LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
+  ChevronsLeft,
+  ChevronsRight,
   Search,
   ChevronDown,
   Truck,
@@ -35,29 +35,19 @@ import { IntegrationHeader } from './ssa/IntegrationHeader';
 import { ContextSwitcher } from './ContextSwitcher';
 import { GlobalSearch } from './layout/GlobalSearch';
 import { ShellNavigation } from './layout/ShellNavigation';
+import { RouteErrorBoundary } from './layout/RouteErrorBoundary';
 import { OperationalClock } from './layout/OperationalClock';
 import { useDialogFocus } from './layout/useDialogFocus';
 import { useMediaQuery,useOnline } from './layout/useMediaQuery';
 import './layout/layout.css';
 const NotificationsCenter=lazy(()=>import('./NotificationsCenter').then(m=>({default:m.NotificationsCenter})));
-const TrackingPage=lazy(()=>import('./tracking').then(m=>({default:m.TrackingPage})));
 const Tower=lazy(()=>import('./ssa/Tower').then(m=>({default:m.Tower})));
 const LazyTV=lazy(()=>import('./ssa/OperationalTV').then(m=>({default:m.TV})));
-const PalletDashboard=lazy(()=>import('./PalletTrips').then(m=>({default:m.PalletDashboard})));
-const PalletTrips=lazy(()=>import('./PalletTrips').then(m=>({default:m.PalletTrips})));
-const Dashboard=lazy(()=>import('./Dashboard').then(m=>({default:m.Dashboard})));
 const ControlDashboard=lazy(()=>import('./ssa/ControlDashboard').then(m=>({default:m.ControlDashboard})));
 const ModulePage=lazy(()=>import('./pages').then(m=>({default:m.ModulePage})));
-const BalancesPage=lazy(()=>import('./pages').then(m=>({default:m.BalancesPage})));
-const PendingPage=lazy(()=>import('./pages').then(m=>({default:m.PendingPage})));
-const StockPage=lazy(()=>import('./pages').then(m=>({default:m.StockPage})));
 const SearchPage=lazy(()=>import('./pages').then(m=>({default:m.SearchPage})));
 const OperationDialog=lazy(()=>import('./forms').then(m=>({default:m.OperationDialog})));
-const AdvancedReports=lazy(()=>import('./advanced-pages').then(m=>({default:m.AdvancedReports})));
-const AdvancedImport=lazy(()=>import('./advanced-pages').then(m=>({default:m.AdvancedImport})));
 const AdvancedSettings=lazy(()=>import('./advanced-pages').then(m=>({default:m.AdvancedSettings})));
-const OperationsPage=lazy(()=>import('./advanced-pages').then(m=>({default:m.OperationsPage})));
-const PendingHub=lazy(()=>import('./advanced-pages').then(m=>({default:m.PendingHub})));
 function TV(props:ComponentProps<typeof LazyTV>){return <Suspense fallback={<div className="route-loading" role="status"><Skeleton/></div>}><LazyTV {...props}/></Suspense>;}
 type PortalContext = {
   user: User;
@@ -336,6 +326,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     [profile, setProfile] = useState(false),
     [dialog, setDialog] = useState<{ type: string; record?: any } | null>(null),
     [searchOpen, setSearchOpen] = useState(false),
+    [notificationsOpen, setNotificationsOpen] = useState(false),
     [sourcesOpen, setSourcesOpen] = useState(false),
     [closedGroups,setClosedGroups] = useState<string[]>(user.preferences?.navigationGroups||[]);
   const location = useLocation();
@@ -352,6 +343,12 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     requestAnimationFrame(()=>menuButton.current?.focus({preventScroll:true}));
   };
   useDialogFocus(sidebarRef,mobileOpen,closeMenu);
+  useEffect(() => {
+    if (mobileOpen) {
+      const links = sidebarRef.current?.querySelectorAll<HTMLElement>('[aria-current="page"]');
+      links?.item(links.length - 1)?.scrollIntoView({block:'nearest'});
+    }
+  }, [mobileOpen]);
   const client = useQueryClient();
   const { toast } = useFeedback();
   const preferenceQueue=useRef<Promise<unknown>>(Promise.resolve());
@@ -406,9 +403,6 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     enabled:can(user,'notifications'),
     refetchInterval: 60000,
   });
-  useEffect(() => {
-    save('/notifications/sync/check', {}).catch(() => {});
-  }, []);
   const dashboardMode = location.pathname === '/operacional/dashboard' || (location.pathname === '/' && user.branch.code === 'SSA' && can(user,'operational'));
   const available = accessibleModules(user);
   const resolvedPath=dashboardMode?'/operacional/dashboard':location.pathname.startsWith('/operacional/documentos/')?'/operacional/documentos':location.pathname.startsWith('/operacional/viagens/')?'/operacional/torre':location.pathname;
@@ -466,7 +460,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
               onClick={() => {const value=!collapsed;setCollapsed(value);persistPreference({sidebarCollapsed:value});}}
               title={collapsed ? 'Expandir menu' : 'Recolher menu'}
             >
-              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              {collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}
               <span>{!collapsed && 'Recolher menu'}</span>
             </button>
           </div>
@@ -497,20 +491,19 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
               <Link className="ops-mobile-brand" to="/" aria-label="Patrus início"><span className="portal-brand-wordmark"><img src="/patrus-logo.png" width="630" height="290" alt="Patrus Transportes"/></span></Link>
               <nav className="shell-breadcrumb" aria-label="Caminho de navegação"><Link to="/">Portal Operacional</Link><span aria-hidden="true">/</span><span aria-current="page">{currentPage}</span></nav>
             </div>
-            {!dashboardMode&&<OperationalClock online={online}/>}
+            <OperationalClock online={online}/>
             <div className="header-right">
               <ContextSwitcher />
               <button className="shell-search-trigger" type="button" aria-label="Buscar no portal" aria-keyshortcuts="Control+K Meta+K" onClick={()=>setSearchOpen(true)}><Search size={16} aria-hidden="true"/><span>Buscar no portal</span><kbd aria-hidden="true">Ctrl K</kbd></button>
               {user.branch.code==='SSA'&&can(user,'operational')&&<button className="icon-button" type="button" aria-label="Status da Apisul e do Benner" title="Status da Apisul e do Benner" onClick={()=>setSourcesOpen(true)}><RadioTower size={19}/></button>}
-              {dashboardMode ? <details className="ops-shell-tools"><summary aria-label="Mais ferramentas do portal"><MoreHorizontal size={20}/></summary><div><ContextSwitcher/>{headerTools}</div></details> : headerTools}
-              <Link
-                to="/notifications"
+              <details className="ops-shell-tools"><summary aria-label="Mais ferramentas do portal"><MoreHorizontal size={20}/></summary><div><ContextSwitcher/>{headerTools}</div></details>
+              {can(user,'notifications') && <button type="button" aria-haspopup="dialog" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(true)}
                 className="icon-button notification-bell"
                 aria-label={`${unread} notificações não lidas`}
               >
                 <Bell size={20} />
                 {unread > 0 && <i />}
-              </Link>
+              </button>}
               <div className="profile-wrap" ref={profileRef}>
                 <button ref={profileButton} type="button" className="profile-button" aria-expanded={profile}
                   aria-controls={profile?'profile-options':undefined} onClick={() => setProfile(!profile)}>
@@ -521,6 +514,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
                       .map((n) => n[0])
                       .join('')}
                   </span>
+                  <span className="sr-only">Menu da conta de {user.name}</span>
                   <span className="profile-name">
                     <strong>{user.name}</strong>
                     <small>{roleNames[user.role]}</small>
@@ -562,40 +556,15 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
             {!online&&<div className="offline-banner" role="status"><WifiOff size={17} aria-hidden="true"/>Sem conexão. As informações exibidas podem estar desatualizadas.</div>}
             {!dashboardMode&&<ModuleNav user={user}/>}
             <div className="route-content" ref={routeRef}>
-            <Suspense fallback={<div className="route-loading" role="status"><Skeleton/></div>}>
+            <RouteErrorBoundary><Suspense fallback={<div className="route-loading" role="status"><Skeleton/></div>}>
             <Routes>
               <Route path="/" element={user.branch.code==='SSA'&&can(user,'operational')?<ControlDashboard/>:<PortalHome user={user}/>} />
-              <Route path="/paletes" element={<Dashboard />} />
-              <Route path="/dispatches" element={<ModulePage fixedType="dispatches" />} />
-              <Route path="/returns" element={<ModulePage fixedType="returns" />} />
-              <Route path="/transfers" element={<ModulePage fixedType="transfers" />} />
-              <Route path="/history" element={<ModulePage fixedType="history" />} />
-              <Route path="/viagens" element={<PalletDashboard />} />
-              <Route path="/viagens/mistas" element={<PalletTrips area="mixed" />} />
-              <Route path="/viagens/retornos" element={<PalletTrips area="returns" />} />
-              <Route path="/viagens/transferencias" element={<PalletTrips area="transfer" />} />
-              <Route path="/viagens/historico" element={<PalletTrips area="history" />} />
-              <Route path="/viagens/motoristas" element={<PalletTrips area="drivers" />} />
-              <Route path="/apisul" element={<TrackingPage/>}/>
               <Route path="/operacional/*" element={<Tower/>}/>
-              <Route path="/transito" element={<ModulePage fixedType="transfers" transit/>}/>
-              <Route path="/pending" element={<PendingPage />} />
-              <Route path="/balances" element={<BalancesPage />} />
-              <Route path="/stock" element={<StockPage />} />
-              <Route path="/reports" element={<AdvancedReports />} />
-              <Route path="/imports" element={<AdvancedImport />} />
-              <Route path="/settings" element={<AdvancedSettings />} />
-              <Route path="/maintenance" element={<OperationsPage kind="maintenance" />} />
-              <Route path="/stock-actions" element={<OperationsPage kind="stock-actions" />} />
-              <Route
-                path="/liability-adjustments"
-                element={<OperationsPage kind="liability-adjustments" />}
-              />
-              <Route path="/pending-hub" element={<PendingHub />} />
+              <Route path="/settings" element={can(user,'settings') ? <AdvancedSettings /> : <p role="alert">Acesso restrito à administração.</p>} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/notifications" element={<NotificationsCenter />} />
-              <Route path="/activities" element={<PendingPage activities />} />
-              <Route path="/:module" element={<ModulePage />} />
+
+              {['users','branches','audit'].map(type=><Route key={type} path={'/'+type} element={can(user,type) ? <ModulePage fixedType={type}/> : <p role="alert">Seu perfil não tem acesso a esta página.</p>} />)}
               <Route
                 path="*"
                 element={
@@ -606,7 +575,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
                 }
               />
             </Routes>
-            </Suspense>
+            </Suspense></RouteErrorBoundary>
             </div>
           </main>
           <footer className="app-footer">
@@ -627,6 +596,9 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
           </Suspense>
         )}
         {searchOpen&&<GlobalSearch user={user} onClose={()=>setSearchOpen(false)}/>}
+        {notificationsOpen && <Modal title="Notificações" onClose={() => setNotificationsOpen(false)}>
+          <Suspense fallback={<Skeleton/>}><NotificationsCenter onOpenRecord={() => setNotificationsOpen(false)}/></Suspense>
+        </Modal>}
         {sourcesOpen&&<Modal title="Status das integrações" subtitle="Referências publicadas pelo servidor. Horários em America/Bahia." onClose={()=>setSourcesOpen(false)}><div className="shell-source-modal"><IntegrationHeader/></div>{can(user,'operational','import')&&<p><Link to="/operacional/importacoes" onClick={()=>setSourcesOpen(false)}>Consultar importações Benner</Link></p>}<Link to={['ADMIN','SUPERADMIN'].includes(user.role)?'/operacional/integracoes':'/operacional/apisul'} onClick={()=>setSourcesOpen(false)}>Consultar rastreamento e histórico Apisul</Link></Modal>}
       </div>
     </Portal.Provider>
@@ -658,9 +630,10 @@ export function App() {
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   useLayoutEffect(()=>{
-    if(!account.data)document.documentElement.dataset.theme='light';
-  },[account.data]);
+    if(!account.data)document.documentElement.dataset.theme=systemDark?'dark':'light';
+  },[account.data,systemDark]);
   useEffect(() => {
     if (account.data) setCsrf(account.data.csrf);
   }, [account.data]);

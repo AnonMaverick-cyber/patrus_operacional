@@ -1,4 +1,6 @@
-import { test, expect } from '@playwright/test';
+import {inspectDialog} from './dialog-review';
+import { test, expect } from './dialog-review';
+import type {Page} from '@playwright/test';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { headers as logisticsHeaders } from '../apps/api/src/ssa/import-reader';
@@ -33,16 +35,21 @@ test(scenario.first+' mostra vencimentos de segunda no painel e no resumo da tor
  await expect(monday).toContainText('13');
  const lookup=page.getByRole('region',{name:'Viagens da operação'});
 
- await expect(lookup.getByRole('link',{name:first+' '+firstDate+' · viagem SEXTA-SSA'})).toHaveText('5 docs.');
- await expect(lookup.getByRole('link',{name:next+' '+nextDate+' · viagem SEXTA-SSA'})).toHaveText('2 docs.');
- await expect(lookup.getByRole('link',{name:'Segunda-feira 03/01 · viagem SEXTA-SSA'})).toHaveText('13 docs.');
+ await expect(lookup.locator('tbody .ops-date-column').nth(0).getByRole('button')).toContainText('5');
+ await expect(lookup.locator('tbody .ops-date-column').nth(1).getByRole('button')).toContainText('2');
+ await expect(lookup.locator('tbody .ops-date-column').nth(2).getByRole('button')).toContainText('13');
  await page.setViewportSize({width:390,height:844});
- const tripMonday=lookup.getByRole('link',{name:'Segunda-feira 03/01 · viagem SEXTA-SSA'});
+ const tripMonday=lookup.locator('.ops-mobile-trip').getByRole('button',{name:/^13.*Ver documentos/});
  await expect(async()=>{
   await tripMonday.scrollIntoViewIfNeeded();
   await expect(tripMonday).toBeInViewport();
  }).toPass({timeout:10000});
- await expect(tripMonday).toHaveAttribute('href','/operacional/documentos?trip=SEXTA-SSA&filter=open&dueDate=2028-01-03&importScope=latest');
+ const dateResponse=page.waitForResponse(r=>r.url().includes('/api/ssa/documents?')&&r.url().includes('dueDate=2028-01-03'));
+ await tripMonday.click();
+ expect((await dateResponse).ok()).toBe(true);
+ const dateDialog=page.getByRole('dialog');
+ await expect(dateDialog).toBeVisible();
+ await dateDialog.getByRole('button',{name:'Fechar janela'}).click();
  await monday.scrollIntoViewIfNeeded();
  await expect(monday).toBeInViewport();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -84,20 +91,24 @@ test('Aplicar colunas mostra sete dias e respeita as opções de fim de semana',
  await expect(headers).toHaveCount(5);
  await expect(prazos.getByRole('columnheader',{name:/Sem prazo/})).toHaveCount(0);
 });
-test('relação operacional: datas, totais, personalização salva, painel e exportação',async({page})=>{
+async function openReferenceTrips(page:Page, stamp:string, occurrence?:string){
  const account=await(await page.request.get('/api/account')).json(),csrf={'x-csrf-token':account.csrf};
  const tomorrow=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
- const rows=['Em Transferência','Aguardando Descarregamento'].map((status,i)=>{const cells=Array(65).fill('');Object.assign(cells,{2:'SSA',4:'REL-'+stamp+i,5:'1',6:'RPS',20:'SSA',23:tomorrow,29:status,30:'SSA',34:7+i,53:'REL-'+stamp+'-'+i,54:'TST1A23',55:'Motorista teste',57:'FEC - SSA'});return cells;});
+ const rows=['Em Transferência','Aguardando Descarregamento'].map((status,i)=>{const cells=Array(65).fill('');Object.assign(cells,{2:'SSA',4:'REL-'+stamp+i,5:'1',6:'RPS',20:'SSA',23:tomorrow,29:status,30:'SSA',34:7+i,53:'REL-'+stamp+'-'+i,54:'TST1A23',55:'Motorista teste',57:'FEC - SSA'});if(i===0&&occurrence)cells[37]=occurrence;return cells;});
  const csv=[logisticsHeaders,...rows].map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
- const uploaded=await page.request.post('/api/ssa/imports/preview',{headers:csrf,multipart:{mode:'incremental',referenceAt:new Date(Date.now()-60000).toISOString(),file:{name:'relacao.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}}});expect(uploaded.ok()).toBe(true);const batch=await uploaded.json();
+ const uploaded=await page.request.post('/api/ssa/imports/preview',{headers:csrf,multipart:{mode:'incremental',referenceAt:new Date().toISOString(),file:{name:'relacao.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}}});expect(uploaded.ok()).toBe(true);const batch=await uploaded.json();
  await expect.poll(async()=>{const status=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();return ['PREVIEW','FAILED'].includes(status.status)?status.status:'PROCESSING';}).toMatch(/PREVIEW|FAILED/);const importState=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();expect(importState.status,JSON.stringify(importState)).toBe('PREVIEW');expect((await page.request.post('/api/ssa/imports/'+batch.id+'/publish',{headers:csrf,data:{}})).ok()).toBe(true);
  await page.goto('/operacional/torre?q=REL-'+stamp);
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await expect(page.getByRole('row',{name:'Total desta página'})).toHaveCount(0);
+ return tomorrow;
+}
+test('relação operacional: datas, totais, personalização salva, painel e exportação',async({page})=>{
+ const tomorrow=await openReferenceTrips(page,stamp);
  const matrix=page.getByRole('tabpanel',{name:'Resumo'});
  const urgent=page.getByRole('region',{name:'Documentos por urgência'});
- await urgent.getByRole('button',{name:/^(Vencem amanhã|Sábado \d{2}\/\d{2}) · 2 documentos$/}).click();
- const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|Sábado)/});
+ await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2 documentos$/}).click();
+ const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|(?:Sábado|Domingo))/});
  await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  await urgentDrawer.getByRole('button',{name:'Fechar janela'}).click();
  const tintedRows=matrix.locator('tr.op-tinted-row');
@@ -134,10 +145,14 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await advanced.getByRole('button',{name:'Concluir'}).click();
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await page.getByRole('button',{name:'Remover Vencimento a partir de'}).click();
- await page.getByText('Análise dos prazos',{exact:true}).click();
+ await page.getByRole('button',{name:'Mais ações'}).click();
+ await page.getByLabel('Modo da torre').selectOption('analytical');
+ await page.getByText('Indicadores e análises das viagens',{exact:true}).click();
+ const chartToggle=page.getByRole('button',{name:/Distribuição de vencimentos/});
+ if(await chartToggle.getAttribute('aria-expanded')==='false')await chartToggle.click();
  const plot=page.getByRole('region',{name:'Gráfico de documentos por vencimento'});
- await plot.getByRole('button',{name:/^Amanhã .* 2 documentos$/}).click();
- const docsDrawer=page.getByRole('dialog',{name:/^Amanhã/});
+ await plot.getByRole('button',{name:/^(?:Amanhã|Sábado|Domingo) .* 2 documentos$/}).click();
+ const docsDrawer=page.getByRole('dialog',{name:/^(Amanhã|Sábado|Domingo)/});
  await expect(docsDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  await docsDrawer.getByRole('button',{name:'Fechar janela'}).click();
  await page.getByRole('button',{name:'Personalizar visualização',exact:true}).click();
@@ -163,6 +178,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await expect(page.getByRole('columnheader',{name:/^Total Geral/})).toBeVisible();
  await expect(page.getByRole('columnheader',{name:/^Motorista/})).toHaveCount(0);
  await page.getByRole('button',{name:'REL-'+stamp+'-0',exact:true}).click();await expect(page.getByRole('dialog',{name:'Viagem REL-'+stamp+'-0'})).toBeVisible();await page.getByRole('button',{name:'Fechar janela',exact:true}).click();
+ await page.getByRole('button',{name:'Mais ações'}).click();
  await page.getByRole('button',{name:'Exportar',exact:true}).click();
  const download=page.waitForEvent('download');
  await page.getByRole('button',{name:'Excel (.xlsx)',exact:true}).click();
@@ -197,113 +213,14 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('button', { name: 'Entrar no portal' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
 });
-test('estoque físico: saída, retorno parcial e conferência dos saldos', async ({ page }) => {
-  const account=await (await page.request.get('/api/account')).json();
-  const headers={'x-csrf-token':account.csrf};
-  const post=async(path:string,data:any)=>{
-    const response=await page.request.post('/api'+path,{data,headers:{...headers,'Idempotency-Key':randomUUID()}});
-    expect(response.ok(),await response.text()).toBeTruthy();
-    return response.json();
-  };
-  const token=randomUUID().slice(0,8);
-  const type=await post('/catalog/pallet-types',{code:'P'+token,name:'Palete E2E '+token,active:true});
-  const driver=await post('/catalog/drivers',{name:'Motorista estoque '+token,active:true});
-  const plate='E2E'+String(Date.now()%10000).padStart(4,'0');
-  const vehicle=await post('/catalog/vehicles',{plate:plate.replace('E2E','TST'),active:true});
-  const adjustment=await post('/adjustments',{kind:'INITIAL',palletTypeId:type.id,quantity:100,reason:'Saldo inicial exclusivo do teste de navegador'});
-  await post('/adjustments/'+adjustment.id+'/approve',{approve:true});
-  await page.goto('/dispatches');
-  await page.getByRole('button',{name:'Nova saída',exact:true}).click();
-  let dialog=page.getByRole('dialog');
-  await dialog.getByLabel('Motorista',{exact:true}).fill(driver.name);
-  await dialog.getByRole('option',{name:driver.name,exact:false}).click();
-  await dialog.getByLabel('Veículo',{exact:true}).fill(vehicle.plate);
-  await dialog.getByRole('option',{name:vehicle.plate,exact:false}).click();
-  await dialog.getByLabel('Tipo de palete',{exact:true}).selectOption(type.id);
-  await dialog.getByLabel('Quantidade',{exact:true}).fill('50');
-  await dialog.getByLabel('Número da viagem').fill('ESTOQUE-'+token);
-  await dialog.getByRole('button',{name:'Confirmar saída',exact:true}).click();
-  await dialog.getByRole('button',{name:'Concluir',exact:true}).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('row').filter({hasText:driver.name})).toContainText('50');
-  await page.setViewportSize({width:390,height:844});
-  const record=page.locator('.mobile-record').filter({hasText:driver.name});
-  await expect(record).toContainText('pendentes');
-  await record.getByRole('checkbox').check();
-  await expect(page.locator('.selected-count')).toContainText('1');
-  await record.locator('summary').click();
-  await record.getByRole('button',{name:'Ver detalhes',exact:true}).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('button',{name:'Fechar janela'}).click();
-  await expect(record.getByRole('button',{name:'Ver detalhes',exact:true})).toBeFocused();
-  await page.getByRole('combobox',{name:'Gestão de Paletes',exact:true}).selectOption('/returns');
-  await expect(page).toHaveURL(/\/returns$/);
-  await page.setViewportSize({width:1440,height:1000});
-  await page.goto('/returns');
-  await page.getByRole('button',{name:'Registrar devolução',exact:true}).click();
-  dialog=page.getByRole('dialog');
-  await dialog.getByLabel('Motorista',{exact:true}).selectOption(driver.id);
-  await dialog.getByLabel('Tipo de palete',{exact:true}).selectOption(type.id);
-  await dialog.getByLabel('Quantidade em boas condições').fill('30');
-  await dialog.getByRole('button',{name:'Confirmar devolução',exact:true}).click();
-  await expect(dialog).toBeHidden();
-  const obs=await (await page.request.get('/api/obligations?kind=DRIVER&open=true')).json();
-  expect(obs.find((r:any)=>r.counterpartyId===driver.id&&r.palletTypeId===type.id).pending).toBe(20);
-  await page.goto('/stock');
-  await expect(page.getByRole('row').filter({hasText:type.name}).filter({hasText:'Disponível'})).toContainText('80');
-  const report=await page.request.get('/api/reports/export?report=stock&format=xlsx');
-  expect(report.ok()).toBeTruthy();
-});
-
-test('viagem mista: devoluções parciais e quitação', async ({ page }) => {
-  await page.goto('/drivers');
-  await page.getByRole('button', { name: 'Cadastrar motorista' }).click();
-  let dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Nome completo').fill(`Motorista ${stamp}`);
-  await dialog.getByRole('button', { name: 'Salvar cadastro' }).click();
-  await expect(dialog).toBeHidden();
-  await page.goto('/viagens/mistas');
-  await page.getByRole('button', { name: 'Nova viagem mista' }).click();
-  dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Número da viagem').fill('MISTA-' + stamp);
-  await dialog.getByLabel('Motorista', { exact: true }).fill(`Motorista ${stamp}`);
-  await dialog.getByRole('option', { name: `Motorista ${stamp}` }).click();
-  await dialog.getByLabel('Quantidade total de paletes').fill('50');
-  await dialog.getByRole('button', { name: 'Registrar viagem', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  const row = page.getByRole('row').filter({ hasText: 'MISTA-' + stamp });
-  await expect(row).toContainText('Aguardando retorno');
-  for (const [quantity, status] of [['35', 'Devolução parcial'], ['15', 'Regularizado']]) {
-    await row.getByRole('button', { name: 'Registrar retorno', exact: true }).click();
-    dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Quantidade devolvida').fill(quantity);
-    await dialog.getByRole('button', { name: 'Registrar retorno', exact: true }).click();
-    await expect(dialog).toBeHidden();
-    await expect(row).toContainText(status);
-  }
-  await row.getByRole('button', { name: 'Histórico', exact: true }).click();
-  dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('cell',{name:'35',exact:true})).toBeVisible();
-  await expect(dialog.getByRole('cell',{name:'15',exact:true})).toBeVisible();
-  await page.goto('/viagens');
-  await expect(page.getByRole('heading', { name: 'Gestão de paletes', exact: true })).toBeVisible();
-  await page.screenshot({ path: '.local/dashboard-desktop.png', fullPage: true });
-  const response = await page.request.get('/api/reports/export?report=drivers&format=pdf');
-  expect(response.status()).toBe(200);
-  expect((await response.body()).subarray(0, 4).toString()).toBe('%PDF');
-});
-
 test('navega em todos os módulos sem erros de aplicação e funciona no celular', async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   for (const route of [
-    'paletes', 'apisul', 'dispatches', 'returns', 'transfers', 'pending', 'history',
-    'jacks', 'drivers', 'vehicles', 'branches', 'reports', 'imports', 'users',
-    'settings', 'audit', 'notifications', 'activities', 'maintenance',
-    'stock','stock-actions','liability-adjustments','pallet-types','balances','discrepancies','compensations','collections','pending-hub',
-    'viagens','viagens/mistas','viagens/retornos','viagens/transferencias','viagens/historico','viagens/motoristas',
+    'branches', 'users', 'settings', 'audit', 'notifications',
+    'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
     'operacional/dashboard', 'operacional/torre', 'operacional/descargas',
     'operacional/docas', 'operacional/armazem', 'operacional/documentos',
     'operacional/prioridades', 'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',
@@ -324,9 +241,8 @@ test('navega em todos os módulos sem erros de aplicação e funciona no celular
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBeTruthy();
   await page.getByRole('button', { name: 'Abrir menu' }).click();
-  await page.getByRole('navigation',{name:'Menu principal'}).getByRole('link',{name:'Gestão de Paletes'}).click();
-  await page.getByRole('combobox',{name:'Gestão de Paletes',exact:true}).selectOption('/viagens');
-  await expect(page.getByRole('heading', { name: 'Gestão de paletes',exact:true })).toBeVisible();
+  await page.getByRole('navigation',{name:'Menu principal'}).getByRole('link',{name:'Dashboard',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
   await page.screenshot({ path: '.local/mobile.png', fullPage: true });
 });
 test('dashboard destaca gráficos no topo e calcula proporções sem perder os demais status', async ({page}) => {
@@ -440,7 +356,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   }
   const priorities=(await page.getByRole('region',{name:'Prioridades de hoje'}).boundingBox())!;
   const trips=(await page.locator('.ops-trips').boundingBox())!;
-  expect(priorities.y).toBeLessThan(trips.y);
+  expect(priorities.y).toBeGreaterThanOrEqual(trips.y+trips.height);
   await board.getByRole('button',{name:'Filtros',exact:true}).click();
   await board.getByLabel('Filtrar etapa da viagem').selectOption('transfer');
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
@@ -455,7 +371,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await page.emulateMedia({reducedMotion:'no-preference'});
   await expect(page.locator('.ops-metric-copy strong').first()).toHaveCSS('animation-name','ops-number-in');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(page.locator('.ops-ranking .ops-bar-track i').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.ops-ranking .benner-ring').first()).toHaveCSS('animation-name','none');
 });
 
 test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
@@ -517,99 +433,6 @@ test('login é responsivo e não existe cadastro público', async ({ page }) => 
   await page.screenshot({ path: '.local/login-mobile.png', fullPage: true });
 });
 
-test('paleteira: agenda, checklist, recorrência e leitura do QR por imagem', async ({ page }) => {
-  const account = await (await page.request.get('/api/account')).json();
-  const post = async (path: string, data: any) => {
-    const response = await page.request.post('/api' + path, {
-      data,
-      headers: { 'x-csrf-token': account.csrf, 'Idempotency-Key': randomUUID() },
-    });
-    expect(response.ok()).toBeTruthy();
-    return response.json();
-  };
-  const jack = await post('/catalog/jacks', {
-    code: 'EQ-' + stamp,
-    location: 'Setor exclusivo de teste',
-  });
-  await page.goto('/jacks?equipment=' + jack.id);
-  let row = page.getByRole('row').filter({ hasText: jack.code });
-  await row.getByRole('button', { name: 'Agendar manutenção', exact: true }).click();
-  let dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Equipamento', { exact: true })).toHaveValue(jack.id);
-  await dialog.getByLabel('Recorrência em dias (0 = sem recorrência)').fill('30');
-  await dialog.getByRole('button', { name: 'Agendar manutenção', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await page.goto('/maintenance');
-  await page.getByRole('textbox', { name: 'Buscar ordens' }).fill(jack.code);
-  row = page.getByRole('row').filter({ hasText: jack.code });
-  await row.getByRole('button', { name: 'Tratar ordem' }).click();
-  dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Situação', { exact: true }).selectOption('COMPLETED');
-  for (const label of [
-    'Rodas aprovadas',
-    'Garfos aprovados',
-    'Sistema hidráulico aprovado',
-    'Limpeza e identificação aprovadas',
-  ])
-    await dialog.getByLabel(label).check();
-  await dialog
-    .getByLabel('Serviço realizado / peças / justificativa')
-    .fill('Serviço de teste concluído e equipamento conferido');
-  await dialog.getByRole('button', { name: 'Confirmar operação' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole('row').filter({ hasText: jack.code }).filter({ hasText: 'Concluído' }),
-  ).toBeVisible();
-  const qr = await page.request.get('/api/jacks/' + jack.id + '/qr');
-  const recurring = page
-    .getByRole('row')
-    .filter({ hasText: jack.code })
-    .filter({ hasText: 'Agendado' });
-  await expect(recurring).toHaveCount(1);
-  await expect(recurring).toContainText('30 dias');
-  expect(qr.ok()).toBeTruthy();
-  const svg = await qr.body();
-  await page.goto('/jacks');
-  await page.getByRole('button', { name: 'Ler QR Code' }).click();
-  dialog = page.getByRole('dialog');
-  await dialog
-    .getByLabel('Ou selecione uma foto do QR Code')
-    .setInputFiles({ name: 'equipamento.svg', mimeType: 'image/svg+xml', buffer: svg });
-  await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(new RegExp('equipment=' + jack.id));
-  await expect(page.getByRole('row').filter({ hasText: jack.code })).toBeVisible();
-});
-
-test('transferência registra destinatária, baú e RPS', async ({ page }) => {
-  const account = await (await page.request.get('/api/account')).json();
-  const code = 'E' + stamp.slice(-8);
-  const response = await page.request.post('/api/catalog/branches', {
-    data: { code, name: 'Filial E2E ' + stamp, city: 'Teste', state: 'BA' },
-    headers: { 'x-csrf-token': account.csrf, 'Idempotency-Key': randomUUID() },
-  });
-  expect(response.ok()).toBeTruthy();
-  await page.goto('/viagens/transferencias');
-  await page.getByRole('button', { name: 'Nova transferência', exact: true }).click();
-  let dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Filial destinatária').fill(code);
-  await dialog.getByRole('option', { name: code, exact: false }).click();
-  await dialog.getByLabel('Número da viagem').fill('TRANSF-' + stamp);
-  await dialog.getByLabel('Identificação do baú').fill('BAU-' + stamp);
-  await dialog.getByLabel('Número do RPS').fill('RPS-' + stamp);
-  await dialog.getByLabel('Quantidade total de paletes').fill('100');
-  await dialog.getByRole('button', { name: 'Registrar viagem', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  const row = page.getByRole('row').filter({ hasText: 'TRANSF-' + stamp });
-  await expect(row).toContainText('Transferência registrada');
-  await expect(row).toContainText('100');
-  await expect(row).toContainText('RPS-' + stamp);
-  await expect(row.getByRole('button', { name: 'Registrar retorno' })).toHaveCount(0);
-  await row.getByRole('button', { name: 'Histórico', exact: true }).click();
-  dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('BAU-' + stamp);
-  await expect(dialog).toContainText('RPS-' + stamp);
-});
-
 test('torre SSA: importa, publica e consulta prazo real pela interface',async({page})=>{
  const identifier='DOC-'+stamp;
  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
@@ -637,13 +460,15 @@ test('torre SSA: importa, publica e consulta prazo real pela interface',async({p
  const tripRow=page.getByRole('row').filter({hasText:'E2E-'+stamp});
  await expect(tripRow).toBeVisible();
  await tripRow.locator('td.deadline-tomorrow').getByRole('button').click();
- let drawer=page.getByRole('dialog',{name:new RegExp('^Viagem E2E-'+stamp+' · (Amanhã|Sábado)')});
+ let drawer=page.getByRole('dialog',{name:new RegExp('^Viagem E2E-'+stamp+' · (Amanhã|Sábado|Domingo)')});
  await expect(drawer.getByRole('link',{name:identifier,exact:true})).toBeVisible();
+ await inspectDialog(page,drawer,'documentos-da-viagem');
  await drawer.getByRole('checkbox',{name:'Selecionar esta página',exact:true}).check();
  await drawer.getByLabel('Justificativa').fill('Conferência coletiva dos documentos para homologação local');
  await drawer.getByRole('button',{name:'Registrar tratamento em meu nome'}).click();
  await expect(drawer.getByRole('cell',{name:'analysis',exact:true})).toBeVisible();
  await drawer.getByRole('button',{name:'Fechar janela',exact:true}).click();
+ await page.getByRole('button',{name:'Mais ações',exact:true}).click();
  await page.getByRole('button',{name:'Personalizar visualiza\u00e7\u00e3o',exact:true}).click();
  const configDialog=page.getByRole('dialog',{name:'Personalizar visualiza\u00e7\u00e3o',exact:true});
  await configDialog.getByRole('button',{name:'Colunas',exact:true}).click();
@@ -698,7 +523,7 @@ test('torre SSA: responsável, evidência privada, sugestão de agendamento e re
  const download=await page.request.get((await evidence.getAttribute('href'))!);expect(download.ok()).toBeTruthy();expect((await download.body()).subarray(0,5).toString()).toBe('%PDF-');
  await page.goto('/operacional/agendamentos?view=list');
  const suggestion=page.getByRole('row').filter({hasText:identifier});await suggestion.getByRole('button',{name:'Conferir e cadastrar'}).click();
- const dialog=page.getByRole('dialog');await expect(dialog.getByLabel('Situação',{exact:true})).toHaveValue('needed');
+ const dialog=page.getByRole('dialog');await expect(dialog.getByLabel('Situação',{exact:true})).toHaveValue('needed');await inspectDialog(page,dialog,'agendamento-vinculado');
  await dialog.getByRole('button',{name:'Salvar',exact:true}).click();await expect(dialog).toBeHidden();
  await expect(page.getByRole('article').filter({hasText:identifier})).toBeVisible();
  await page.goto('/operacional/historico');await page.getByRole('button',{name:'Preservar retrato de agora'}).click();
@@ -728,6 +553,7 @@ test('quadro auditado e TV: trata documento, aplica duração e alterna oito pai
  const dialog=page.getByRole('dialog',{name:'Tratar documento '+identifier,exact:true});
  await dialog.getByLabel('Etapa do tratamento').selectOption('analysis');
  await dialog.getByLabel('Providência e justificativa').fill('Conferir documento prioritário com a equipe do turno');
+ await inspectDialog(page,dialog,'tratamento-prioridade');
  await dialog.getByLabel('Próxima ação').fill('Validar descarga e encaminhar para conferência');
  await dialog.getByRole('button',{name:'Confirmar tratamento',exact:true}).click();
  await expect(dialog).not.toBeVisible();
@@ -748,26 +574,6 @@ test('quadro auditado e TV: trata documento, aplica duração e alterna oito pai
  await nav.getByRole('button',{name:'Produtividade de hoje',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Produtividade de hoje',exact:true})).toBeVisible();
  await page.screenshot({path:'.local/painel-tv.png',fullPage:true});
-});
-
-test('cadastros do XLSM e pendências ficam disponíveis no portal após a confirmação', async ({ page }) => {
-  const source = process.env.SSA_AGENDA_REFERENCE;
-  test.skip(!source, 'Requer a planilha de referência de CT-es em armazém.');
-  await page.goto('/operacional/calamo');
-  await page.getByLabel('Cadastro de lojas (XLSX) ou Cli Agendados (XLSM)').setInputFiles(source!);
-  await page.getByRole('button', { name: 'Conferir arquivo' }).click();
-  const modal = page.getByRole('dialog');
-  await expect(modal.getByText('144 pendências do relatório complementar')).toBeVisible();
-  await expect(modal.getByText(/233 CNPJs de operações/)).toBeVisible();
-  await expect(modal.getByText(/Linha 47 · placa fora do padrão/)).toBeVisible();
-  await modal.getByRole('button', { name: 'Confirmar importação' }).click();
-  await expect(modal).toHaveCount(0);
-  await page.goto('/operacional/ocorrencias');
-  await page.getByText('Pendências do último relatório complementar', { exact: true }).click();
-  await page.getByLabel('Situação na fonte').selectOption('closed');
-  await expect(page.getByText(/144 registros no filtro/)).toBeVisible();
-  await page.getByLabel('Situação na fonte').selectOption('open');
-  await expect(page.getByText(/0 registros no filtro/)).toBeVisible();
 });
 
 test('armazém regional cruza filiais e abre os documentos da célula no celular',async({page})=>{
@@ -852,10 +658,10 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await panel.screenshot({path:info.outputPath('viagens-desktop.png')});
  await expect(board.getByRole('status')).toHaveText('19 de 19 viagens');
  await expect(table.locator('tbody .ops-row-sum').first()).toHaveText('3');
- await expect(table.locator('tfoot .ops-row-sum')).toHaveText('57');
+ await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['57','57']);
  await expect(table.locator('tfoot .ops-date-column').first()).toHaveText('57');
  await board.getByRole('searchbox').fill('479418');
- await expect(table.locator('tfoot .ops-row-sum')).toHaveText('3');
+ await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['3','3']);
  await expect(table.locator('tbody tr')).toHaveCount(1);
  await board.getByRole('button',{name:/Ver detalhes/}).click();
  await expect(board.getByText('Carretas',{exact:true})).toBeVisible();
@@ -863,7 +669,7 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await board.getByRole('searchbox').fill('');
  await page.setViewportSize({width:390,height:844});
  await expect(board.locator('.ops-mobile-trip')).toHaveCount(19);
- await expect(board.locator('.ops-mobile-sum')).toContainText('57 docs.');
+ await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  const deadline=panel.getByLabel('Status do prazo original');
  const position=()=>deadline.evaluate(el=>{const r=el.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width];});
@@ -879,16 +685,27 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  }
  await page.setViewportSize({width:390,height:844});
  await panel.screenshot({path:info.outputPath('viagens-celular.png')});
+});
+
+test('importação do dashboard continua com indicador ao fechar o diálogo',async({page})=>{
+ await page.goto('/operacional/dashboard');
  await page.getByRole('button',{name:'Importar planilha',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Importar planilha'});
  await page.route('**/api/ssa/imports/upload',route=>route.fulfill({json:{id:'teste-modal'}}));
- await page.route('**/api/ssa/imports/teste-modal',route=>route.fulfill({json:{id:'teste-modal',filename:'consulta.csv',status:'PROCESSING',stats:{}}}));
+ let batchStatus='PROCESSING';
+ await page.route('**/api/ssa/imports/teste-modal',route=>route.fulfill({json:{id:'teste-modal',filename:'consulta.csv',status:batchStatus,stats:{}}}));
  await dialog.getByLabel('Selecione a planilha').setInputFiles({name:'consulta.csv',mimeType:'text/csv',buffer:Buffer.from('Documento,Volumes\n123,4')});
+ await expect(dialog).toHaveCount(0);
+ const indicator=page.getByRole('button',{name:/Ver detalhes da importação/});
+ await expect(indicator).toContainText('Validando arquivo');
+ await indicator.click();
  await expect(dialog.getByRole('heading',{name:'consulta.csv'})).toBeVisible();
  await expect(dialog.getByLabel('Processamento em andamento')).toBeVisible();
  await expect(page).toHaveURL(/operacional\/dashboard$/);
  await page.keyboard.press('Escape');
  await expect(dialog).toHaveCount(0);
+ batchStatus='PUBLISHED';
+ await expect(indicator).toContainText('Base atualizada');
 });
 
 test('consultas operacionais filtram por vencimento e o quadro permite focar uma etapa',async({page})=>{
@@ -1029,4 +846,161 @@ test('revisa uma solicitação por matrícula e atualiza a fila após aprovaçã
   await expect(page.getByRole('button', { name: 'Revisar solicitação' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ver todos os usuários' }).click();
   await expect(page.getByText(email, {exact:true}).first()).toBeVisible();
+});
+
+test('ordena as transferências por km e mantém as sem distância antes das descargas',async({page})=>{
+  const rows=[
+    ['Descarga','unloading',0,'destination'],
+    ['Sem distância','transfer',null,'destination'],
+    ['Longe','transfer',500,'destination'],
+    ['Próxima parada','transfer',1,'next_stop'],
+    ['Perto','transfer',23,'destination'],
+    ['Chegando','transfer',0,'destination'],
+  ].map(([trip,statusKey,distanceKm,distanceScope])=>({trip,statusKey,distanceKm,distanceScope,priority:'P2',docs:1,byDate:{}}));
+  await page.route('**/api/ssa/dashboard/trips?**',route=>route.fulfill({json:{tableItems:rows,counts:{all:6}}}));
+  await page.goto('/operacional/dashboard');
+  const panel=page.locator('.ops-trips');
+  const expected=['Chegando','Perto','Longe','Próxima parada','Sem distância','Descarga'];
+  await expect(panel.locator('tbody th a')).toHaveText(expected);
+  await page.setViewportSize({width:390,height:844});
+  await expect(panel.locator('.ops-mobile-trip-heading strong')).toHaveText(expected);
+});
+
+test('gestão de paletes retirada do menu, das páginas e da API',async({page})=>{
+ await expect(page.getByRole('navigation',{name:'Menu principal'})).not.toContainText('Gestão de Paletes');
+ for(const path of ['/paletes','/stock','/viagens/retornos','/jacks']){
+   await page.goto(path);
+   await expect(page.getByRole('heading',{name:'Página não encontrada'})).toBeVisible();
+ }
+ for(const path of ['/stock','/list/transfers','/ssa/trip-pallets','/reports/catalog']){
+   expect((await page.request.get('/api'+path)).status()).toBe(404);
+ }
+ await page.goto('/users');
+ await expect(page.getByRole('heading',{name:'Solicitações de acesso'})).toBeVisible();
+ await page.goto('/operacional/torre');
+ await expect(page.locator('main h1')).toContainText('Torre');
+});
+
+test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',async({page})=>{
+ const stamp=randomUUID().slice(0,8);
+ await openReferenceTrips(page,stamp);
+ const urgent=page.getByRole('region',{name:'Documentos por urgência'});
+ await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2 documentos$/}).click();
+ const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|(?:Sábado|Domingo))/});
+ await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
+ const docLink=urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true});
+ const checkbox=urgentDrawer.getByRole('checkbox',{name:'Selecionar REL-'+stamp+'0',exact:true});
+ await checkbox.check();
+ for(const method of ['mouse','keyboard']){
+   await docLink.focus();
+   const position=await docLink.evaluate(el=>el.closest('.modal-body')!.scrollTop);
+   if(method==='mouse')await docLink.click();else await docLink.press('Enter');
+   const back=page.getByRole('button',{name:'Voltar à lista'});
+   await expect(back).toBeFocused();
+   await expect(page.getByRole('heading',{name:'Identificação',exact:true})).toBeVisible();
+   await expect(page.getByText('Recibo Provisório de Serviços',{exact:true})).toBeVisible();
+   if(method==='mouse')await back.click();else await back.press('Enter');
+   await expect(docLink).toBeFocused();
+   await expect(checkbox).toBeChecked();
+   expect(await docLink.evaluate(el=>el.closest('.modal-body')!.scrollTop)).toBe(position);
+ }
+ await urgentDrawer.getByRole('button',{name:'Fechar janela'}).click();
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/operacional/dashboard');
+ // Long synthetic pages exercise the scroll container and pagination on a phone.
+ await page.route('**/api/ssa/documents?**',async route=>{
+   const pageNumber=Number(new URL(route.request().url()).searchParams.get('page'));
+   const items=Array.from({length:12},(_,i)=>({id:'DEMO-'+pageNumber+'-'+i,number:'DEMO-'+pageNumber+'-'+i,type:'RPS',status:'Em transferência',city:'Salvador',volumes:1}));
+   await route.fulfill({json:{items,total:24,pageSize:12}});
+ });
+ await page.route('**/api/ssa/documents/DEMO-*',route=>route.fulfill({json:{fields:[{column:'U',label:'Filial de entrega',value:'SSA'}]}}));
+ await page.getByRole('button',{name:/Ver documentos$/}).first().click();
+ const modal=page.getByRole('dialog');
+ await modal.getByRole('button',{name:'Próxima'}).click();
+ const trigger=modal.getByRole('button',{name:'Ver detalhes de RPS DEMO-2-8',exact:true});
+ await trigger.scrollIntoViewIfNeeded();
+ const offset=()=>trigger.evaluate(el=>{
+   let node:HTMLElement|null=el;let top=0;
+   while(node){top+=node.scrollTop;node=node.parentElement;}
+   return top;
+ });
+ const previous=await offset();
+ expect(previous).toBeGreaterThan(0);
+ await trigger.click();
+ await expect(modal.getByRole('heading',{name:'Identificação'})).toBeVisible();
+ await modal.getByRole('button',{name:'Voltar à lista'}).press('Enter');
+ await expect(trigger).toBeFocused();
+ expect(await offset()).toBe(previous);
+ await expect(modal.getByText('24 registros · Página 2 de 2')).toBeVisible();
+});
+
+test('menu lateral distingue o módulo e a página em desktop e celular', async ({page})=>{
+ await page.goto('/operacional/nao-embarcados');
+ const nav=page.getByRole('navigation',{name:'Menu principal'});
+ const current=nav.locator('a[aria-current="page"]');
+ await expect(current).toHaveCount(1);
+ await expect(current).toHaveText('Tratamento de Não Embarcados');
+ const width=(await page.locator('#portal-sidebar').boundingBox())?.width;
+ await page.locator('#portal-sidebar').screenshot({path:'.local/menu-patrus-desktop.png'});
+ await nav.getByRole('link',{name:'Visão geral',exact:true}).click();
+ await expect(current).toHaveCount(1);
+ await expect(current).toHaveText('Visão geral');
+ expect((await page.locator('#portal-sidebar').boundingBox())?.width).toEqual(width);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Abrir menu'}).click();
+ await expect(current).toBeInViewport();
+ await page.getByRole('dialog',{name:'Menu principal'}).screenshot({path:'.local/menu-patrus-celular.png'});
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('button',{name:'Abrir menu'})).toBeFocused();
+});
+
+test('sinais da viagem abrem os documentos prioritários, agendados e com ocorrência',async({page})=>{
+ const token=randomUUID().slice(0,8),trip='REL-'+token+'-0',doc='REL-'+token+'0';
+ await openReferenceTrips(page,token,'Conferência registrada');
+ const actor=await (await page.request.get('/api/account')).json();
+ const docs=await (await page.request.get('/api/ssa/documents?trip='+trip)).json();
+ const start=new Date(Date.now()+86400000).toISOString();
+ const response=await page.request.post('/api/ssa/appointments',{headers:{'x-csrf-token':actor.csrf},data:{status:'confirmed',documents:[docs.items[0].id],windowStart:start,windowEnd:start,protocol:'PROTO-TESTE'}});
+ expect(response.ok()).toBe(true);
+ await page.reload();
+ const row=page.getByRole('tabpanel',{name:'Resumo'}).getByRole('row').filter({has:page.getByRole('button',{name:trip,exact:true})});
+ for(const label of ['Prioritários','Com agendamento','Com ocorrência']){
+   await row.getByRole('button',{name:label+' · 1',exact:true}).click();
+   const dialog=page.getByRole('dialog');
+   if(label==='Prioritários'){
+     const item=dialog.getByRole('row').filter({has:page.getByRole('link',{name:doc,exact:true})});
+     await expect(item).toContainText('Entrega prevista para amanhã');
+     await expect(item).toContainText('Agendamento confirmado para');
+     await expect(dialog.getByRole('columnheader',{name:/Prazo de entrega/})).toBeVisible();
+     await item.getByRole('button',{name:'Abrir tratativa'}).click();
+     await dialog.getByLabel('Etapa do tratamento').selectOption('awaiting_client');
+     await dialog.getByLabel('Providência e justificativa').fill('Aguardando confirmação do cliente de teste.');
+     await dialog.getByRole('textbox',{name:'Próxima ação',exact:true}).fill('Confirmar a janela com o cliente');
+     await dialog.getByRole('button',{name:'Confirmar tratamento'}).click();
+     await expect(item).toContainText('Aguardando cliente');
+   }
+   await dialog.getByRole('link',{name:doc,exact:true}).click();
+   await expect(dialog.getByText(/Protocolo PROTO-TESTE/)).toBeVisible();
+   await expect(dialog.locator('.document-detail').getByText('Conferência registrada',{exact:true})).toBeVisible();
+   await dialog.getByRole('button',{name:'Voltar à lista'}).click();
+   await dialog.getByRole('button',{name:'Fechar janela'}).click();
+ }
+ await page.goto('/operacional/dashboard');
+ const boardRow=page.getByRole('row').filter({has:page.getByRole('link',{name:trip,exact:true})});
+ await boardRow.getByRole('button',{name:'Prioritários · 1',exact:true}).click();
+ const priorityDialog=page.getByRole('dialog');
+ await expect(priorityDialog.getByRole('cell',{name:'Aguardando cliente',exact:true})).toBeVisible();
+ await expect(priorityDialog.getByRole('cell',{name:'Confirmar a janela com o cliente',exact:true})).toBeVisible();
+ await expect(priorityDialog.getByRole('cell',{name:actor.user.name,exact:true})).toBeVisible();
+ await priorityDialog.getByRole('button',{name:'Continuar tratativa'}).click();
+ await expect(priorityDialog.getByLabel('Etapa do tratamento')).toHaveValue('awaiting_client');
+ await expect(priorityDialog.getByRole('textbox',{name:'Próxima ação',exact:true})).toHaveValue('Confirmar a janela com o cliente');
+ await priorityDialog.getByLabel('Providência e justificativa').fill('Cliente confirmou a janela.');
+ await priorityDialog.getByRole('textbox',{name:'Próxima ação',exact:true}).fill('Conferir entrega');
+ await priorityDialog.getByRole('button',{name:'Confirmar tratamento'}).click();
+ await expect(priorityDialog.getByRole('cell',{name:'Conferir entrega',exact:true})).toBeVisible();
+ await priorityDialog.getByRole('button',{name:'Fechar janela'}).click();
+ await boardRow.getByRole('button',{name:'Com agendamento · 1',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'Ver detalhes de RPS '+doc}).click();
+ await expect(page.getByRole('dialog').getByText(/Protocolo PROTO-TESTE/)).toBeVisible();
 });

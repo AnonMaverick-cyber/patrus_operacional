@@ -49,6 +49,15 @@ it('agrega distribuição sem transformar expedição em entrega e mantém pesqu
   expect(Number(financial.items[0].taxes)).toBe(2.2);
   expect((await distribution(other.branchId,{})).total).toBe(0);
 });
+it('separa retornos atuais, redistribuição agendada e entregas confirmadas',async()=>{
+  const statuses=['Aguardando Redistribuição','Aguardando Redistribuição Agendada','Aguardando Distribuição','Em Trânsito','Aguardando Redistribuição'];
+  for(const [i,status] of statuses.entries()) await document('RET-'+i,status,3,i===4);
+  await db.$executeRaw`UPDATE logistics_documents SET data=jsonb_set(data,'{AY}','"Motorista retornos"') WHERE branch_id=${actor.branchId}::uuid AND composite_key LIKE 'RET-%'`;
+  const totals=await distribution(actor.branchId,{q:'Motorista retornos'});
+  expect(totals.summary).toMatchObject({documents:5,returned:1,scheduledRedistribution:1,waiting:1,inTransit:1,pending:4,delivered:1});
+  expect(totals.items.find(row=>row.status==='Aguardando Redistribuição')).toMatchObject({returned:1,documents:2});
+  await db.$executeRaw`DELETE FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND composite_key LIKE 'RET-%'`;
+});
 it('vincula confirmação ao conteúdo conferido e preserva CNPJ e classificações literais',async()=>{
   const file=workbook('lojas.xlsx',[['00123456000199','Ñ É AG','0001','0002','Loja de teste']]);
   const preview=await importCustomers(actor,file,'lojas.xlsx');

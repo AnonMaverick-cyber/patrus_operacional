@@ -20,7 +20,7 @@
   color: var(--tower-text);
 }
 [data-theme=dark] .tower-workspace {
-  --tower-past: #ff94a8;
+  --tower-past: #acacac;
   --tower-today: #ffb487;
   --tower-tomorrow: #ffda78;
   --tower-future: #91b9ff;
@@ -64,7 +64,7 @@
   display: flex; align-items: center; min-height: 40px; gap: 6px; padding: 4px 6px;
   border: 1px solid var(--tower-border); border-radius: 8px; background: var(--tower-surface);
 }
-.tower-kpi-icon { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 6px; background: color-mix(in srgb,var(--tower-link) 9%,var(--tower-surface)); color: var(--tower-link); }
+.tower-kpi-icon { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 6px; background: var(--tower-surface); color: var(--tower-link); }
 .tower-kpi:is(.kpi-overdue,.kpi-criticalTrips) .tower-kpi-icon { color: var(--tower-past); background: color-mix(in srgb,var(--tower-past) 10%,var(--tower-surface)); }
 .tower-kpi.kpi-today .tower-kpi-icon { color: var(--tower-today); }
 .tower-kpi.kpi-tomorrow .tower-kpi-icon { color: var(--tower-tomorrow); }
@@ -93,7 +93,7 @@
 .tower-status-filter {
   display: flex; align-items: center; justify-content: flex-start; gap: 5px; min-width: 0; padding: 2px 4px; min-height: 24px;
   border: 1px solid transparent; border-radius: 5px; font: inherit; font-size: .73rem; line-height: 1.18;
-  color: var(--tower-text); background: color-mix(in srgb,var(--status-color) 10%,var(--tower-surface)); cursor: pointer;
+  color: var(--tower-text); background: var(--tower-surface); cursor: pointer;
 }
 .tower-status-filter svg { flex: none; color: color-mix(in srgb,var(--status-color) 75%,var(--tower-text)); }
 .tower-status-filter span { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -147,7 +147,7 @@
 .tower-deadline-summary { display: grid; gap: 3px; padding: 0 8px 8px; }
 .tower-deadline-summary button {
   display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 22px;
-  padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; background: color-mix(in srgb,var(--tone,var(--tower-border)) 9%,var(--tower-surface));
+  padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; background: var(--tower-surface);
   color: var(--tower-text); text-align: left; font-size: .74rem;
 }
 .tower-deadline-summary button:enabled { cursor: pointer; }
@@ -224,14 +224,14 @@
 .tower-matrix .op-table-scroll.density-compact td { padding: 5px 7px; }
 .tower-matrix .op-table-scroll.density-comfortable td { padding: 13px 9px; }
 .tower-matrix .op-table-scroll.density-large td { padding: 15px 12px; font-size: .87rem; }
-.tower-matrix .op-table-scroll tbody tr:hover td { background: color-mix(in srgb,var(--tower-link) 6%,var(--tower-surface)) !important; }
+.tower-matrix .op-table-scroll tbody tr:hover td { background: var(--tower-surface) !important; }
 .tower-matrix :is(td,th):is(.tower-deadline-cell,.tower-grand-total) { font-variant-numeric: tabular-nums; }
 .tower-matrix .tower-deadline-cell { border-left: 1px solid color-mix(in srgb,var(--tower-border) 65%,transparent); }
 .tower-matrix .deadline-past { --cell-tone: var(--tower-past); }
 .tower-matrix .deadline-today { --cell-tone: var(--tower-today); }
 .tower-matrix .deadline-tomorrow { --cell-tone: var(--tower-tomorrow); }
 .tower-matrix .op-table-scroll :is(td,th):is(.deadline-past,.deadline-today,.deadline-tomorrow) {
-  background: color-mix(in srgb,var(--cell-tone) 7%,var(--tower-surface)) !important;
+  background: var(--tower-surface) !important;
   color: var(--cell-tone) !important;
 }
 .tower-matrix .op-table-scroll .tower-grand-total { background: var(--tower-footer) !important; font-weight: 750; border-left: 1px solid var(--tower-border); }
@@ -281,12 +281,12 @@
 .tower-matrix .tower-group-toggle {
   width: 100%; justify-content: flex-start; padding: 6px 8px;
   border-inline-start: 4px solid var(--group-tone,var(--tower-link)); border-radius: 4px;
-  background: color-mix(in srgb,var(--group-tone,var(--tower-link)) 11%,var(--tower-surface));
+  background: var(--tower-surface);
 }
 .tower-group-toggle small { color: var(--tower-muted); font-variant-numeric: tabular-nums; }
 .tower-group-toggle strong { color: var(--tower-text); }
 .tower-matrix .tower-group-toggle:is(:hover,:focus-visible) {
-  background: color-mix(in srgb,var(--group-tone,var(--tower-link)) 18%,var(--tower-surface));
+  background: var(--tower-surface);
 }
 @media (prefers-reduced-motion: no-preference) {
   .tower-matrix .tower-group-toggle { transition: background-color .16s ease; }
@@ -379,7 +379,7 @@
 .tower-deadline-card.today { --deadline-ink: var(--tower-today); }
 .tower-deadline-card.tomorrow { --deadline-ink: var(--tower-tomorrow); }
 .tower-deadline-card:disabled { cursor: default; opacity: 1; }
-.tower-deadline-card:enabled:hover { background: color-mix(in srgb,var(--deadline-ink) 6%,var(--tower-surface)); }
+.tower-deadline-card:enabled:hover { background: var(--tower-surface); }
 .tower-deadline-title,.tower-deadline-count { display: flex; align-items: center; gap: 7px; }
 .tower-deadline-title { font-size: .82rem; font-weight: 650; }
 .tower-deadline-title svg,.tower-deadline-count svg { flex: none; color: var(--deadline-ink); }
@@ -404,7 +404,7 @@
 
 .tower-workspace .tower-header {
   padding: clamp(12px,1.8vw,20px); border: 1px solid var(--tower-border); border-inline-start: 4px solid var(--tower-accent);
-  border-radius: 12px; background: linear-gradient(105deg,color-mix(in srgb,var(--tower-accent) 9%,var(--tower-surface)),var(--tower-surface) 68%);
+  border-radius: 12px; background: linear-gradient(105deg,var(--tower-surface),var(--tower-surface) 68%);
 }
 .tower-workspace .tower-modebar { border: 0; flex-wrap: wrap; gap: 3px; overflow: visible; }
 .tower-modebar button { border-radius: 6px; border: 1px solid var(--tower-border); background: var(--tower-surface); padding: 6px 10px; }
@@ -430,4 +430,24 @@
 @media(max-width:720px) {
   .tower-modebar button { flex: 1 1 auto; padding-inline: 6px; min-height:40px; }
   .tower-stage-trigger { min-height:40px; }
+}
+
+/* Keep short status names intact and allow the strip to wrap as a whole. */
+.tower-stage-controls > .tower-status-chips { min-width:0; max-width:100%; }
+.tower-status-chips .tower-status-filter { width:max-content; flex:0 0 auto; min-height:36px; }
+.tower-status-chips .tower-status-filter span { white-space:nowrap; overflow-wrap:normal; flex-shrink:0; }
+@media(max-width:720px) {
+  .tower-stage-controls > .tower-status-chips { flex-basis:100%; }
+  .tower-status-chips .tower-status-filter { min-height:44px; }
+}
+
+.tower-trip-signals { display:grid; gap:3px; justify-items:start; }
+
+.tower-back-top {display:block;padding:12px;text-align:center;min-height:44px}
+.tower-workspace .tower-deadline-strip {min-height:90px}
+.tower-filter-panel .tower-filter-chips:empty {display:none}
+@media(max-width:720px){
+  .tower-workspace .tower-deadline-strip {min-height:82px}
+  .tower-workspace .op-mobile-record {padding:10px}
+  .tower-workspace .tower-mobile-group {scroll-margin-top:100px}
 }

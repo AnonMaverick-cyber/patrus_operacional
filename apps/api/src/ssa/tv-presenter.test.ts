@@ -37,11 +37,13 @@ describe('Projeção segura e completa da TV',()=>{
  it('preserva valores iniciais e volumes sem conciliação, sem inventar descarga',()=>{
    const {d,input}=fixture(1);Object.assign(d.fleet.tableItems[0],{statusKey:'waiting'});
    input.baselines=[{trip:'TEST-0',initial:100,conciliated:20,remaining:60,unknown:10,transferred:10}];
-   expect(presentTelevision(d,defaults(),input).unloads[0]).toMatchObject({expected:100,confirmed:20,remaining:60,unknown:10,transferred:10,progress:20});
+   expect(presentTelevision(d,defaults(),input).unloads[0]).toMatchObject({expected:100,confirmed:20,remaining:80,unknown:10,transferred:10,progress:20});
  });
- it('usa a conferência local separadamente da conciliação Benner e trata quantidade inicial inválida',()=>{
+ it('preserva o total da carga Benner e usa a conferência local quando não existe base inicial',()=>{
    const {d,input}=fixture(1);input.baselines=[{trip:'TEST-0',initial:100,conciliated:50}];
    input.docks=[{trip:'TEST-0',expected:10,confirmed:2,dock:'A',status:'unloading'}];
+   expect(presentTelevision(d,defaults(),input).unloads[0]).toMatchObject({expected:100,confirmed:50,remaining:50,source:'Conciliação Benner'});
+   input.baselines=[];
    expect(presentTelevision(d,defaults(),input).unloads[0]).toMatchObject({expected:10,confirmed:2,remaining:8,progress:20,source:'Conferência registrada'});
    input.docks[0].expected=0;expect(presentTelevision(d,defaults(),input).unloads[0].progress).toBeNull();
  });

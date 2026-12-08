@@ -5,6 +5,9 @@ import { Actor, authorize } from './access';
 import { db } from './db';
 import { parse } from './validation';
 
+const retiredLinks = ['/pending','/balances','/transfers','/returns','/maintenance','/discrepancies','/collections','/stock'];
+export const visibleNotifications = { NOT: retiredLinks.map(link => ({ link: { startsWith: link } })) };
+
 // Severity is derived from the recorded alert category, never fabricated from
 // a document or a timer in the browser. Unknown categories remain informational.
 const severity=Prisma.sql`CASE WHEN key ~ '^ssa:critical:|^(ssa:)?(overdue|trip_risk|discrepancy):' THEN 'critical'
@@ -13,7 +16,7 @@ export async function notificationsCenter(actor:Actor,input:unknown={}) {
  authorize(actor,'notifications');
  const q=parse(z.object({page:z.coerce.number().int().min(1).max(1000000).default(1),pageSize:z.coerce.number().int().min(1).max(100).default(20),
   status:z.enum(['active','unread','read','archived','all']).default('active'),severity:z.enum(['critical','warning','info']).optional()}),input);
- const scope=Prisma.sql`"userId"=${actor.id}::uuid AND "branchId"=${actor.branchId}::uuid`;
+ const scope=Prisma.sql`"userId"=${actor.id}::uuid AND "branchId"=${actor.branchId}::uuid AND NOT (${Prisma.join(retiredLinks.map(link => Prisma.sql`starts_with(link, ${link})`), ' OR ')} )`;
  const where=[scope];
  if(q.status!=='all')where.push(Prisma.sql`archived=${q.status==='archived'}`);
  if(['unread','read'].includes(q.status))where.push(Prisma.sql`read=${q.status==='read'}`);
@@ -27,11 +30,11 @@ export async function notificationsCenter(actor:Actor,input:unknown={}) {
 }
 export async function readAllNotifications(actor:Actor) {
  authorize(actor,'notifications');
- return db.notification.updateMany({where:{userId:actor.id,branchId:actor.branchId,archived:false,read:false},data:{read:true}});
+ return db.notification.updateMany({where:{...visibleNotifications,userId:actor.id,branchId:actor.branchId,archived:false,read:false},data:{read:true}});
 }
 export async function archiveReadNotifications(actor:Actor) {
  authorize(actor,'notifications');
- return db.notification.updateMany({where:{userId:actor.id,branchId:actor.branchId,archived:false,read:true},data:{archived:true}});
+ return db.notification.updateMany({where:{...visibleNotifications,userId:actor.id,branchId:actor.branchId,archived:false,read:true},data:{archived:true}});
 }
 @Controller('notifications-center')
 export class NotificationsCenterController {

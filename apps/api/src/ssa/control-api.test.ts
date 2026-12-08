@@ -12,6 +12,7 @@ url.searchParams.set('schema',schema);process.env.DATABASE_URL=url.toString();
 const {db}=await import('../db');
 const {operationalSearch}=await import('./search');
 const {documents,trips,tripDetail}=await import('./queries');
+const {outboundTransfers,outboundTransferDocuments}=await import('./outbound-transfers');
 const {configureIntegration,integrationCredentials}=await import('./integrations');
 const {readActiveSnapshot}=await import('../tracking');
 const {can,AuthGuard,hashToken}=await import('../access');
@@ -36,6 +37,54 @@ beforeAll(async()=>{
  await db.$executeRaw`INSERT INTO ssa_unloading(branch_id,trip,status,expected,documents,confirmed,driver,tractor,trailers) VALUES(${branch.id}::uuid,'FISICA-SEM-DOC','released',10,1,10,'','','')`;
 },60000);
 afterAll(async()=>{if(/^ssa_control_test_[a-f0-9]{32}$/.test(schema))await db.$executeRawUnsafe('DROP SCHEMA "'+schema+'" CASCADE');await db.$disconnect();});
+
+it('acompanha saídas pela linha e viagem atual, conserva os totais e isola a filial',async()=>{
+ const base={C:'SSA',E:'00001',F:'01',G:'CT-e',AI:2,BB:'SAIDA-A',BC:'TST1A23',BD:'Motorista A',BG:'TST2B34',BH:'TST3C45',BF:'SSA -> FEC',U:'FEC',AD:'Em Transferência'};
+ const fixtures=[
+  {data:base},
+  {data:{...base,E:'00002',AI:3,BF:null,BD:null}},
+  {data:{...base,E:'00003',AI:4,BC:'TST4D56',BD:'Motorista B'}},
+  {data:{...base,E:'00004',BB:'SAIDA-B',AI:7,BF:'SSA -> VDC -> ITN',U:'ITN',AD:'Distribuído'}},
+  {data:{...base,E:'FOREIGN'},branch:foreign.branchId},
+  {data:{...base,E:'INCOMING',BB:'ENTRADA',AW:'SAIDA-A',BF:'FEC -> SSA'}},
+  {data:{...base,E:'NO-TRIP',BB:null}},
+  {data:{...base,E:'SINGLE-UNIT',BB:'SEM-LINHA',BF:'SSA'}},
+  {data:{...base,E:'PREFIX',BB:'OUTRA-ORIGEM',BF:'SSAX -> FEC'}},
+  {data:{...base,E:'DELIVERED',Y:'2026-01-01'}},
+  {data:{...base,E:'MISSING'},missing:true},
+  {data:{...base,E:'HISTORICAL'},historical:true},
+  {data:{...base,E:'INACTIVE'},active:false},
+ ];
+ try {
+  for(const [index,row] of fixtures.entries())await db.$executeRaw`INSERT INTO logistics_documents(branch_id,composite_key,data,reference_at,active,missing,historical_only)
+   VALUES(${row.branch||actor.branchId}::uuid,${'outbound-check-'+index},${JSON.stringify(row.data)}::jsonb,now(),${row.active!==false},${!!row.missing},${!!row.historical})`;
+  const result=await outboundTransfers(actor.branchId,{pageSize:1});
+  expect(result).toMatchObject({total:2,documents:4,volumes:16,inTransit:1,inconsistent:1,pageSize:1});
+  expect(result.items).toHaveLength(1);
+  expect(result.items[0]).toMatchObject({trip:'SAIDA-A',documents:3,volumes:9,destinations:['FEC'],documentsWithoutRoute:1,inconsistent:true,drivers:['Motorista A','Motorista B'],trailers2:['TST3C45']});
+  expect((await outboundTransfers(actor.branchId,{pageSize:1,page:2})).items[0]).toMatchObject({trip:'SAIDA-B',destinations:['ITN'],documents:1});
+  expect(await outboundTransfers(actor.branchId,{q:'Motorista A'})).toMatchObject({total:2,documents:4});
+  expect(await outboundTransfers(actor.branchId,{q:'Motorista B'})).toMatchObject({total:1,documents:3});
+  expect(await outboundTransfers(actor.branchId,{destination:'FEC'})).toMatchObject({total:1,documents:3});
+  expect(await outboundTransfers(actor.branchId,{status:'Distribuído'})).toMatchObject({total:1,documents:1});
+  expect(await outboundTransfers(actor.branchId,{q:'inexistente'})).toMatchObject({items:[],total:0,documents:0});
+  expect(await outboundTransfers(foreign.branchId)).toMatchObject({total:1,documents:1});
+  const detail=await outboundTransferDocuments(actor.branchId,'SAIDA-A');
+  expect(detail).toMatchObject({total:3});
+  expect(detail.items.map((row:any)=>row.number)).toEqual(['00001','00002','00003']);
+  expect(detail.items[0]).toMatchObject({series:'01'});
+  expect(detail.items[0]).not.toHaveProperty('data');
+  await expect(outboundTransferDocuments(foreign.branchId,'SAIDA-B')).rejects.toThrow('não encontrada');
+  await expect(outboundTransferDocuments(actor.branchId,'ENTRADA')).rejects.toThrow('não encontrada');
+  await expect(outboundTransfers(actor.branchId,{destination:'SSA OR true'})).rejects.toThrow('Destino inválido');
+  const {TowerController}=await import('./controller');
+  const controller=new TowerController();
+  expect(()=>controller.outbound({actor:{...actor,branch:{code:'FEC'}}},{})).toThrow('Salvador');
+  expect(()=>controller.outbound({actor:{...actor,branch:{code:'SSA'},permissions:{'operational:view':false}}},{})).toThrow('permissão');
+ } finally {
+  await db.$executeRaw`DELETE FROM logistics_documents WHERE composite_key LIKE 'outbound-check-%'`;
+ }
+});
 
 it('busca documentos e viagens por nota fiscal/placa e isola filial e permissões',async()=>{
  expect((await operationalSearch(actor,'NOTA-123')).items).toEqual(expect.arrayContaining([expect.objectContaining({kind:'document',path:'/operacional/documentos/'+documentId})]));
@@ -101,8 +150,6 @@ it('perfis especializados possuem consulta operacional e ações específicas, s
  }
  const controller=new SsaOperationsController();
  const request=(role:string)=>({actor:{...actor,role,branch:{code:'SSA'}}});
- expect(()=>controller.unload(request('SCHEDULER'),{action:'arrive'},randomUUID())).toThrow('autorização');
- expect(()=>controller.dock(request('DISTRIBUTION'),{})).toThrow('autorização');
  expect(()=>controller.add(request('DISTRIBUTION'),{},randomUUID())).toThrow('autorização');
  await controller.add(request('SCHEDULER'),{documents:[documentId],status:'pending'},randomUUID());
  await controller.treat(request('DISTRIBUTION'),{documents:[documentId],status:'analysis',note:'Conferir distribuição'});
@@ -129,6 +176,7 @@ it('central de notificações pagina e marca somente avisos do usuário e da fil
  const colleague=await db.user.create({data:{username:'notificacao',email:'notificacao@example.invalid',name:'Outro colaborador',role:'OPERATOR',branchId:actor.branchId,passwordHash:'disabled',mustChangePassword:false}});
  await db.notification.createMany({data:[
   ...Array.from({length:24},(_,i)=>({branchId:actor.branchId,userId:actor.id,key:'ssa:overdue:'+i,title:'Prazo em atraso',message:'Registro de teste',link:'/operacional/documentos'})),
+  {branchId:actor.branchId,userId:actor.id,key:'retired:due',title:'Aviso antigo',message:'Registro de teste',link:'/pending'},
   {branchId:actor.branchId,userId:actor.id,key:'ssa:tomorrow:1',title:'Prazo amanhã',message:'Registro de teste',link:'/operacional/documentos'},
   {branchId:actor.branchId,userId:colleague.id,key:'ssa:overdue:outro',title:'Outro usuário',message:'Privada',link:'/operacional/documentos'},
   {branchId:foreign.branchId,userId:actor.id,key:'ssa:overdue:filial',title:'Outra filial',message:'Privada',link:'/operacional/documentos'},

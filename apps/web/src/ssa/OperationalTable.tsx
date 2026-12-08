@@ -1,13 +1,17 @@
-import {useEffect,useMemo,useState,type CSSProperties,type ReactNode,Fragment} from 'react';
+import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
+import {TreatmentForm,treatmentLabels} from './TreatmentForm';
+import {useDocumentDetails} from './DocumentDetails';
+import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {flexRender,getCoreRowModel,useReactTable,type ColumnDef,type ColumnSizingState,type RowSelectionState,type Row as TableRow} from '@tanstack/react-table';
 import {useQueryClient} from '@tanstack/react-query';
 import {ArrowDown,ArrowUp,Pin,Settings2} from 'lucide-react';
 import {usePortal} from '../App';
 import {can,number,save} from '../api';
 import {Button,Field,Modal} from '../ui';
-import {display,docLink,fmtBucket,Pager,Result,useRead,useWrite,type Row} from './common';
+import {dayLabel,stamp,display,docLink,fmtBucket,Pager,Result,useRead,useWrite,type Row} from './common';
 import {Link} from 'react-router-dom';
 import './operational-table.css';
+import {useMediaQuery} from '../layout/useMediaQuery';
 
 export type OperationalColumn={id:string;label:string;value?:(row:Row)=>unknown;cell?:(row:Row)=>ReactNode;numeric?:boolean;total?:boolean;className?:string;sort?:string;group?:string;width?:number};
 export type TableConfiguration={hidden:string[];order:string[];pinned:string[];rightPinned:string[];widths:ColumnSizingState;density?:string;stickyFooter?:boolean};
@@ -15,6 +19,7 @@ export type OperationalGroup={id:string;tone?:string;label:string;rows:Row[];cou
 type Grouping={groups:OperationalGroup[];collapsed:string[];onToggle:(id:string)=>void};
 export function OperationalTable({rows,columns,sort,onSort,selection,onSelection,totals,pageTotals,persistSettings=true,configuration,onConfiguration,showPageTotals=true,showQueryTotals=true,grouping,mobilePrimaryCell,mobileHighlights:highlightIds,mobileTotals,rowTone}:{rows:Row[];columns:OperationalColumn[];sort?:string;onSort?:(key:string)=>void;selection?:RowSelectionState;onSelection?:(next:RowSelectionState)=>void;totals?:Row;pageTotals?:Row;persistSettings?:boolean;configuration?:TableConfiguration;onConfiguration?:(next:TableConfiguration)=>void;showPageTotals?:boolean;showQueryTotals?:boolean;grouping?:Grouping;mobilePrimaryCell?:(row:Row)=>ReactNode;mobileHighlights?:string[];mobileTotals?:ReactNode;rowTone?:(row:Row)=>string}){
  const {user}=usePortal(),client=useQueryClient(),{run,busy}=useWrite();
+ const mobile=useMediaQuery('(max-width: 720px)');
  const pref=(persistSettings?user.preferences?.tower:null)||{},[configure,setConfigure]=useState(false),[localHidden,setHidden]=useState<string[]>(pref.hidden||[]),[localOrder,setOrder]=useState<string[]>(pref.order||[]),[localPinned,setPinned]=useState<string[]>(pref.pinned||['trip']),[localWidths,setWidths]=useState<ColumnSizingState>(pref.widths||{});
  const hidden=configuration?.hidden||localHidden,order=configuration?.order||localOrder,pinned=configuration?.pinned||localPinned,widths=configuration?.widths||localWidths;
  const resize=(next:ColumnSizingState|((old:ColumnSizingState)=>ColumnSizingState))=>{const result=typeof next==='function'?next(widths):next;if(configuration&&onConfiguration)onConfiguration({...configuration,widths:result});else setWidths(result);};
@@ -38,7 +43,7 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
   next.splice(next.indexOf(target),0,dragColumn);
   onConfiguration({...configuration,[from==='left'?'pinned':from==='right'?'rightPinned':'order']:next});
  };
- const grouped=groups.some(g=>g.name),footers=[...(pageTotals&&showPageTotals?[{label:'Total desta página',values:pageTotals}]:[]),...(totals&&showQueryTotals?[{label:'Total geral da consulta',values:totals}]:[]),...(!pageTotals&&!totals?[{label:'Total desta página',values:null}]:[])];
+ const grouped=groups.some(g=>g.name),footers=[...(pageTotals&&showPageTotals?[{label:'Total desta página',values:pageTotals}]:[]),...(totals&&showQueryTotals?[{label:'Total geral da consulta',values:totals}]:[]),...(!pageTotals&&!totals&&showPageTotals?[{label:'Total desta página',values:null}]:[])];
  const mobileColumns=leaf.map(c=>columns.find(x=>x.id===c.id)).filter((c):c is OperationalColumn=>!!c),mobilePrimary=mobileColumns.find(c=>['trip','number'].includes(c.id))||mobileColumns[0],mobileStatus=mobileColumns.find(c=>['status','priority'].includes(c.id)&&c.id!==mobilePrimary?.id),mobileHighlights=mobileColumns.filter(c=>![mobilePrimary?.id,mobileStatus?.id,'actions'].includes(c.id)).filter(c=>!highlightIds||highlightIds.includes(c.id)).slice(0,4),mobileMore=mobileColumns.filter(c=>![mobilePrimary?.id,mobileStatus?.id,'actions',...mobileHighlights.map(x=>x.id)].includes(c.id));
  const groupToggle=(group:OperationalGroup)=><button type="button" className="tower-group-toggle" style={{'--group-tone':group.tone} as CSSProperties} aria-expanded={!grouping?.collapsed.includes(group.id)} onClick={()=>grouping?.onToggle(group.id)}><span aria-hidden="true">{grouping?.collapsed.includes(group.id)?"▸":"▾"}</span><strong>{group.label}</strong><small>{number(group.count)} viagens · {number(group.docs)} documentos · {number(group.volumes)} volumes</small></button>;
  const statusStyle=(row:Row)=>rowTone?{'--op-row-tone':rowTone(row)} as CSSProperties:undefined;
@@ -63,7 +68,7 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
   </article>;
  };
  return <>{!configuration&&<div className="op-table-tools"><span>{rows.length} registros nesta página · ordenação aplicada à consulta</span><Button variant="ghost" onClick={()=>setConfigure(true)}><Settings2 size={16}/>Configurar colunas</Button></div>}
- <div className={'op-table-scroll density-'+(configuration?.density||'normal')+(grouped?' grouped':'')+(configuration?.stickyFooter===false?' unpinned-footer':'')}
+  {!mobile&&<div className={'op-table-scroll density-'+(configuration?.density||'normal')+(grouped?' grouped':'')+(configuration?.stickyFooter===false?' unpinned-footer':'')}
   tabIndex={0} role="region" aria-label="Tabela operacional">
   <table style={{width:table.getTotalSize()}}>
    <colgroup>{leaf.map(c=><col key={c.id} style={{width:c.getSize()}}/>)}</colgroup>
@@ -80,7 +85,13 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
       </button>:flexRender(h.column.columnDef.header,h.getContext())}
       {onConfiguration&&h.id!=='totalGeneral'&&<span className="op-column-grip" draggable title="Arrastar coluna" aria-hidden="true"
        onDragStart={e=>{e.dataTransfer.setData('text/plain',h.id);setDragColumn(h.id);}} onDragEnd={()=>setDragColumn('')}>⋮</span>}
-      {h.column.getCanResize()&&<span role="separator" aria-label={'Redimensionar '+c?.label} className="op-resize"
+       {h.column.getCanResize()&&<span role="separator" tabIndex={0} aria-orientation="vertical" aria-label={'Redimensionar '+c?.label} aria-valuemin={70} aria-valuemax={600} aria-valuenow={h.getSize()} className="op-resize"
+        onKeyDown={e=>{
+         if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+         e.preventDefault();
+         const size=e.key==='Home'?70:e.key==='End'?600:Math.max(70,Math.min(600,h.getSize()+(e.key==='ArrowRight'?10:-10)));
+         resize(old=>({...old,[h.id]:size}));
+        }}
        onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()}/>}
      </th>;
     })}</tr>)}
@@ -110,18 +121,40 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
    </tr>)}</tfoot>
   </table>
   {!rows.length&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}
- </div>
- <div className="op-mobile-records">{onSelection&&rows.length>0&&<label className="op-select-page"><input type="checkbox" checked={rows.every(row=>selection?.[row.id||row.trip])} onChange={event=>onSelection(event.target.checked?Object.fromEntries(rows.map(row=>[row.id||row.trip,true])):{})}/>Selecionar esta página</label>}{grouping?grouping.groups.map(group=><section key={group.id} className="tower-mobile-group">{groupToggle(group)}{!grouping.collapsed.includes(group.id)&&group.rows.map(renderCard)}</section>):rows.map(renderCard)}{mobileTotals}{!rows.length&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}</div>
- {configure&&<Modal title="Configurar colunas" onClose={()=>setConfigure(false)} wide><p>Arraste a borda do cabeçalho para ajustar a largura. As opções abaixo são salvas na sua conta.</p><div className="op-column-settings">{[...new Set([...order,...columns.map(c=>c.id)])].filter(id=>columns.some(c=>c.id===id)).map(id=><div key={id}><label><input type="checkbox" checked={!hidden.includes(id)} onChange={()=>setHidden(hidden.includes(id)?hidden.filter(k=>k!==id):[...hidden,id])}/>{columns.find(c=>c.id===id)?.label}</label><button type="button" title="Mover antes" aria-label={'Mover antes '+id} onClick={()=>move(id,-1)}><ArrowUp size={15}/></button><button type="button" title="Mover depois" aria-label={'Mover depois '+id} onClick={()=>move(id,1)}><ArrowDown size={15}/></button><button type="button" aria-pressed={pinned.includes(id)} title="Fixar coluna" aria-label={'Fixar '+id} onClick={()=>setPinned(pinned.includes(id)?pinned.filter(k=>k!==id):[...pinned.slice(-3),id])}><Pin size={15}/></button></div>)}</div><Button busy={busy} onClick={persist}>Salvar configuração</Button></Modal>}</>;
+  </div>}
+  {mobile&&<div className="op-mobile-records">{onSelection&&rows.length>0&&<label className="op-select-page"><input type="checkbox" checked={rows.every(row=>selection?.[row.id||row.trip])} onChange={event=>onSelection(event.target.checked?Object.fromEntries(rows.map(row=>[row.id||row.trip,true])):{})}/>Selecionar esta página</label>}{grouping?grouping.groups.map(group=><section key={group.id} className="tower-mobile-group">{groupToggle(group)}{!grouping.collapsed.includes(group.id)&&group.rows.map(renderCard)}</section>):rows.map(renderCard)}{mobileTotals}{!rows.length&&<p className="op-empty">Nenhum registro atende aos filtros.</p>}</div>}
+  {configure&&<Modal title="Configurar colunas" onClose={()=>setConfigure(false)} wide><p>Arraste a borda do cabeçalho ou use as setas do teclado para ajustar a largura. {persistSettings?'As opções abaixo são salvas na sua conta.':'As opções abaixo valem somente enquanto esta consulta estiver aberta.'}</p><div className="op-column-settings">{[...new Set([...order,...columns.map(c=>c.id)])].filter(id=>columns.some(c=>c.id===id)).map(id=><div key={id}><label><input type="checkbox" checked={!hidden.includes(id)} onChange={()=>setHidden(hidden.includes(id)?hidden.filter(k=>k!==id):[...hidden,id])}/>{columns.find(c=>c.id===id)?.label}</label><button type="button" title="Mover antes" aria-label={'Mover antes '+id} onClick={()=>move(id,-1)}><ArrowUp size={15}/></button><button type="button" title="Mover depois" aria-label={'Mover depois '+id} onClick={()=>move(id,1)}><ArrowDown size={15}/></button><button type="button" aria-pressed={pinned.includes(id)} title="Fixar coluna" aria-label={'Fixar '+id} onClick={()=>setPinned(pinned.includes(id)?pinned.filter(k=>k!==id):[...pinned.slice(-3),id])}><Pin size={15}/></button></div>)}</div><Button busy={busy} onClick={persist}>{persistSettings?'Salvar configuração':'Aplicar configuração'}</Button></Modal>}</>;
 }
 
 export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:string;close:()=>void}){
  const [page,setPage]=useState(1),[selected,setSelected]=useState<RowSelectionState>({}),{user}=usePortal(),{run,busy}=useWrite();
+ const details=useDocumentDetails();
+ const priorityList=query.get('measureFilter')==='critical'||query.get('treatmentContext')==='true';
+ const [editing,setEditing]=useState<Row|null>(null);
+ const trigger=useRef<HTMLElement|null>(null);
+ const back=useRef<HTMLButtonElement|null>(null);
+ useEffect(()=>{if(editing)back.current?.focus();},[editing]);
+ const returnToList=()=>{setEditing(null);requestAnimationFrame(()=>trigger.current?.focus());};
+ const deadline=(r:Row)=>r.due?[dayLabel(r.due),r.due.match(/[T ](\d{2}:\d{2})/)?.[1]].filter(Boolean).join(' às '):'Sem prazo informado';
  const params=new URLSearchParams(query);params.set('page',String(page));const q=useRead('documents?'+params);
  useEffect(()=>setSelected({}),[page]);
- const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:r=><Link to={'/operacional/documentos/'+r.id}>{r.number}</Link>},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento'},{id:'priority',label:'Prioridade'},{id:'treatment',label:'Tratamento'}];
+ const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},{id:'treatment',label:'Tratamento'}];
+ const notice = documentNoticeKind(query);
+ const noticeColumns:OperationalColumn[] = notice ? [
+   cols[0], {id:notice,label:notice==='scheduled'?'Agendamento confirmado':'Ocorrência',width:240,cell:r=><DocumentNotice kind={notice} row={r}/>},
+   ...cols.filter(c=>c.id!=='number'&&c.id!==notice),
+ ] : cols;
+ const priorityColumns:OperationalColumn[]=[
+   {...cols[0],width:116},{id:'priority',label:'Prioridade',width:98,cell:r=><span className={'priority-document-badge '+r.priority}>{display(r.priority)}</span>},
+   {id:'priorityExplanation',label:'Motivo da prioridade',width:208},
+   {id:'due',label:'Prazo de entrega',width:170,cell:r=><>{deadline(r)}{r.due&&<small> · {r.deadlineSource}</small>}</>},
+   {id:'treatment',label:'Tratativa',cell:r=>treatmentLabels[r.treatment]||'Sem tratativa'},
+   {id:'assignee',label:'Responsável',cell:r=>r.latestTreatment?.assignee||'Sem responsável'},
+   {id:'nextAction',label:'Próxima ação',width:230,cell:r=>r.latestTreatment?.nextAction||'Sem ação registrada'},
+   ...(can(user,'operational','treat')?[{id:'actions',label:'Ação',cell:(r:Row)=><button type="button" className="text-button" onClick={event=>{trigger.current=event.currentTarget;setEditing(r);}}>{r.treatment?'Continuar tratativa':'Abrir tratativa'}</button>}]:[]),
+ ];
  const ids=Object.entries(selected).filter(([,checked])=>checked).map(([id])=>id);
- return <div className="op-drawer"><Modal title={title} subtitle="Documentos da célula selecionada · população filtrada pelo backend" onClose={close} wide><Result q={q}>{d=><><p><b>{number(d.total)}</b> documentos · {fmtBucket(query.get('bucket')||'')}</p><OperationalTable persistSettings={false} rows={d.items} columns={cols} selection={selected} onSelection={setSelected}/><Pager total={d.total} page={page} size={d.pageSize} set={setPage}/></>}</Result>
- {can(user,'operational','treat')&&<form className="op-bulk" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await save('/ssa/treatments',{documents:ids,status:f.get('status'),note:f.get('note'),nextAction:f.get('nextAction')});setSelected({});await q.refetch();},'Tratamento coletivo registrado.');}}><h3>Tratar {ids.length} documentos selecionados</h3><Field label="Situação do tratamento"><select name="status"><option value="analysis">Em análise</option><option value="awaiting_unloading">Aguardando descarga</option><option value="awaiting_branch">Aguardando outra filial</option><option value="action_taken">Em tratamento</option><option value="resolved">Resolvido</option></select></Field><Field label="Justificativa"><textarea name="note" required minLength={3} maxLength={1000}/></Field><Field label="Próxima ação"><input name="nextAction" maxLength={1000}/></Field><Button busy={busy} disabled={!ids.length}>Registrar tratamento em meu nome</Button></form>}
- <Link to={docLink(Object.fromEntries(query))}>Abrir esta consulta em página completa</Link></Modal></div>;
+ return <div className="op-drawer"><Modal title={editing?'Tratativa · '+editing.type+' '+editing.number:details.title || title} onClose={close} wide>{editing&&<section><button ref={back} className="text-button" type="button" onClick={returnToList}>Voltar à lista</button><p><strong>{editing.priority}</strong> · {editing.priorityExplanation}</p><p>Prazo de entrega · {deadline(editing)}</p><TreatmentForm editing={[editing]} onSaved={returnToList}/></section>}{details.detail}<div className={priorityList ? 'priority-documents' : notice ? 'notice-document-list' : undefined} hidden={details.active||!!editing}><Result q={q}>{d=><><p><b>{number(d.total)}</b> {d.total===1?'documento':'documentos'}{query.get('bucket') && ' · '+fmtBucket(query.get('bucket')!)}</p><OperationalTable persistSettings={false} showPageTotals={!priorityList&&!notice} rows={d.items} columns={priorityList?priorityColumns:noticeColumns} selection={selected} onSelection={setSelected}/><Pager total={d.total} page={page} size={d.pageSize} set={setPage}/></>}</Result>
+  {can(user,'operational','treat')&&<form hidden={priorityList&&!ids.length} className="op-bulk" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await save('/ssa/treatments',{documents:ids,status:f.get('status'),note:f.get('note'),nextAction:f.get('nextAction')});setSelected({});},'Tratamento coletivo registrado.');}}><h3>Tratar {ids.length} {ids.length===1?'documento selecionado':'documentos selecionados'}</h3><Field label="Situação do tratamento"><select name="status"><option value="analysis">Em análise</option><option value="awaiting_unloading">Aguardando descarga</option><option value="awaiting_branch">Aguardando outra filial</option><option value="action_taken">Em tratamento</option><option value="resolved">Resolvido</option></select></Field><Field label="Justificativa"><textarea name="note" required minLength={3} maxLength={1000}/></Field><Field label="Próxima ação"><input name="nextAction" maxLength={1000}/></Field><Button busy={busy} disabled={!ids.length}>Registrar tratamento em meu nome</Button></form>}
+ <Link to={docLink(Object.fromEntries(query))}>Abrir esta consulta em página completa</Link></div></Modal></div>;
 }

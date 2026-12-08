@@ -1,0 +1,1 @@
+export const appointmentStatus:Record<string,string> = {identified:'Cliente identificado',needed:'Necessita agendamento',requested:'Solicitação enviada',pending:'Aguardando confirmação',confirmed:'Confirmado',reschedule:'Reagendamento',cancelled:'Cancelado',delivered:'Entregue'};

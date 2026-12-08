@@ -12,22 +12,6 @@ const selectField=(label:string,value:string,onChange:(value:string)=>void,optio
  <Field label={label}><select value={value} onChange={event=>onChange(event.target.value)}>{options.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></Field>;
 
 type Props={params:URLSearchParams;update:UpdateQuery;data?:Row;transfer:boolean};
-export function PrimaryTowerFilters({params,update,data,transfer,search,setSearch}:Props&{search:string;setSearch:(s:string)=>void}){
- const distributed=params.get('includeDistributed')==='true';
- const selected=(params.get('statuses')||'').split(',').filter(Boolean);
- const status=selected.length>1?'multiple':selected[0]||'';
- const statuses=(data?.statusOptions||[]).filter((item:Row)=>item.kind==='status'&&(item.key!=='distribution'||distributed));
- return <>
-  <Field label="Buscar viagem"><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Viagem, placa ou motorista"/></Field>
-  {!transfer&&selectField('Status',status,value=>update({statuses:value,filter:''}),[['','Todos'],...(status==='multiple'?[['multiple','Vários status']]:[]),...statuses.map((item:Row)=>[item.key,item.label])])}
-  {selectField('Horizonte de vencimentos',params.get('horizon')||'7',horizon=>update({horizon}),[3,7,15,30].map(days=>[String(days),days+' dias']))}
-  {!transfer&&<label className="tower-filter-check"><input type="checkbox" checked={distributed} onChange={event=>{
-    const enabled=event.target.checked;
-    update({includeDistributed:enabled?'true':'',distributedOrigin:enabled?'all':'',statuses:enabled&&selected.length?[...new Set([...selected,'distribution'])].join(','):selected.filter(key=>key!=='distribution').join(','),...(!enabled&&params.get('filter')==='distribution'?{filter:''}:{})});
-  }}/>Incluir distribuídos para SSA</label>}
-  {distributed&&!transfer&&selectField('Origem dos distribuídos',params.get('distributedOrigin')||'all',value=>update({distributedOrigin:value}),[['all','Todas as filiais'],...(data?.distributedOrigins||[]).map((item:Row)=>[item.value,item.value])])}
- </>;
-}
 
 export function AdvancedTowerFilters({params,update,data,transfer,children}:Props&{children?:ReactNode}){
  const [due,setDue]=useState(()=>({from:params.get('dueFrom')||'',to:params.get('dueTo')||''}));

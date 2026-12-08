@@ -60,7 +60,7 @@ export async function tracking(a:Pick<Actor,'branchId'>,q:any={}){
       FROM apisul_current_tracking p JOIN apisul_tracking_history r ON p."runId"=r.id
       LEFT JOIN ssa_tracking_current_detail e ON e.branch_id=p."branchId" AND e.trip=p.trip AND e.run_id=p."runId"
       LEFT JOIN LATERAL(SELECT data FROM ssa_tracking_events WHERE branch_id=p."branchId" AND tracking_trip=p.trip ORDER BY captured_at DESC,id DESC OFFSET 1 LIMIT 1)previous ON true
-      WHERE p."branchId"=${b}::uuid AND (position(${search} IN lower(concat_ws(' ',p.trip,p.tractor,p.location,p.driver,p.trailer)))>0) ORDER BY p.trip LIMIT 101 OFFSET ${(page-1)*100}`
+      WHERE p."branchId"=${b}::uuid AND (position(${search} IN lower(concat_ws(' ',p.trip,p.tractor,p.location,p.driver,p.trailer)))>0) ORDER BY CASE WHEN p."distanceKm" >= 0 AND (e.extra->>'distanceScope'='destination' OR (coalesce(e.extra->>'distanceScope','')<>'next_stop' AND r.source='APISUL' AND r.message ~ '^[0-9]+ viagens na Bahia em [0-9]+ página[(]s[)][.] [0-9]+ com destino SSA([.]|$)' AND trim(p.destination) ~* '^(SSA|SALVADOR([[:space:]]*[-–—][[:space:]]*SSA)?)$')) THEN p."distanceKm" END ASC NULLS LAST, p.trip LIMIT 101 OFFSET ${(page-1)*100}`
   ]);
   const staleMinutes=(await readSettings(b)).apisulMinutes*3;
   const [apisulLast,apisulAttempt,manualLast,options]=await Promise.all([

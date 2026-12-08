@@ -5,12 +5,20 @@
 1. Na máquina autorizada, obtenha pelo Git a revisão homologada da branch feature/benner-nao-embarcados-auditoria. Preserve o .env, certificados e armazenamento locais. O exemplo de ambiente do portal está em .env.example.
 2. Na raiz do projeto execute npm.cmd ci e npm.cmd run db:generate. Para o banco local do portal, use npm.cmd run db:local. Para o PostgreSQL corporativo use a configuração de conexão fornecida pela TI.
 3. Execute npm.cmd run db:migrate. O migrador do portal gera backup criptografado antes de atualizar um banco existente. Confira o sucesso antes de reiniciar o serviço.
-4. Execute npm.cmd run build. Inicie pelo procedimento existente (iniciar-servidor.cmd). A consulta requer acesso operacional da filial SSA. O envio e a publicação requerem a permissão de importação.
+4. Execute npm.cmd run build. Inicie pelo procedimento existente (node scripts/server.mjs). A consulta requer acesso operacional da filial SSA. O envio e a publicação requerem a permissão de importação.
 5. Em **Operacional → Tratamento de Não Embarcados → Importações**, abra **Importar Não Embarcados** e escolha o XLSX com a aba Consulta. Confira as quantidades, as colunas reconhecidas e os erros da prévia. Informe os filtros, filial e período que definem a cobertura. Use uma descrição estável para exportações comparáveis.
 6. Publique e selecione **Não Embarcados** na mesma página. Confira documentos, volumes, filtros e agrupamentos. Clique no número de um documento para abrir os campos, o vínculo com o Resumo e as tratativas. Para registrar uma ação é necessária a permissão de edição.
 7. Para corrigir dados, ajuste a origem autorizada, exporte novamente e valide uma nova prévia. As versões anteriores ficam no PostgreSQL. Enviar os mesmos bytes novamente reutiliza o lote. Uma consulta parcial pode ser inspecionada na prévia; publique somente quando os filtros e a cobertura corresponderem à consulta vigente. O programa compara a cobertura declarada. O XLSX estático não comprova quais filtros foram usados no Benner.
 
-## O que cada fonte oferece
+## Organização da fila por remetente
+
+Na aba Não Embarcados, o painel «Organizar documentos» agrupa a consulta por remetente, tomador, destinatário, destino, rota, tipo de documento ou status do Benner. Os grupos mostram documentos e volumes, permitem busca por nome e ordenação por quantidade ou nome. A seleção filtra a lista na própria página; «Todos os grupos» remove essa seleção. Os filtros e a paginação são aplicados no servidor. Nomes comerciais são exibidos somente aos perfis já autorizados.
+
+A fonte informa nomes de remetentes, mas não uma categoria comercial de remetente. O portal não deduz essa classificação. «Tipo de documento» distingue CT-e, RPS e os demais valores realmente importados.
+
+O botão Importar planilha permanece no cabeçalho. Auditoria, localização e histórico mantêm suas consultas, com filtros recolhidos. Clique no documento para registrar situação e observação no pop-up; a autoria continua vinculada ao login, e o histórico fica abaixo do formulário.
+
+## Campos das fontes
 
 O Resumo de Entregas tem um layout de referência de 65 colunas. Não Embarcados tem 27. Os dados da nova fonte ficam em tabelas próprias no mesmo PostgreSQL. Isso permite comparar documentos exportados em horários diferentes.
 
@@ -106,3 +114,7 @@ Em **Localização**, a filial e a viagem são referências sistêmicas. Para re
 - `GET|POST /api/ssa/imports/unshipped/policy` consulta ou configura motivos, locais e critérios. `POST /api/ssa/imports/unshipped/:id/bulk` registra uma providência em lote. O vínculo de evidência usa a API existente `/api/ssa/evidence`, com `kind=unshipped`.
 - O servidor separa as ações manuais, as observações da importação e o log administrativo. As informações financeiras, comerciais e de autoria da Base 2 seguem a projeção autorizada pelo servidor.
 - Para homologar, publique uma exportação com escopo conhecido, confira uma correspondência ativa, uma ausência e uma busca parcial, e repita com outra exportação compatível. Valide a fila com os filtros e o cadastro de filiais corporativos antes de ativar o receptor automático.
+
+### Antiguidade e ordem da fila
+
+A fila e as listas de acompanhamento ordenam pela emissão crescente no backend, antes da paginação e dos critérios secundários de prioridade. No histórico, documentos presentes precedem os ausentes. Emissões ausentes ficam ao final de cada conjunto. O selo mostra dias corridos desde a emissão em America/Bahia; movimentação permanece separada. Datas futuras são identificadas para conferência. Esses indicadores não comprovam tempo físico sem embarque, pois a exportação não fornece o início dessa espera.

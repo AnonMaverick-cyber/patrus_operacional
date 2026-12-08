@@ -12,7 +12,7 @@ import {assessAppointments} from './appointment-risk';
 const clock=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const policySchema=z.object({enabled:z.boolean().default(true),roles:z.array(z.enum(['ADMIN','SUPERVISOR','OPERATOR','CHECKER','DISTRIBUTION','SCHEDULER','VIEWER'])).max(7).default(['ADMIN','SUPERVISOR']),
  userIds:z.array(z.uuid()).max(100).default([]),start:clock.default('00:00'),end:clock.default('23:59'),severities:z.array(z.enum(['critical','warning','info'])).default(['critical','warning','info']),
- intervalMinutes:z.number().int().min(1).max(60).default(5),pauseMinutes:z.number().int().min(1).max(1440).default(30),appointmentLeadMinutes:z.number().int().min(1).max(10080).default(120),escalationMinutes:z.number().int().min(1).max(1440).default(60)}).strict();
+ intervalMinutes:z.number().int().min(1).max(60).default(5),pauseMinutes:z.number().int().min(1).max(1440).optional(),appointmentLeadMinutes:z.number().int().min(1).max(10080).default(120),escalationMinutes:z.number().int().min(1).max(1440).default(60)}).strict().transform(({pauseMinutes: _legacyPauseMinutes, ...policy}) => policy);
 export async function alertPolicy(branch:string,tx:Tx=db){
  const [row,base]=await Promise.all([tx.setting.findUnique({where:{key:'ssa-alert-policy:'+branch}}),tx.setting.findUnique({where:{key:'ssa:'+branch}})]);
  const p=policySchema.parse(row?.value||{}),settings=base?.value as any;
@@ -55,7 +55,7 @@ const eventLabels:Record<string,string>={arrive:'Carreta chegou ao pátio',start
 export async function eventAlert(tx:Tx,a:Actor,kind:string,seq:string,trip:string|null){
  if(!eventLabels[kind])return;
  await dispatchAlert(tx,a.branchId,{key:'event:'+seq,fingerprint:seq,title:eventLabels[kind],message:trip?'Viagem '+trip:'Consulte o registro operacional.',
-  link:kind.startsWith('appointment')?'/operacional/agendamentos':kind==='treatment'?'/operacional/prioridades':'/operacional/descargas',severity:kind==='discrepancy'?'critical':'info'});
+  link:kind.startsWith('appointment')?'/operacional/agendamentos':kind==='treatment'?'/operacional/prioridades':'/operacional/torre',severity:kind==='discrepancy'?'critical':'info'});
 }
 export async function operationalAlerts(branch:string,now=new Date()){
  const [settings,policy]=await Promise.all([readSettings(branch),alertPolicy(branch)]),day=bahiaDay(now);
@@ -66,12 +66,6 @@ export async function operationalAlerts(branch:string,now=new Date()){
   count(*) FILTER(WHERE NOT delivered AND NOT missing AND NOT historical_only AND days<=1 AND assignee_id IS NULL)::int unassigned,
   count(*) FILTER(WHERE NOT delivered AND NOT missing AND NOT historical_only AND occurrence ~* 'avaria|retida|falta com busca')::int occurrence FROM facts`);
  for(const key of ['overdue','tomorrow','unassigned','occurrence'])if(docs[0][key])alerts.push({key:'condition:'+key+':'+day,fingerprint:String(docs[0][key]),title:({overdue:'Documentos vencidos',tomorrow:'Documentos passaram a vencer amanhã',unassigned:'Documentos críticos sem responsável',occurrence:'Ocorrências críticas'} as any)[key],message:docs[0][key]+' documentos para acompanhamento.',link:'/operacional/documentos?filter='+key,severity:key==='tomorrow'?'warning':'critical'});
- const sessions=await db.$queryRaw<any[]>`SELECT trip,status,arrived_at,paused_at FROM ssa_unloading WHERE branch_id=${branch}::uuid AND status<>'released'`;
- for(const s of sessions){
-  const waiting=['arrived','assigned','positioned'].includes(s.status)&&+now-+s.arrived_at>settings.waitMinutes*60000;
-  const paused=s.status==='paused'&&s.paused_at&&+now-+s.paused_at>policy.pauseMinutes*60000;
-  if(waiting||paused)alerts.push({key:'condition:yard:'+s.trip,fingerprint:waiting?'waiting':'paused',title:waiting?'Espera pela descarga excedida':'Pausa de descarga excedida',message:'Viagem '+s.trip,link:'/operacional/descargas?trip='+encodeURIComponent(s.trip),severity:'warning'});
- }
  const appointments=await db.$queryRaw<any[]>`SELECT id,window_start,window_end FROM ssa_appointments WHERE branch_id=${branch}::uuid AND status='confirmed' AND window_start<=${new Date(+now+policy.appointmentLeadMinutes*60000)} AND window_end>=${now}`;
  for(const a of appointments)alerts.push({key:'condition:appointment:'+a.id,fingerprint:a.window_start.toISOString()+a.window_end.toISOString(),title:'Agendamento próximo',message:'Janela confirmada próxima. Confira a disponibilidade da carga.',link:'/operacional/agendamentos?view=list',severity:'warning'});
  const riskRows=await db.$queryRaw<any[]>`SELECT a.id,a.status,a.window_start,a.window_end,jsonb_agg(jsonb_build_object('trip',f.trip,'stage',f.stage)) cargo

@@ -9,8 +9,6 @@ import { readSettings } from './ssa/settings';
 import { apisulConfigured, apisulSources, collectionTimeout, isApisulSsa, readLiveSnapshot } from './apisul-source';
 import { integrationCredentials, integrationOptions } from './ssa/integrations';
 
-export const trackingFields=['trip','destination','origin','tractor','trailer','driver','location','progress','distanceKm','departedAt','observedAt','status'];
-export const trackingRequired=['trip','destination','tractor'];
 const short=z.string().trim().max(500).default('');
 const optionalNumber=(max:number)=>z.preprocess(x=>x===''||x==null?null:Number(String(x).replace(',','.')),z.number().finite().min(0).max(max).nullable());
 const optionalDate=z.preprocess(x=>x||null,z.coerce.date().nullable());

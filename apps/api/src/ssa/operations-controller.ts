@@ -3,11 +3,9 @@ import { Response } from 'express';
 import { db } from '../db';
 import { can } from '../access';
 import { towerAccess } from './security';
-import { changeDock,unloading,yard } from './yard';
-import { appointments,assignees,linkPallet,overridePriority,palletLinks,saveAppointment,treat,treatments } from './care';
+import { appointments,assignees,overridePriority,saveAppointment,treat,treatments } from './care';
 import { manualMatch,positions,towerSync,tracking } from './tracking-service';
 import {appointmentSuggestions} from './appointment-suggestions';
-import {reserveDock,cancelReservation,reorderQueue} from './dock-planning';
 
 function permitted(req:any,permission:string,roles:string[]) {
   const actor=towerAccess(req,'create');
@@ -20,7 +18,6 @@ const supervisors=['ADMIN','SUPERVISOR'];
 const operators=[...supervisors,'OPERATOR'];
 const schedulers=[...operators,'SCHEDULER'];
 const handlers=[...operators,'DISTRIBUTION','SCHEDULER'];
-const checkers=[...supervisors,'CHECKER'];
 export async function lastEvent(branch:string) {
   const [latest]=await db.$queryRaw<{cursor:string}[]>`SELECT concat(
     (SELECT coalesce(max(seq),0) FROM ssa_events WHERE branch_id=${branch}::uuid),':',
@@ -74,16 +71,6 @@ function subscribe(branch: string, listener: CursorListener) {
 }
 @Controller('ssa')
 export class SsaOperationsController {
-  @Get('yard') yard(@Req() r:any){return yard(towerAccess(r));}
-  @Post('yard/queue') queue(@Req() r:any,@Body() p:unknown){return reorderQueue(permitted(r,'approve',supervisors),p);}
-  @Post('docks/reservations') reserve(@Req() r:any,@Body() p:unknown){return reserveDock(permitted(r,'approve',supervisors),p);}
-  @Post('docks/reservations/:id/cancel') cancelReserve(@Req() r:any,@Param('id') id:string,@Body() p:unknown){return cancelReservation(permitted(r,'approve',supervisors),id,p);}
-  @Post('docks') dock(@Req() r:any,@Body() p:unknown){return changeDock(permitted(r,'approve',supervisors),p);}
-  @Patch('docks/:id') editDock(@Req() r:any,@Body() p:unknown,@Param('id') id:string){return changeDock(permitted(r,'approve',supervisors),p,id);}
-  @Post('unloading') unload(@Req() r:any,@Body() p:any,@Headers('idempotency-key') key:string){
-    const user=p?.action==='arrive'?permitted(r,'arrive',[...operators,'CHECKER']):permitted(r,'unload',checkers);
-    return unloading(user,p,key,can(user,'operational','approve'));
-  }
   @Get('appointments') calendar(@Req() r:any,@Query() q:any){return appointments(towerAccess(r),q);}
   @Get('appointment-suggestions') suggestions(@Req() r:any,@Query() q:any){return appointmentSuggestions(permitted(r,'schedule',schedulers).branchId,q);}
   @Post('appointments') add(@Req() r:any,@Body() p:unknown,@Headers('idempotency-key') key:string){return saveAppointment(permitted(r,'schedule',schedulers),p,undefined,key);}
@@ -96,8 +83,6 @@ export class SsaOperationsController {
   @Post('tracking/sync') sync(@Req() r:any){return towerSync(towerAccess(r,'import'));}
   @Post('tracking/positions') positions(@Req() r:any,@Body() p:unknown){return positions(towerAccess(r,'import'),p);}
   @Post('tracking/match') match(@Req() r:any,@Body() p:unknown){return manualMatch(permitted(r,'approve',supervisors),p);}
-  @Get('trip-pallets') pallets(@Req() r:any,@Query('trip') trip:string){return palletLinks(towerAccess(r),trip);}
-  @Post('trip-pallets') link(@Req() r:any,@Body() p:unknown){return linkPallet(permitted(r,'approve',supervisors),p);}
 
   @Get('events') async events(@Req() r:any,@Res() res:Response){
     const actor=towerAccess(r);

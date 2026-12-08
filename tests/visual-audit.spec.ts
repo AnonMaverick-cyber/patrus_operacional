@@ -7,8 +7,8 @@ const output='.local/ui-audit/'+(process.env.UI_AUDIT_RUN||'after');
 const widths=[[320,568],[360,800],[390,844],[768,1024],[1024,768],[1366,768],[1440,900],[1920,1080],[2560,1440],[3840,2160]] as const;
 const allScreens=process.env.UI_AUDIT_ALL==='true';
 const fullWidths=(process.env.UI_AUDIT_FULL_WIDTHS||'390,1024,1440').split(',').map(Number);
-const menuPages=[...new Set(portalModules.flatMap(module=>module.sections.flatMap(section=>section.pages.map(([path])=>path))).concat('/search'))];
-const samples=['/','/operacional/torre','/operacional/agendamentos','/paletes','/dispatches','/settings','/users'];
+const menuPages=[...new Set(portalModules.flatMap(module=>module.sections.flatMap(section=>section.pages.map(([path])=>path))).concat('/search','/operacional/transferencias?direction=outbound'))];
+const samples=['/','/operacional/torre','/operacional/agendamentos','/operacional/nao-embarcados','/operacional/distribuicao','/settings','/users'];
 const axePath='node_modules/axe-core/axe.min.js';
 test.use({bypassCSP:true});
 
@@ -87,15 +87,20 @@ test('auditoria visual do portal por rota, largura e tema',async({page})=>{
  await expect(page.getByRole('button',{name:'Entrar no portal'})).toBeVisible();
  await page.screenshot({path:output+'/login-1440.png',fullPage:true});
  await auditAccessibility('login-1440');
+ await page.emulateMedia({colorScheme:'dark'});
+ await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ await page.setViewportSize({width:390,height:844});
+ await auditAccessibility('login-dark-390');
+ await page.screenshot({path:output+'/login-dark-390.png',fullPage:true});
+ await page.emulateMedia({colorScheme:'light'});
+ await page.setViewportSize({width:1440,height:900});
  await login(page);
  const pages=[...menuPages];
- if(allScreens){
-  for(const [resource,key,route] of [['documents','id','documentos'],['trips','trip','viagens']] as const){
+ for(const [resource,key,route] of [['documents','id','documentos'],['trips','trip','viagens']] as const){
    const response=await page.request.get('/api/ssa/'+resource+'?pageSize=1');
    expect(response.ok()).toBeTruthy();
    const entry=(await response.json()).items[0];
    if(entry)pages.push('/operacional/'+route+'/'+encodeURIComponent(entry[key]));
-  }
  }
  const lab:Record<string,unknown>={};
  for(const [width,height] of widths.filter(([width])=>fullWidths.includes(width))){
@@ -103,14 +108,14 @@ test('auditoria visual do portal por rota, largura e tema',async({page})=>{
   for(const path of pages){
    const report=await audit(path,width,height);
    if(samples.includes(path)&&(width===390||width===1440)){
-    const name=(path==='/'?'dashboard':path.slice(1).replaceAll('/','-'))+'-'+width;
+    const name=(path==='/'?'dashboard':path.slice(1).replace(/[^a-z0-9-]+/gi,'-'))+'-'+width;
     await page.screenshot({path:output+'/'+name+'.png',fullPage:true});
     lab[name]=report;
     if(!allScreens&&width===1440)await auditAccessibility(name);
    }
    if(allScreens&&(width===390||width===1440)){
     await auditAccessibility(path+'-light-'+width);
-    if(!samples.includes(path))await page.screenshot({path:output+'/'+path.slice(1).replaceAll('/','-')+'-'+width+'.png'});
+    if(!samples.includes(path))await page.screenshot({path:output+'/'+path.slice(1).replace(/[^a-z0-9-]+/gi,'-')+'-'+width+'.png'});
    }
   }
  }
@@ -118,19 +123,21 @@ test('auditoria visual do portal por rota, largura e tema',async({page})=>{
  if(fullWidths.includes(1440)){
   await page.setViewportSize({width:1440,height:900});
   await audit('/',1440,900);
+  await page.locator('.ops-shell-tools > summary').click();
   await page.locator('.header').getByRole('button',{name:'Usar tema escuro',exact:true}).click();
+  await page.locator('.ops-shell-tools > summary').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect.poll(async()=>(await (await page.request.get('/api/account')).json()).user.preferences.theme).toBe('dark');
   for(const path of allScreens?pages:samples){
    const report=await audit(path,1440,900,'dark');
-   const name=(path==='/'?'dashboard':path.slice(1).replaceAll('/','-'))+'-dark';
+   const name=(path==='/'?'dashboard':path.slice(1).replace(/[^a-z0-9-]+/gi,'-'))+'-dark';
    if(samples.includes(path))await page.screenshot({path:output+'/'+name+'.png',fullPage:true});
    lab[name]=report;
    await auditAccessibility(name);
   }
-  if(allScreens){
+  {
    await page.setViewportSize({width:390,height:844});
-   for(const path of pages){
+   for(const path of allScreens?pages:samples){
     await audit(path,390,844,'dark');
     await auditAccessibility(path+'-dark-390');
    }

@@ -29,11 +29,11 @@ test('menu móvel, foco de modal, alteração não salva, tema e conexão',async
  await expect(menu).toHaveCount(0);
  await expect(openMenu).toBeFocused();
 
- await page.goto('/drivers');
- const create=page.getByRole('button',{name:'Cadastrar motorista'});
+ await page.goto('/branches');
+ const create=page.getByRole('button',{name:'Cadastrar filial'});
  await create.click();
  const dialog=page.getByRole('dialog');
- await dialog.getByLabel('Nome completo',{exact:true}).fill('Rascunho descartado');
+ await dialog.getByLabel('Nome',{exact:true}).fill('Rascunho descartado');
  await page.keyboard.press('Escape');
  await expect(dialog.getByRole('button',{name:'Continuar editando'})).toBeFocused();
  await dialog.getByRole('button',{name:'Descartar alterações'}).click();

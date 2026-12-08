@@ -1,0 +1,37 @@
+.intel-page {min-width:0;color:var(--text)}
+.intel-page .page-heading {
+  background:var(--brand-action);border-left:5px solid var(--brand-active);border-radius:12px;
+  color:white;padding:clamp(1rem,2vw,1.65rem);margin-bottom:1rem;gap:1rem;flex-wrap:wrap;
+}
+.intel-page .page-heading h1 {color:white;margin:0}
+.intel-page .page-heading p {color:#fff;margin:.4rem 0 0}
+.intel-page .page-heading .btn.secondary {background:white;color:var(--brand-active)}
+.intel-page .panel.ssa-block {padding:clamp(.85rem,2vw,1.4rem);border-radius:12px;min-width:0}
+.intel-page .ssa-block>h2:first-child {margin:0 0 .8rem}
+.intel-page .intel-output {margin:1.25rem 0 .65rem;border-top:1px solid var(--border);padding-top:1rem}
+.intel-page .ssa-kpis {margin:.75rem 0 1rem}
+.intel-page .ssa-kpi {border-top:3px solid var(--brand);min-width:0}
+.intel-comparison {padding-top:.5rem;border-top:1px solid var(--border)}
+.intel-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));align-items:start;gap:.65rem;margin:.75rem 0 1rem}
+.intel-summary section {background:var(--soft);padding:.8rem 1rem;border-radius:8px;overflow-wrap:anywhere}
+.intel-summary section:first-child {grid-column:1/-1;background:var(--brand-action);color:white}
+.intel-summary h3 {font-size:.86rem;margin:0 0 .35rem;color:inherit}
+.intel-summary p {margin:.25rem 0 0;line-height:1.5}
+.intel-page summary {cursor:pointer;align-content:center;min-height:44px;font-weight:650}
+.intel-page .ssa-tabs {display:flex;flex-wrap:wrap;gap:.35rem}
+.intel-page .ssa-tabs button[aria-current=page] {background:var(--brand-action);color:white}
+.intel-page :is(select,input,.ssa-tabs button,.btn) {min-height:42px;max-width:100%}
+
+@media(max-width:700px){
+  .intel-page .ssa-form {display:grid;grid-template-columns:minmax(0,1fr)}
+  .intel-page .ssa-actions {flex-wrap:wrap}
+  .intel-page .ssa-grid {overflow:auto;max-width:100%}
+  .intel-page .workspace-chart-grid {grid-template-columns:minmax(0,1fr)}
+  .intel-page .ssa-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .intel-page .ssa-tabs button {white-space:normal}
+}
+.intel-page .intel-output,.intel-page .ssa-block>h2:first-child {color:var(--accent-text)}
+.intel-page .intel-summary section:not(:first-child) {border-left:3px solid var(--brand);background:var(--surface)}
+.chart-empty {min-height:12rem;display:grid;place-content:center;text-align:center;padding:1.5rem;color:var(--muted);background:var(--soft);border-radius:8px}
+.intel-page .ssa-kpi {display:flex;flex-direction:column}
+.intel-page .ssa-kpi .intel-comparison {margin-top:auto}

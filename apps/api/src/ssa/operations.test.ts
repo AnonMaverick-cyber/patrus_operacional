@@ -11,7 +11,7 @@ process.env.DATABASE_URL=url.toString();
 const {db,transaction}=await import('../db');
 const {publishPositions,trackingView}=await import('../tracking');
 const {changeDock,unloading,yard}=await import('./yard');
-const {appointments,saveAppointment,treatments,treat,overridePriority,palletLinks}=await import('./care');
+const {appointments,saveAppointment,treatments,treat,overridePriority}=await import('./care');
 const {positions,tracking,matchTracking,manualMatch}=await import('./tracking-service');
 const {SsaOperationsController}=await import('./operations-controller');
 let actor:any,ids:string[]=[];
@@ -97,7 +97,6 @@ describe('Agendamentos, responsabilidade e prioridade',()=>{
    await treat(actor,{documents,status:'analysis',note:'Priorizar no turno atual'});
    expect((await treatments(actor,ids[0]) as any).rows[0].status).toBe('analysis');
    await overridePriority(actor,{trip,priority:'P1',note:'Agendamento próximo'});
-   expect(await palletLinks(actor,trip)).toEqual({rows:[]});
  });
  it('mostra no mês registros de todos os dias além do limite de paginação', async () => {
    await db.$executeRaw`WITH seeded AS (
@@ -188,7 +187,6 @@ it('reserva doca antecipadamente, impede concorrência e consome somente a reser
  const second=await changeDock(actor,{name:'Reserva cancelável'}),reservation=await reserveDock(actor,{trip:otherTrip,dockId:second.id,note:'Reserva conferida na operação'});
  await expect(cancelReservation({...actor,branchId:randomUUID()},reservation.id,{note:'Filial não autorizada'})).rejects.toThrow();
  await cancelReservation(actor,reservation.id,{note:'Reorganização do próximo turno'});expect((await yard(actor)).docks.find(d=>d.id===second.id).status).toBe('available');
- const controller=new SsaOperationsController();expect(()=>controller.reserve({actor:{...actor,role:'CHECKER',permissions:{}}},{trip:otherTrip,dockId:second.id,note:'Sem autorização'})).toThrow();
 });
 it('TV contém viagens reais e progresso sem expor motorista, cliente ou tratamento',async()=>{
  const {television}=await import('./dashboard');const view=await television(actor.branchId),serialized=JSON.stringify(view);
@@ -196,7 +194,7 @@ it('TV contém viagens reais e progresso sem expor motorista, cliente ou tratame
  expect(view.sections.map(s=>s.id)).toEqual(['summary','tower','tracking','docks','deadlines','appointments','priorities','productivity']);
  expect(view.sections.every(s=>typeof s.scope==='string')).toBe(true);
  expect(view.sections.find(s=>s.id==='tower')!.rows.some(r=>r.label===trip)).toBe(true);
- expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Descargas concluídas')!.value).toBe(1);
+ expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Carretas finalizadas no Benner')!.value).toBe('Sem base do dia');
  expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Volumes conferidos nas descargas concluídas')!.value).toBe(4);
  expect(view.seconds).toBe(15);
  expect(view.fleet.length).toBe(view.sections.find(s=>s.id==='tower')!.rows.length);
@@ -207,3 +205,28 @@ it('TV contém viagens reais e progresso sem expor motorista, cliente ou tratame
  await expect(writeSettings(actor,{tvSeconds:121})).rejects.toThrow();
 });
 
+
+it('conta a primeira finalização Benner por viagem e dia em Salvador',async()=>{
+ const {dailyBennerFinalizations}=await import('./dashboard');
+ const read=async(day:string)=>(await dailyBennerFinalizations(actor.branchId,day))[0].finalizedTrips;
+ const add=async(reference:string,rows:[string,string][],status='PUBLISHED')=>{
+   const id=randomUUID();
+   await db.$executeRaw`INSERT INTO data_import_batches(id,branch_id,actor_id,filename,extension,file_hash,mode,reference_at,status)
+     VALUES(${id}::uuid,${actor.branchId}::uuid,${actor.id}::uuid,'teste.xlsx','xlsx',${id},'incremental',${new Date(reference)},${status})`;
+   for(const [index,[BB,AD]] of rows.entries()){
+     const payload=JSON.stringify({data:{BB,AD},extra:{}});
+     await db.$executeRaw`INSERT INTO ssa_content(digest,payload) VALUES(ssa_digest(${payload}::jsonb),${payload}::jsonb) ON CONFLICT DO NOTHING`;
+     await db.$executeRaw`INSERT INTO logistics_document_observations(document_id,batch_id,reference_at,state_digest,source_digest,composite_key)
+       VALUES(${ids[index]}::uuid,${id}::uuid,${new Date(reference)},ssa_digest(${payload}::jsonb),ssa_digest(${payload}::jsonb),${String(index)})`;
+   }
+ };
+ expect(await read('2031-01-15')).toBeNull();
+ await add('2031-01-15T02:59:00Z',[['A','Finalizado']]);
+ await add('2031-01-15T03:01:00Z',[['A','Finalizado'],['B','Viagem finalizada'],['B','Finalizado']]);
+ await add('2031-01-15T12:00:00Z',[['B','Finalizado'],['C','Finalizar viagem'],['','Finalizado']]);
+ await add('2031-01-15T18:00:00Z',[['D','Finalizado']],'PREVIEW');
+ await add('2031-01-16T03:00:00Z',[['B','Finalizado']]);
+ expect(await read('2031-01-14')).toBe(1);
+ expect(await read('2031-01-15')).toBe(1);
+ expect(await read('2031-01-16')).toBe(0);
+});

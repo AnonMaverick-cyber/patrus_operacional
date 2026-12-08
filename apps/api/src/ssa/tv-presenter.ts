@@ -35,13 +35,13 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
  });
  const baselines=new Map(input.baselines.map(r=>[r.trip,r]));
  const local=new Map(input.docks.map(r=>[r.trip,r]));
- const unloads=fleet.filter((r:any)=>local.has(r.trip)||['waiting','unloading'].includes(r.statusKey)&&baselines.has(r.trip)).map((r:any)=>{
-   const u=local.get(r.trip),p=baselines.get(r.trip),expected=numeric(u?u.expected:p.initial),confirmed=numeric(u?u.confirmed:p.conciliated);
+ const unloads=fleet.filter((r:any)=>local.has(r.trip)||['transfer','waiting','unloading'].includes(r.statusKey)&&baselines.has(r.trip)).map((r:any)=>{
+   const u=local.get(r.trip),p=baselines.get(r.trip),expected=numeric(p?p.initial:u.expected),confirmed=numeric(p?p.conciliated:u.confirmed);
    return {trip:r.trip,trailer1:r.trailer1,dock:u?.dock||null,status:u?stageLabels[u.status]||u.status:r.status,
-     expected,confirmed,remaining:u?Math.max(0,expected-confirmed):numeric(p.remaining),
-     unknown:u?0:numeric(p.unknown),transferred:u?0:numeric(p.transferred),
-     progress:expected>0?100*confirmed/expected:null,updatedAt:u?.updatedAt||p?.updatedAt||null,
-     source:u?'Conferência registrada':'Conciliação Benner'};
+     expected,confirmed,remaining:Math.max(0,expected-confirmed),
+     unknown:numeric(p?.unknown),transferred:numeric(p?.transferred),
+     progress:expected>0?100*confirmed/expected:null,updatedAt:p?.updatedAt||u?.updatedAt||null,
+     source:p?'Conciliação Benner':'Conferência registrada'};
  });
  const history=input.history.slice().reverse().map(r=>{
    const get=(key:string)=>{const v=Array.isArray(r.metrics)?r.metrics.find((m:any)=>m.key===key)?.value:null;return typeof v==='number'&&Number.isFinite(v)?v:null;};
@@ -60,7 +60,7 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
    {id:'appointments',title:'Agendamentos',scope:'Janelas confirmadas a partir de hoje · sem dados pessoais ou fiscais.',rows:input.appointments.map(r=>({label:r.label,value:r.value,unit:'agendamentos'}))},
    {id:'priorities',title:'Fila de prioridades',scope:'Criticidade homologada · a justificativa acompanha cada viagem.',rows:priorities.map((r:any)=>({label:r.priority+' · '+r.trip,value:r.docs+' documentos · '+r.volumes+' volumes'}))},
    {id:'productivity',title:'Produtividade de hoje',scope:'Dia operacional de Salvador · tempos calculados nas descargas finalizadas no portal.',rows:[
-     {label:'Descargas concluídas',value:production.completed,unit:'registros físicos no portal'},
+     {label:'Carretas finalizadas no Benner',value:production.finalizedTrips??'Sem base do dia',unit:'viagens distintas · primeira referência com finalização'},
      {label:'Volumes conferidos nas descargas concluídas',value:production.volumes,unit:'volumes'},
      {label:'Ritmo de descarga',value:production.activeHours&&production.activeHours>0?Math.round(production.volumes/production.activeHours):durationMissing,unit:production.activeHours&&production.activeHours>0?'volumes/h':''},
      {label:'Tempo médio de descarga',value:production.unloadMinutes??durationMissing,unit:production.unloadMinutes==null?'':'min'},

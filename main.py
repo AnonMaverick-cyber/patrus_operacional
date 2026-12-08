@@ -71,8 +71,8 @@ def prepare(node: Path) -> None:
                     if (f / rel).is_file()), None)
         if cli is None:
             raise RuntimeError("A instalação das dependências requer o npm que acompanha o Node.js 24 LTS.")
-        command = "install" if modules.exists() else "ci"
-        run("Instalando dependências do portal…", cli, command, "--include=dev", "--no-audit", "--no-fund")
+        # Preserve the audited lockfile, including security overrides, on updates too.
+        run("Instalando dependências do portal…", cli, "ci", "--include=dev", "--no-audit", "--no-fund")
 
     run("", ROOT / "scripts/setup.mjs")
     schema = ROOT / "apps/api/prisma/schema.prisma"

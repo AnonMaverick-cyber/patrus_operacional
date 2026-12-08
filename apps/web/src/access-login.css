@@ -1,12 +1,25 @@
 .patrus-access {
+  /* Authentication keeps the white/red identity even with a saved dark workspace theme. */
+  color-scheme: light;
+  --bg: #f9f9f9;
+  --surface: #fff;
+  --soft: #f3f3f3;
+  --text: #242424;
+  --muted: #5f5f5f;
+  --border: #dcdcdc;
+  --control-border: #a0a0a0;
+  --accent-text: #a60029;
+  --accent-soft: #f3f3f3;
+  --danger: #a61934;
+  --danger-soft: #f3f3f3;
+  --focus: #cc0033;
   --access-red: #cc0033;
   --access-dark: #a8002a;
-  --access-paper: #fff7f6;
-  --access-ink: #172033;
-  --access-muted: #536176;
+  --access-paper: #f9f9f9;
+  --access-ink: #242424;
+  --access-muted: #5f5f5f;
   --access-line: #dce2ea;
   --access-yellow: #ffd12e;
-  min-height: 100svh;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -49,7 +62,7 @@
   align-items: end;
   padding: clamp(24px, 4.5vw, 96px);
   color: white;
-  background: linear-gradient(0deg, #300b20fa, #300b2099 32%, transparent 65%),
+  background: linear-gradient(0deg, #300b20fa, #14141499 32%, transparent 65%),
     url('/patrus-terminal-1280.webp') center / cover no-repeat #495460;
 }
 .access-story h2 { margin: 12px 0; color: white; font-size: clamp(36px, 4.3vw, 64px); line-height: 1; letter-spacing: -.055em; }
@@ -73,10 +86,10 @@
 .access-card input:disabled { background: var(--access-paper); }
 .access-card .forgot { display: block; margin: -6px 0 6px auto; min-height: 44px; font-size: 13px; color: var(--access-dark); }
 .access-card .button, .access-secondary { min-height: 46px; width: 100%; justify-content: center; gap: 10px; border-radius: 9px; }
-.access-card .button { background: linear-gradient(110deg, #dc003b, var(--access-red) 55%, var(--access-dark)); color: white; box-shadow: 0 4px 12px #cc003327; }
+.access-card .button { background: linear-gradient(110deg, #dc003b, var(--access-red) 55%, var(--access-dark)); color: white; box-shadow: 0 4px 12px #2f2f2f27; }
 .access-card .button:hover { background: var(--access-dark); }
-.access-secondary { margin-top: 10px; display: flex; align-items: center; border: 1px solid #c8a6af; background: white; color: var(--access-dark); font-weight: 650; cursor: pointer; }
-.access-secondary:hover { background: #fff6f8; }
+.access-secondary { margin-top: 10px; display: flex; align-items: center; border: 1px solid #aeaeae; background: white; color: var(--access-dark); font-weight: 650; cursor: pointer; }
+.access-secondary:hover { background: #f8f8f8; }
 .access-notice { display: flex; align-items: center; gap: 12px; background: var(--access-paper); padding: 12px; margin-top: 18px; border-radius: 8px; color: var(--access-muted); font-size: 12px; line-height: 1.5; }
 .access-notice svg { flex: none; color: var(--access-dark); }
 .access-features { display: flex; justify-content: space-evenly; padding: 18px; background: linear-gradient(105deg, var(--access-dark), var(--access-red)); color: white; }
@@ -107,10 +120,13 @@
   .access-mast { background: white; padding: 12px max(20px,calc((100% - 516px)/2)); }
   .access-mast .access-logo { width: 98px; }
   .access-scene { display: block; background: none; }
-  .access-story { min-height: clamp(136px,25vw,244px); padding: 20px max(24px,calc((100% - 516px)/2)) 42px; background: linear-gradient(0deg,#300b20fa,#300b2099 50%,transparent), url('/patrus-terminal-640.webp') center 55% / cover; }
+  .access-story { min-height: clamp(136px,25vw,244px); padding: 20px max(24px,calc((100% - 516px)/2)) 42px; background: linear-gradient(0deg,#300b20fa,#14141499 50%,transparent), url('/patrus-terminal-640.webp') center 55% / cover; }
   .access-story h2 { font-size: clamp(26px,5vw,42px); margin: 8px 0 0; }
   .access-story p,.access-features { display: none; }
   .access-panel { position: relative; margin: -22px auto 0; padding: 0 clamp(16px,4vw,24px); }
   .access-card { max-width: 580px; padding: clamp(20px,4vw,32px); box-shadow: 0 6px 24px #1720330d; }
   .access-footer { padding-bottom: max(20px,env(safe-area-inset-bottom)); }
 }
+
+.patrus-access input::placeholder { color: #6d6d6d; opacity: 1; }
+.patrus-access .access-card .field > span { color: var(--access-ink); }

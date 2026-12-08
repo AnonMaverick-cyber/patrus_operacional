@@ -2,20 +2,20 @@
 
 ## Transferir a instalação preparada para outro Windows x64
 
-Encerre o portal e o PostgreSQL integrado com Ctrl+C no terminal do servidor. Aguarde o encerramento e verifique que `.local/postgres/postmaster.pid` já desapareceu antes de compactar. Execute **compactar-portal.cmd** para criar o ZIP na pasta acima do projeto. Se preferir compactar manualmente, inclua `.env`, `.env.example`, `.local/postgres`, `.local/apisul-browser`, `storage`, `runtime`, `node_modules`, `apps` (incluindo os dois diretórios `dist` e todas as migrations), `scripts`, os manifestos da raiz e `iniciar-servidor.cmd`. A pasta `.venv` e o PyCharm são dispensáveis. Guarde o arquivo em local de acesso restrito, pois contém o banco e as credenciais.
+Encerre o portal e o PostgreSQL integrado com Ctrl+C no terminal do servidor. Aguarde o encerramento e verifique que `.local/postgres/postmaster.pid` já desapareceu antes de compactar. Execute **node scripts/portable-archive.mjs** para criar o ZIP na pasta acima do projeto. Se preferir compactar manualmente, inclua `.env`, `.env.example`, `.local/postgres`, `.local/apisul-browser`, `storage`, `runtime`, `node_modules`, `apps` (incluindo os dois diretórios `dist` e todas as migrations), `scripts`, os manifestos da raiz. A pasta `.venv` e o PyCharm são dispensáveis. Guarde o arquivo em local de acesso restrito, pois contém o banco e as credenciais.
 
-Extraia a pasta inteira antes de executar **iniciar-servidor.cmd**. Com a cópia preparada, o portal usa os executáveis locais de Node, PostgreSQL e Python. O navegador do coletor Apisul fica em `.local/apisul-browser`. A coleta ao vivo ainda exige acesso ao fornecedor. Evite operar duas cópias independentes da mesma base após a mudança.
+Extraia a pasta inteira antes de executar **node scripts/server.mjs**. Com a cópia preparada, o portal usa os executáveis locais de Node, PostgreSQL e Python. O navegador do coletor Apisul fica em `.local/apisul-browser`. A coleta ao vivo ainda exige acesso ao fornecedor. Evite operar duas cópias independentes da mesma base após a mudança.
 
 ## Computador servidor
 
-Use um computador Windows autorizado, que permaneça ligado durante o expediente. O portal executa diretamente no Windows, sem Docker, usando Node.js 24 LTS e PostgreSQL nativo. O Python não é necessário no servidor se utilizar `iniciar-servidor.cmd`.
+Use um computador Windows autorizado, que permaneça ligado durante o expediente. O portal executa diretamente no Windows, sem Docker, usando Node.js 24 LTS e PostgreSQL nativo. O Python não é necessário no servidor se utilizar `node scripts/server.mjs`.
 
-1. Em uma máquina Windows com acesso autorizado ao registro npm, execute `preparar-servidor.cmd`. Isso instala dependências, gera o cliente Prisma e compila frontend e API.
+1. Em uma máquina Windows com acesso autorizado ao registro npm, execute `npm ci` e depois `npm run prepare:server`. Isso instala dependências, gera o cliente Prisma e compila frontend e API.
 2. Se o servidor corporativo não puder acessar a internet, prepare o projeto em Windows da mesma arquitetura e copie a pasta preparada, incluindo `node_modules`, `apps/api/dist`, `apps/web/dist`, `apps/api/prisma`, `scripts` e as logos. Não copie `.local` com dados de testes nem a `.env` da máquina de preparação.
 3. Disponibilize Node.js no PATH ou a versão portátil em `runtime/node.exe`, conforme permitido pela TI. O projeto não instala serviço do Windows nem altera o sistema operacional automaticamente.
 4. Crie a configuração no destino com `node scripts/setup.mjs`, ou permita que o inicializador a crie. Ela gera credenciais aleatórias próprias para o banco local. Preserve a pasta `.local/postgres` do servidor e `storage` como dados persistentes.
 5. Se a empresa fornecer PostgreSQL existente, use `DATABASE_MODE=external` e a conexão autorizada em `DATABASE_URL`. Nesse modo, o inicializador não tenta abrir outro banco.
-6. Execute `iniciar-servidor.cmd`, `npm.cmd start` ou o `main.py` no PyCharm. No primeiro uso, o próprio terminal solicita nome e e-mail do superadministrador. Nenhuma conta universal é instalada.
+6. Execute `node scripts/server.mjs`, `npm.cmd start` ou o `main.py` no PyCharm. No primeiro uso, o próprio terminal solicita nome e e-mail do superadministrador. Nenhuma conta universal é instalada.
 
 O PostgreSQL incluído para execução local escuta somente em `127.0.0.1`. Os computadores clientes não acessam o banco; comunicam-se com o portal HTTP/HTTPS.
 
@@ -79,7 +79,7 @@ Prepare com `npm.cmd run prepare:server` e ensaie a subida com cópia restaurada
 Para reverter a publicação operacional, retire o tráfego, verifique o backup pré-atualização em uma instância descartável e restaure uma instância separada compatível com a versão anterior. Compare totais, anexos e permissões antes de trocar a conexão. Considere lançamentos feitos desde a atualização e reconcilie-os com a equipe. Veja [backup e recuperação](BACKUP.md).
 
 - Mantenha uma conta técnica autorizada executando o servidor; não use o computador de um operador sujeito a desligamento ou suspensão.
-- Para execução ao iniciar o Windows, a TI pode cadastrar `iniciar-servidor.cmd` no Agendador de Tarefas, com diretório de trabalho na pasta do projeto e política de reinício. O projeto não registra tarefas sem intervenção.
+- Para execução ao iniciar o Windows, a TI pode cadastrar `node scripts/server.mjs` no Agendador de Tarefas, com diretório de trabalho na pasta do projeto e política de reinício. O projeto não registra tarefas sem intervenção.
 - Agende `node scripts/backup.mjs` separadamente, com a mesma conta e configuração. Guarde os arquivos criptografados em destino autorizado separado da máquina principal.
 - Para atualizar: faça backup e teste-o, encerre o servidor, substitua código/compilações e dependências compatíveis e execute novamente. As migrations pendentes são aplicadas no início.
 - Preserve `.env`, `.local/postgres` e `storage`. Não copie dados corporativos para a máquina de desenvolvimento.

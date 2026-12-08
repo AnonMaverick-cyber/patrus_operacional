@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { copyFile, writeFile, rm, mkdir } from 'node:fs/promises';
+import { bennerDirectory, baseWorkbook as reference } from '../../../../scripts/benner-references';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -18,8 +19,6 @@ process.env.STORAGE_PATH = path.join(process.env.PATRUS_TEST_ROOT!, schema);
 const { db } = await import('../db');
 const { uploadDirectory, enqueue, processImport, batchDetail, publishImport, restoreImport, purgeImportFiles } =
   await import('./import-service');
-const fixtureDirectory = path.join(root, '.local', 'fixtures', 'benner');
-const reference = process.env.SSA_REFERENCE_XLSX || path.join(fixtureDirectory, 'base.xlsx');
 const dailySnapshots = [['RESUMO.24.11..xlsx','2026-11-24T07:00:00-03:00',12131,68435],['base 25.11.xlsx','2026-11-25T07:00:00-03:00',11648,65113]] as const;
 let actor: any;
 beforeAll(async () => {
@@ -174,6 +173,32 @@ describe('Importação de documentos SSA', () => {
     await restoreImport(actor, current.id, 'Teste de recuperação');
     expect(await lookup('0002')).toMatchObject({ active: true, missing: false });
     expect((await lookup('0001')).data.AD).toBe('Em Transferência');
+  });
+  it('mantém o total em transferência e confirma os volumes quando o documento avança após a descarga',async()=>{
+    const trip='VOLUME-INICIAL';
+    const cargo=(id:string,status:string,qty:number,viagem=trip)=>columns(id,status,{20:'SSA',30:'SSA',34:qty,53:viagem,57:'FEC - SSA'});
+    const publish=async(rows:any[][],day:number)=>{
+      const batch=await create(rows,'2024-01-0'+day+'T10:00:00Z');
+      expect((await publishImport(actor,batch.id)).status).toBe('PUBLISHED');
+    };
+    const progress=()=>db.$queryRaw`SELECT initial::int,conciliated::int FROM ssa_unload_progress_current
+      WHERE branch_id=${actor.branchId}::uuid AND trip=${trip}`;
+    await publish([cargo('DESC-A','Em Transferência',10),cargo('DESC-B','Em Transferência',20)],1);
+    expect(await progress()).toEqual([{initial:30,conciliated:0}]);
+    const fora=cargo('DESC-A','Aguardando Distribuição',10);
+    fora[30]='Feira de Santana - FEC';
+    await publish([fora,cargo('DESC-B','Aguardando Descarregamento',20)],2);
+    expect(await progress()).toEqual([{initial:30,conciliated:0}]);
+    await publish([cargo('DESC-A','Em Descarregamento',10),cargo('DESC-B','Aguardando Distribuição',20,'VIAGEM-DISTRIBUICAO')],3);
+    expect(await progress()).toEqual([{initial:30,conciliated:20}]);
+    const {pendingUnloadDocuments}=await import('./unload-reconciliation');
+    expect(await pendingUnloadDocuments(actor.branchId,trip)).toEqual([
+      expect.objectContaining({document:'DESC-A',volumes:10,currentBranch:'SSA',status:'Em Descarregamento'}),
+    ]);
+    expect(await pendingUnloadDocuments(randomUUID(),trip)).toEqual([]);
+
+    await publish([cargo('DESC-A','Aguardando Conferência',10),cargo('DESC-B','Em Transferência',20,'OUTRA-VIAGEM')],4);
+    expect(await progress()).toEqual([{initial:30,conciliated:30}]);
   });
   it('reutiliza conteúdo idêntico, respeita a cobertura e mantém a base inicial da descarga',async()=>{
     const cargo=(n:string,status:string,emission:string,trip='HIST-YARD')=>columns(n,status,{
@@ -363,10 +388,10 @@ describe('Importação de documentos SSA', () => {
     expect(collision.stats.conflicts).toBe(1);expect((await publishImport(actor,collision.id)).status).toBe('PREVIEW');
     expect(conflicting.stats.valid).toBe(2);
   });
-  it.skipIf(!dailySnapshots.every(([filename])=>existsSync(path.join(fixtureDirectory,filename))))('importa os arquivos reais de 24 e 25/11, consolida NFs e preserva documentos ausentes',async()=>{
+  it.skipIf(!dailySnapshots.every(([filename])=>existsSync(path.join(bennerDirectory,filename))))('importa os arquivos reais de 24 e 25/11, consolida NFs e preserva documentos ausentes',async()=>{
     let previous:string[]=[];
     for(const [filename,reference,valid,volumes] of dailySnapshots){
-      const file=path.join(uploadDirectory,'real-'+randomUUID());await copyFile(path.join(fixtureDirectory,filename),file);
+      const file=path.join(uploadDirectory,'real-'+randomUUID());await copyFile(path.join(bennerDirectory,filename),file);
       const batch=await enqueue(actor,{path:file,originalname:filename} as any,new Date(reference),'incremental');
       await processImport(batch.id);const preview=await batchDetail(actor.branchId,batch.id);
       expect(preview.status,JSON.stringify(preview.errors)).toBe('PREVIEW');

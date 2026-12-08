@@ -9,7 +9,7 @@
 .import-drop strong {font-size:.94rem;overflow-wrap:anywhere}
 .import-drop>span:last-child,.import-hint,.import-meta {color:var(--muted);font-size:.8rem;line-height:1.5}
 .import-hint,.import-meta {margin:0}
-.import-drop:hover,.import-drop.dragging,.import-drop:focus-within {border-color:var(--brand);background:color-mix(in srgb,var(--brand) 5%,var(--soft))}
+.import-drop:hover,.import-drop.dragging,.import-drop:focus-within {border-color:var(--brand);background:var(--soft)}
 .import-drop:focus-within {outline:2px solid var(--brand);outline-offset:2px}
 .import-drop input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .import-upload-icon {color:var(--brand);display:flex}
@@ -64,3 +64,7 @@
   .import-upload-icon { transition: transform .18s ease; }
   .import-drop:is(.dragging,:focus-within) .import-upload-icon { transform: translateY(-3px); }
 }
+
+.import-progress-ring { color: var(--info); animation: import-progress-turn .9s linear infinite; flex: none; }
+@keyframes import-progress-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .import-progress-ring { animation: none; } }

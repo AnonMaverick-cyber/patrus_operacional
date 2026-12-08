@@ -1,5 +1,6 @@
+import {ChartPanel} from './ChartPanel';
 import type {CSSProperties, ReactNode} from 'react';
-import {AlertTriangle, ArrowUpRight, Box, CalendarClock, ChevronDown, FileText, Layers, Truck} from 'lucide-react';
+import {AlertTriangle, Box, CalendarClock, ChevronDown, FileText, Layers, Truck} from 'lucide-react';
 import {number} from '../api';
 import {dateColumns, offsetDay, planningDays, shortDay, type DateColumn} from './tower-dates';
 import {metricValue, statusIcons, towerMetrics, towerModuleNames, type TowerModule, type TowerSettings} from './TowerVisuals';
@@ -14,28 +15,44 @@ const metricIcons: Record<string,typeof FileText> = {
 
 const deadlineMetrics=['overdue','today','tomorrow'];
 
-export function TowerDeadlines({data,settings,open}:{data:Row;settings:TowerSettings;open:OpenDocuments}) {
- const days=planningDays(data.day);
+export function TowerDeadlines({data,settings,open}:{data?:Row;settings:TowerSettings;open:OpenDocuments}) {
+ const days=planningDays(data?.day||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia'}).format(new Date()));
  const weekendPlanning=days.length===3;
  const visible=[
-  {key:'overdue',label:towerMetrics.overdue.label,value:metricValue('overdue',data.totals),date:''},
+  {key:'overdue',label:towerMetrics.overdue.label,value:data?metricValue('overdue',data.totals):0,date:''},
   ...days.map(({offset,label,date})=>{
    const key=offset===0?'today':offset===1?'tomorrow':'monday';
    return {key,label:weekendPlanning?label+' '+shortDay(date):towerMetrics[key].label,
-    value:data.totals.byDate?.[date]?.docs||0,date};
+    value:data?.totals.byDate?.[date]?.docs||0,date};
   }),
- ].filter(({key,value})=>(weekendPlanning&&key!=='overdue')||(settings.metrics.includes(key)&&(!settings.hideZeroMetrics||value>0)));
+ ].filter(({key,value})=>(weekendPlanning&&key!=='overdue')||(settings.metrics.includes(key)&&(!data||!settings.hideZeroMetrics||value>0)));
  if(!visible.length)return null;
- return <section className="tower-deadline-strip" aria-label="Documentos por urgência">
-  {visible.map(({key,label,value,date:day})=>{
-   const Icon=metricIcons[key]||CalendarClock;
-   return <button type="button" key={key} className={'tower-deadline-card '+key}
-    disabled={!value} aria-label={label+' · '+number(value)+' documentos'} onClick={()=>
-     open(label,key==='overdue'?{bucket:'overdue'}:{sliceFrom:day,sliceTo:day},'docs')}>
-    <span className="tower-deadline-title"><Icon size={17} aria-hidden="true"/>{label}</span>
-    <span className="tower-deadline-count"><strong>{number(value)}</strong>{value>0&&<ArrowUpRight size={17} aria-hidden="true"/>}</span>
-   </button>;
-  })}
+ const peak=Math.max(1,...visible.map(entry=>entry.value));
+ return <section className="tower-due-panel" aria-busy={!data}>
+  <h2>Documentos por prazo</h2>
+  <div className="tower-due-bars">{visible.map(({key,label,value,date:day})=>
+   <button type="button" key={key} disabled={!value} onClick={()=>
+    open(label,key==='overdue'?{bucket:'overdue'}:{sliceFrom:day,sliceTo:day},'docs')}>
+    <span>{label}</span><strong>{data?number(value):'—'}</strong>
+    <i aria-hidden="true"><i style={{width:(100*value/peak)+'%'}}/></i>
+   </button>)}</div>
+ </section>;
+}
+
+export function TowerCriticality({data}:{data?:Row}) {
+ const trips=data?.totals.trips??0;
+ const critical=data?.totals.criticalTrips??0;
+ const percent=trips?Math.round(100*critical/trips):0;
+ return <section className="tower-risk-panel" aria-busy={!data}>
+  <h2>Criticidade das viagens</h2>
+  <div className="tower-risk-body">
+   <div className="tower-risk-ring" style={{'--critical-angle':(trips?360*critical/trips:0)+'deg'} as CSSProperties}>
+    <div><strong>{data?number(trips):'—'}</strong><span>viagens</span></div>
+   </div>
+   <dl><div><dt>Críticas</dt><dd>{data?number(critical):'—'}</dd></div>
+    <div><dt>Sem criticidade</dt><dd>{data?number(trips-critical):'—'}</dd></div></dl>
+  </div>
+  <p>{!data?'Carregando viagens…':trips?percent+'% das viagens da consulta são críticas.':'Nenhuma viagem nesta consulta.'}</p>
  </section>;
 }
 
@@ -81,7 +98,7 @@ function DeadlineChart({data,dates,open}:{data:Row;dates:DateColumn[];open:OpenD
  const step=Math.ceil(max/(2*power))*power;
  const ceiling=2*step;
  const ticks=[ceiling,step,0];
- return <div className="tower-chart">
+ return <ChartPanel className="tower-chart">
   <div className="tower-chart-axis" aria-hidden="true">{ticks.map((value,i)=><span key={i}>{number(value)}</span>)}</div>
   <div className="tower-chart-scroll" tabIndex={0} role="region" aria-label="Gráfico de documentos por vencimento">
    <div className="tower-chart-plot" style={{'--point-count':points.length} as CSSProperties}>
@@ -94,7 +111,7 @@ function DeadlineChart({data,dates,open}:{data:Row;dates:DateColumn[];open:OpenD
     </button>)}
    </div>
   </div>
- </div>;
+ </ChartPanel>;
 }
 
 function DeadlineSummary({data,period,specific,unitLabel,open}:{data:Row;period:string;specific:string[];unitLabel:string;open:OpenDocuments}) {

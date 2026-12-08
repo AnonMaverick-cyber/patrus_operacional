@@ -15,10 +15,12 @@ Em um banco novo, informe seu nome e e-mail corporativo no próprio console do P
 - Banco local: `127.0.0.1:54329`; dados em `.local/postgres`, preservados ao encerrar.
 - Anexos, importações e a captura local do Apisul ficam em `storage`. Os scripts do coletor fazem parte deste projeto.
 
-Para iniciar fora do PyCharm, execute na pasta do projeto:
+Para preparar uma instalação com Node.js 24 e iniciar fora do PyCharm, execute na pasta do projeto:
 
 ```powershell
-python main.py
+npm ci
+npm run prepare:server
+npm start
 ```
 
 Para publicar por um túnel temporário, instale o `cloudflared` e configure `CLOUDFLARE_QUICK_TUNNEL=true` no `.env`. Ao executar `main.py`, o portal abre o túnel, autoriza o endereço HTTPS recebido e o exibe no console. Use esse endereço a cada execução.
@@ -37,17 +39,15 @@ No PowerShell, use `npm.cmd` caso a política do Windows bloqueie `npm.ps1`. O s
 
 Configure `APP_ENV=intranet`, `APP_HOST=auto` e `APP_PORT=3000` no `.env` da máquina de destino. Deixe `APP_URL=` em branco para detectar o IP da máquina ao iniciar. Se a TI fornecer um nome DNS fixo, informe a URL por esse nome. Os demais computadores acessam pelo navegador no endereço exibido no terminal. Consulte o [guia de implantação](docs/IMPLANTACAO.md).
 
-A aplicação também oferece HTTPS nativo com certificado da TI, por `TLS_CERT_PATH` e `TLS_KEY_PATH`. Node.js portátil é aceito em `runtime/node.exe`; Python é opcional para iniciar, pois `iniciar-servidor.cmd` chama o Node diretamente.
+A aplicação também oferece HTTPS nativo com certificado da TI, por `TLS_CERT_PATH` e `TLS_KEY_PATH`. Node.js portátil é aceito em `runtime/node.exe`; Python é opcional para iniciar, pois `node scripts/server.mjs` chama o Node diretamente.
 
 ## Primeiro uso operacional
 
 1. Defina os domínios e as políticas no menu Configurações.
-2. Cadastre as filiais e os motoristas responsáveis.
-3. Em Gestão de Paletes, cadastre os tipos de paletes e confira o estoque físico inicial por ajuste aprovado.
-4. Registre saídas, transferências e devoluções conferidas. Consulte os saldos por motorista e filial e o histórico das movimentações. Os registros de viagens existentes permanecem disponíveis na aba Viagens e devoluções.
-5. Na filial SSA, acesse Operacional para importar a base logística com a data de referência fornecida pela origem. Consulte o [manual operacional](docs/OPERACAO.md) antes da primeira publicação.
+2. Cadastre as filiais e confira os acessos dos usuários.
+3. Na filial SSA, acesse Operacional para importar a base logística com a data de referência fornecida pela origem. Consulte o [manual operacional](docs/OPERACAO.md) antes da primeira publicação.
 
-A senha provisória nunca aparece em relatórios ou auditoria. Sessões usam cookies HttpOnly; não há credenciais nem dados operacionais no localStorage. O localStorage guarda somente a preferência de tema.
+A senha provisória nunca aparece em relatórios ou auditoria. Sessões usam cookies HttpOnly; não há credenciais nem dados operacionais no localStorage. O localStorage guarda preferências de interface, como tema e colunas de Não Embarcados.
 
 ## Validação
 
@@ -60,9 +60,11 @@ npm.cmd run test:e2e
 npm.cmd audit --omit=dev
 ```
 
-Cada comando de teste provisiona PostgreSQL, credenciais, porta e armazenamento descartáveis. Os testes conferem o diretório do banco antes de executar. O E2E abre uma porta local dinâmica e exige que o build esteja disponível. No Windows, o navegador padrão é Edge. Em Linux, instale Chromium pelo Playwright e defina `PLAYWRIGHT_CHANNEL=chromium`. A auditoria axe roda na suíte de navegador e as capturas ficam em `.local/ui-audit/`.
+Cada comando de teste provisiona PostgreSQL, credenciais, porta e armazenamento descartáveis. Os testes conferem o diretório do banco antes de executar. `npm.cmd run test:e2e` compila automaticamente a API e a interface antes de iniciar o E2E numa porta local dinâmica, evitando validar uma compilação antiga. No Windows, o navegador padrão é Edge. Em Linux, instale Chromium pelo Playwright e defina `PLAYWRIGHT_CHANNEL=chromium`. A auditoria axe roda na suíte de navegador e as capturas ficam em `.local/ui-audit/`.
 
-As planilhas privadas usadas nas validações históricas ficam em `.local/fixtures/benner`. Esses casos são opcionais quando as planilhas de referência não estão disponíveis. As planilhas ficam fora do controle de versão.
+Instalações e atualizações do portal usam `npm ci` para preservar as versões auditadas do `package-lock.json`. Para **alterar dependências**, use npm 12.2.3 ou posterior (por exemplo, `npx.cmd npm@12.2.3 install`): npm 11.12.1 pode ignorar os overrides das dependências dos workspaces ao recalcular versões. Os overrides de `glob` e `unzipper` mantêm o ExcelJS 4.4.0 com a cadeia corrigida; os testes verificam escrita/leitura XLSX e exclusões de arquivos.
+
+Os testes históricos do Benner leem as quatro planilhas de referência diretamente da pasta `Downloads` do usuário. Para usar outra pasta, defina `SSA_BENNER_REFERENCE_DIR`. Os caminhos individuais `SSA_REFERENCE_XLSX` (base) e `SSA_CONTROL_REFERENCE_XLSX` (gestão de viagens) têm precedência. Cada teste é opcional quando falta uma referência necessária. O banco isolado e os uploads de teste ficam no diretório temporário do sistema durante a execução.
 
 ## Documentação
 
