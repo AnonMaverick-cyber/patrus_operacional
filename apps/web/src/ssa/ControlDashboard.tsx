@@ -300,7 +300,7 @@ function TrackingOverview({ q, page, setPage, trips }: { trips: Row[]; q: Return
   const soundKey='arrival-sound:'+user.id+':'+user.branchId;
   const arrivals = new Map<string,string>(trips.filter(t=>t.arrivedAt).map(t=>[t.trip,t.arrivedAt]));
   const [showMap, setShowMap] = useState(false);
-  return <section className="panel ops-tracking ct-tracking"><PanelTitle icon={MapPin} title="Rastreamento Apisul"><div className="tracking-actions"><button className="tracking-action" aria-label={showMap ? 'Recolher mapa' : 'Ver mapa das posições'} type="button" aria-expanded={showMap} onClick={() => setShowMap(!showMap)}><MapPin size={15}/>{showMap ? 'Recolher mapa' : 'Ver mapa'}</button><ArrivalSound key={soundKey} storageKey={soundKey} trips={trips}/></div></PanelTitle>
+  return <section id="dashboard-rastreamento" tabIndex={-1} className="panel ops-tracking ct-tracking"><PanelTitle icon={MapPin} title="Rastreamento Apisul"><div className="tracking-actions"><button className="tracking-action" aria-label={showMap ? 'Recolher mapa' : 'Ver mapa das posições'} type="button" aria-expanded={showMap} onClick={() => setShowMap(!showMap)}><MapPin size={15}/>{showMap ? 'Recolher mapa' : 'Ver mapa'}</button><ArrivalSound key={soundKey} storageKey={soundKey} trips={trips}/></div></PanelTitle>
     <Result q={q}>{d => <>
       {d.apisul?.stale && <p className="ops-tracking-stale" role="status"><AlertTriangle size={15}/>{d.apisul.label}{d.apisulLast && ' · Captura válida: ' + stamp(d.apisulLast)}</p>}
       <p className="ops-tracking-count">{number(d.rows.length)} {d.rows.length === 1 ? 'viagem rastreada' : 'viagens rastreadas'}{(d.hasMore || page > 1) && ' · Página ' + page}</p>
@@ -413,7 +413,7 @@ export function ControlDashboard() {
       const priorityFleet = [...fleet].sort((a,b)=>b.score-a.score || String(a.trip).localeCompare(String(b.trip)));
       const priorities = priorityFleet.filter(row => ['P0', 'P1', 'P2'].includes(row.priority)).slice(0, 3);
       const criticalCount = Number(filteredTrips.data?.counts?.critical) || 0;
-      const priorityPanel = <Result q={filteredTrips}>{()=> <section className="panel ops-priorities" aria-label="Prioridades de hoje">
+      const priorityPanel = <Result q={filteredTrips}>{()=> <section id="dashboard-prioridades" tabIndex={-1} className="panel ops-priorities" aria-label="Prioridades de hoje">
         <PanelTitle icon={AlertTriangle} title="Prioridades de hoje"><Link className="ops-critical-count" to={root + 'torre?critical=true' + ('&'+tripParams)}>{number(criticalCount)} {criticalCount === 1 ? 'crítica' : 'críticas'}</Link></PanelTitle>
         <ul className="ops-priority-list">{priorities.map(row => {
           const plates = plateList(row);
@@ -436,7 +436,7 @@ export function ControlDashboard() {
         <Link className="ops-panel-footer" to={root + 'prioridades'}>Ver fila completa<ArrowRight size={15}/></Link>
 
       </section>}</Result>;
-      const tripPanel = <section className="panel ops-trips">
+      const tripPanel = <section id="dashboard-viagens" tabIndex={-1} className="panel ops-trips">
         <PanelTitle icon={Truck} title="Viagens da operação"><Link to={towerPath}>Abrir torre<ArrowRight size={15}/></Link></PanelTitle>
         <div className="ops-extra-filters">
           <span>Base Benner · Última importação</span>
@@ -453,9 +453,15 @@ export function ControlDashboard() {
         <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []} counts={board.counts || {}} days={days} scope={tripParams.toString()}/></>;}}</Result>
       </section>;
       return <>
-        <div className={'ops-freshness' + (d.stale || d.trackingStale ? ' is-stale' : '')}>
-          {d.stale || d.trackingStale ? <AlertTriangle size={17} aria-hidden="true"/> : <Activity size={17} aria-hidden="true"/>}
-          <span><b>{d.stale ? 'Benner desatualizado' : 'Referência Benner'}</b> · {stamp(d.referenceAt)}</span><span><b>{d.trackingStale ? 'Apisul desatualizado' : 'Captura Apisul'}</b> · {stamp(d.lastSync)}</span><Link to={integrationsPath}>Ver integrações<ArrowRight size={15}/></Link>
+        <div className="ops-freshness">
+          {[
+            { label: d.stale ? 'Benner desatualizado' : 'Referência Benner', stale: d.stale, time: d.referenceAt },
+            { label: d.trackingStale ? 'Apisul desatualizado' : 'Captura Apisul', stale: d.trackingStale, time: d.lastSync },
+          ].map(({label, stale, time}) => <span className={'ops-source-status'+(stale?' is-stale':'')} key={label}>
+            {stale ? <AlertTriangle size={15} aria-hidden="true"/> : <Activity size={15} aria-hidden="true"/>}
+            <span><b>{label}</b> · {stamp(time)}</span>
+          </span>)}
+          <Link to={integrationsPath}>Ver integrações<ArrowRight size={15}/></Link>
         </div>
         <section className="ops-summary" aria-label="Planejamento de prazos">
           <div className="ops-metrics">{[
@@ -469,15 +475,19 @@ export function ControlDashboard() {
           ].map(([key, label, Icon]) => { const Symbol = Icon as typeof Package; return <Link key={String(key)} to={get(String(key)).path}><Symbol size={17} aria-hidden="true"/><span>{String(label)} <strong>{number(get(String(key)).value)}</strong></span></Link>; })}
           {days.filter(day => day.offset > 1).map(day => <Link className="ops-monday" key={day.date} to={root + 'documentos?' + new URLSearchParams({ filter: 'open', dueDate: day.date })}><CalendarDays size={17}/><span>{day.label} {shortDay(day.date)} <strong>{number(deadlines.find(row => row.date === day.date)?.value || 0)}</strong></span></Link>)}</div>
         </section>
+        <nav className="ops-section-links" aria-label="Seções do dashboard">
+          <a href="#dashboard-viagens"><Truck size={16} aria-hidden="true"/>Viagens</a>
+          <a href="#dashboard-rastreamento"><MapPin size={16} aria-hidden="true"/>Rastreamento</a>
+          {filteredTrips.data && <a href="#dashboard-prioridades"><AlertTriangle size={16} aria-hidden="true"/>Prioridades</a>}
+        </nav>
         <div className="ops-analytics-grid">
-          <section className="benner-summary" aria-label="Consulta de documentos Benner">
+          <section className="benner-summary" aria-label="Documentos por localização Benner">
             {[
-              { label: 'Documentos na consulta', value: Number(get('open').value), path: get('open').path, Icon: FileText },
               { label: 'Documentos em SSA', value: totals.inSsa, path: root + 'documentos?filter=ssa', Icon: MapPin },
               { label: 'Outras filiais', value: totals.outside, path: root + 'documentos?filter=otherBranch', Icon: Warehouse },
-            ].map(({ label, value, path, Icon }, index) => <Link key={label} to={path}>
+            ].map(({ label, value, path, Icon }) => <Link key={label} to={path}>
               <Icon size={23} aria-hidden="true"/><span>{label}<strong>{number(value)}</strong></span>
-              {index > 0 && <small>{totals.positionTotal ? percent.format(value / totals.positionTotal) : '—'}</small>}
+              <small>{totals.positionTotal ? percent.format(value / totals.positionTotal) : '—'}</small>
             </Link>)}
           </section>
           <section className="panel ops-status"><PanelTitle icon={Activity} title={unit === 'documents' ? 'Documentos por status' : 'Volumes por status'}><div className="ops-segment" aria-label="Unidade dos indicadores"><button type="button" aria-pressed={unit === 'documents'} onClick={() => setUnit('documents')}>Documentos</button><button type="button" aria-pressed={unit === 'volumes'} onClick={() => setUnit('volumes')}>Volumes</button></div></PanelTitle>

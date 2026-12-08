@@ -276,9 +276,10 @@ test('dashboard destaca gráficos no topo e calcula proporções sem perder os d
   });
   await page.goto('/operacional/dashboard');
   const status=page.locator('.ops-status'),location=page.locator('.ops-location');
-  const summary=page.getByRole('region',{name:'Consulta de documentos Benner'});
-  await expect(summary.locator('strong')).toHaveText(['1.000','700','250']);
+  const summary=page.getByRole('region',{name:'Documentos por localização Benner'});
+  await expect(summary.locator('strong')).toHaveText(['700','250']);
   await expect(summary.locator('small')).toHaveText(['70%','25%']);
+  await expect(page.getByRole('region',{name:'Planejamento de prazos'}).getByRole('link',{name:/Documentos em aberto.*1\.000/})).toBeVisible();
   await expect(status.locator('.benner-ring strong')).toHaveText('1.000');
   const distribution=status.getByRole('img',{name:/Distribuição dos .*documentos por status/});
   await expect(distribution).toHaveAttribute('aria-label',/Em conferência: 20 \(2%\)/);
@@ -413,6 +414,13 @@ test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginaç
   await expect(list.getByRole('listitem')).toHaveCount(4);
   for(const width of [320,390,768,1280,1440,1920]){
     await page.setViewportSize({width,height:900});
+    for(const entry of await list.locator('summary').all()){
+      const [route,timing]=await Promise.all([
+        entry.locator('.ops-tracked-route').boundingBox(),
+        entry.locator('.ops-tracked-timing').boundingBox(),
+      ]);
+      expect(timing!.y).toBeGreaterThanOrEqual(route!.y+route!.height);
+    }
     const tripsBox=(await page.locator('.ops-main-grid > .ops-trips').boundingBox())!;
     const trackingBox=(await tracking.boundingBox())!;
     if(width>=1440){
@@ -424,6 +432,14 @@ test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginaç
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await expect(page.getByRole('heading',{name:'Dashboard operacional',exact:true})).toBeVisible();
   }
+  await page.setViewportSize({width:390,height:900});
+  const shortcuts=page.getByRole('navigation',{name:'Seções do dashboard'});
+  for(const [name,target] of [['Viagens','#dashboard-viagens'],['Rastreamento','#dashboard-rastreamento'],['Prioridades','#dashboard-prioridades']]){
+    await shortcuts.getByRole('link',{name,exact:true}).click();
+    await expect(page.locator(target)).toBeFocused();
+    await expect(page.locator(target)).toBeInViewport();
+  }
+  await expect(page.getByRole('region',{name:'Documentos por localização Benner'}).getByRole('link')).toHaveCount(2);
 });
 
 test('login é responsivo e não existe cadastro público', async ({ page }) => {

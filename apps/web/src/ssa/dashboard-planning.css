@@ -31,9 +31,12 @@
 .ops-more a { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 6px; }
 .ops-more a:hover { background: var(--soft); }
 .ops-freshness { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; padding: 10px 14px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
-.ops-freshness > svg { flex: none; }
-.ops-freshness.is-stale { background: var(--warning-soft); border-color: color-mix(in srgb,var(--warning) 35%,var(--border)); color: var(--warning); }
+.ops-source-status { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; padding: 4px 6px; border-radius: 5px; }
+.ops-source-status > svg { flex: none; align-self: center; }
+.ops-source-status.is-stale { background: var(--warning-soft); color: var(--warning); }
 .ops-freshness > a { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 650; color: var(--accent-text); min-height: 24px; }
+.ops-section-links { display: none; }
+.ops-dashboard section[id^="dashboard-"] { scroll-margin-top:var(--header-sticky-offset,7rem); }
 .ops-summary { display: grid; gap: 10px; min-width: 0; }
 .ops-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
 .ops-dashboard .ops-metric { display: flex; align-items: center; gap: 12px; min-height: 92px; padding: 16px 14px; position: relative; overflow: hidden; border-left: 3px solid var(--metric-color,var(--navy)); color: var(--text); }
@@ -139,19 +142,20 @@
 .ops-tracking-stale { display: flex; align-items: start; gap: 6px; padding: 8px; margin: 0 16px 12px; font-size: 12px; color: var(--warning); background: var(--warning-soft); border-radius: 6px; overflow-wrap: anywhere; }
 .ops-tracked-list { list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 8px; }
 .ops-tracked-trip { min-width: 0; border: 1px solid var(--border); border-radius: 8px; }
-.ops-tracked-trip summary { display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; gap: 4px 10px; align-items: center; list-style: none; padding: 12px; }
-.ops-tracked-trip summary > svg:first-child { color: var(--muted); grid-row: 1 / 3; }
-.ops-tracked-route { display: grid; gap: 2px; min-width: 0; }
-.ops-tracked-route > strong { font-size: 13px; }
+.ops-tracked-trip summary { display:grid; grid-template-columns:20px minmax(0,1fr) 17px; gap:5px 8px; align-items:start; list-style:none; padding:12px; }
+.ops-tracked-trip summary > svg:first-child { color:var(--muted); grid-area:1/1; }
+.ops-tracked-route { grid-column:2; display:grid; gap:2px; min-width:0; }
+.ops-tracked-route > strong { font-size:13px; overflow-wrap:anywhere; }
 .ops-tracked-route > span:not(.ops-plates) { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ops-plates { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; }
 .ops-plates > span { display: inline-flex; gap: 4px; }
 .ops-plates > span > span { color: var(--muted); }
 .ops-plates b { font-weight: 650; letter-spacing: .03em; white-space: nowrap; }
-.ops-tracked-timing { display: grid; gap: 2px; font-size: 11px; text-align: right; }
+.ops-tracked-timing { grid-column:2/-1; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; min-width:0; font-size:11px; }
 .ops-tracked-timing strong { font-size: 12px; }
 .ops-tracked-timing small { font-size: 10px; color: var(--muted); }
-.ops-tracked-timing > span { color: var(--muted); }
+.ops-tracked-timing > span { flex-basis:100%; color:var(--muted); overflow-wrap:anywhere; }
+.ops-tracked-chevron { grid-area:1/3; }
 .ops-tracked-meta { grid-column: 2 / -1; color: var(--muted); font-size: 10px; }
 .ops-tracked-warning { grid-column: 2 / -1; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--danger); }
 .ops-tracked-trip[open] .ops-tracked-chevron, .ops-tracked-trip details[open] .ops-tracked-chevron { transform: rotate(180deg); }
@@ -264,10 +268,10 @@
   .ops-heading-actions > .button { flex: 1; min-height: 44px; }
   .ops-heading-actions > .ops-open-tower { display: none; }
   .ops-more summary { width: 44px; height: 44px; }
-  .ops-freshness { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 5px 8px; padding: 10px; font-size: 11px; }
-  .ops-freshness > svg { grid-column: 1; grid-row: 1 / 3; }
-  .ops-freshness > span { grid-column: 2; }
-  .ops-freshness > a { grid-column: 2; margin: 0; justify-self: start; min-height: 32px; }
+  .ops-freshness { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; padding:8px 10px; }
+  .ops-freshness > a { margin:0 6px; justify-self:start; min-height:36px; }
+  .ops-section-links { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .ops-section-links a { display:inline-flex; flex:1 0 auto; justify-content:center; align-items:center; gap:6px; min-height:44px; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:12px; font-weight:700; color:var(--accent-text); }
   .ops-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   .ops-dashboard .ops-metric { padding: 12px 10px; min-height: 100px; gap: 8px; align-items: start; }
   .ops-metric-icon { width: 30px; height: 32px; border-radius: 7px; }
@@ -299,14 +303,9 @@
   .ops-extra-filters select { min-height: 44px; font-size: 16px; }
   .ops-pagination { font-size: 12px; }
   .ops-pagination button { width: 44px; height: 44px; }
-  .ops-tracked-trip summary { grid-template-columns: auto minmax(0,1fr) auto; gap: 6px 8px; }
-  .ops-tracked-route { grid-column: 2; }
   .ops-tracked-route > strong { font-size: 14px; }
   .ops-tracked-route > span:not(.ops-plates), .ops-plates { font-size: 12px; }
-  .ops-tracked-timing { grid-column: 2; text-align: left; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: baseline; }
-  .ops-tracked-timing > span { width: 100%; }
-  .ops-tracked-chevron { grid-column: 3; grid-row: 1 / 4; }
-  .ops-tracked-meta, .ops-tracked-warning { grid-column: 2; font-size: 11px; }
+  .ops-tracked-meta, .ops-tracked-warning { font-size:11px; }
   .ops-tracked-fields { grid-template-columns: minmax(0,1fr); }
   .ops-tracked-fields dt { font-size: 12px; }
   .ops-tracked-fields dd { font-size: 14px; }
@@ -479,9 +478,8 @@
   .ops-distribution { transform-origin: left; animation: ops-bar-in .35s ease-out; }
 }
 
-.benner-summary { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-.benner-summary a { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 9px; background: linear-gradient(110deg,#ac063c,#660531); color: white; }
-.benner-summary a:nth-child(2) { background: linear-gradient(110deg,#92103f,#510421); }
+.benner-summary { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.benner-summary a { min-width:0; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:9px; background:#143e79; color:white; }
 .benner-summary a:last-child { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .benner-summary a > span { display: grid; font-size: 12px; }
 .benner-summary strong { font-size: clamp(18px,2vw,27px); line-height: 1.12; }
@@ -745,8 +743,6 @@
 .ops-dashboard :is(.ops-freshness,.ops-secondary-totals a,.ops-extra-filters label,.ops-segment button,.ops-fleet-filters button,.ops-panel-footer,.ops-deadline-values summary) {
   font-size: var(--ops-caption); font-weight: 650;
 }
-.ops-dashboard .ops-freshness { border-inline-start: 4px solid currentColor; }
-.ops-dashboard .benner-summary a:nth-child(2) { background: linear-gradient(110deg,#1559ab,#143e79); }
 .ops-dashboard .benner-summary a:last-child {
   background: color-mix(in srgb,var(--info) 9%,var(--surface)); border-color: color-mix(in srgb,var(--info) 38%,var(--border));
 }
@@ -905,7 +901,7 @@
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr));
   gap:8px;
-  margin:0 0 12px;
+  margin:0 12px 12px;
 }
 .ops-unloading-sources > div {
   display:flex;
