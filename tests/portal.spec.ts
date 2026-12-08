@@ -145,11 +145,13 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await expect(transferGroup).toHaveAttribute('aria-expanded','false');
  await page.getByLabel('Agrupamento',{exact:true}).selectOption('none');
  await page.getByRole('button',{name:/^Filtros avançados/}).click();
- const advanced=page.getByRole('dialog',{name:'Filtros avançados'});
+ const advanced=page.getByRole('form',{name:'Filtros avançados'});
+ await expect(page.getByRole('dialog',{name:'Filtros avançados'})).toHaveCount(0);
+ await advanced.getByRole('button',{name:'Documentos e prazos',exact:true}).click();
  await advanced.getByLabel('Vencimento inicial').fill(tomorrow);
- await advanced.getByRole('button',{name:'Aplicar intervalo'}).click();
+ await advanced.getByRole('button',{name:'Aplicar filtros'}).click();
  await expect(page).toHaveURL(/dueFrom=/);
- await advanced.getByRole('button',{name:'Concluir'}).click();
+ await page.getByRole('button',{name:/^Filtros avançados/}).click();
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await page.getByRole('button',{name:'Remover Vencimento a partir de'}).click();
  await page.getByRole('button',{name:'Mais ações'}).click();
@@ -892,7 +894,7 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  const stamp=randomUUID().slice(0,8);
  await openReferenceTrips(page,stamp);
  await page.setViewportSize({width:390,height:844});
- await page.getByRole('button',{name:'Gerencial',exact:true}).click();
+ await page.getByRole('button',{name:'Voltar à carteira',exact:true}).click();
  const picker=page.getByRole('combobox',{name:'Selecionar viagem'});
  const navigation=page.getByRole('group',{name:'Navegação entre as viagens desta página'});
  const previousTrip=navigation.getByRole('button',{name:'Viagem anterior'});

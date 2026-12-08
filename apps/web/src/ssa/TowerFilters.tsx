@@ -1,4 +1,4 @@
-import {useState,type ReactNode} from 'react';
+import {useState} from 'react';
 import {Button,Field,Modal} from '../ui';
 import {offsetDay,operationalDay,presets,shortDay,specificDays} from './tower-dates';
 import type {Row} from './common';
@@ -7,45 +7,111 @@ import type {TowerSettings} from './TowerVisuals';
 export type UpdateQuery=(values:Record<string,string>)=>void;
 export const towerUnits=[['docs','Documentos'],['volumes','Volumes'],['cte','CT-es'],['rps','RPS'],['scheduled','Documentos agendados'],['critical','Documentos críticos']];
 export const trackingOptions=[['trackingMonitored','Monitoradas'],['trackingUnconfirmed','A confirmar'],['trackingStale','Desatualizadas'],['manualTracking','Manuais'],['trackingConflict','Divergentes'],['trackingUnavailable','Sem sincronização']];
-const textFields=[['tripOrigin','Filial de origem'],['branch','Filial atual'],['line','Linha de viagem'],['driver','Motorista'],['tractor','Cavalo'],['trailer','Carreta'],['documentNumber','Número do CT-e ou RPS'],['client','Cliente'],['occurrenceText','Ocorrência'],['tripDestination','Filial de destino'],['vehicle','Veículo'],['epp','EPP'],['location','Localização']];
 const selectField=(label:string,value:string,onChange:(value:string)=>void,options:string[][])=>
  <Field label={label}><select value={value} onChange={event=>onChange(event.target.value)}>{options.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></Field>;
 
-type Props={params:URLSearchParams;update:UpdateQuery;data?:Row;transfer:boolean};
+type Props={id:string;params:URLSearchParams;update:UpdateQuery;data?:Row;transfer:boolean};
+const groups=[
+ {id:'trip',label:'Viagem e rota'},
+ {id:'documents',label:'Documentos e prazos'},
+ {id:'tracking',label:'Rastreamento'},
+ {id:'status',label:'Situação'},
+] as const;
+type Group=typeof groups[number]['id'];
+const tripFields=[['tripOrigin','Filial de origem'],['tripDestination','Filial de destino'],['branch','Filial atual'],
+ ['line','Linha de viagem'],['driver','Motorista'],['tractor','Cavalo'],['trailer','Carreta'],['vehicle','Veículo']];
+const documentFields=[['documentNumber','Número do CT-e ou RPS'],['client','Cliente'],['epp','EPP'],['occurrenceText','Ocorrência']];
+const statusFilters=[['emptyOnly','Veículos vazios'],['finalizeOnly','Pendentes de finalização']];
+const contextKeys=new Set(['q','page','pageSize','sort','groupBy','mode','deadlineMode','deadlinePreset','deadlineFrom','deadlineTo','displayDates','horizon']);
 
-export function AdvancedTowerFilters({params,update,data,transfer,children}:Props&{children?:ReactNode}){
- const [due,setDue]=useState(()=>({from:params.get('dueFrom')||'',to:params.get('dueTo')||''}));
- const bound=Boolean(due.from||due.to);
- return <div className="tower-filter-grid">
-  {children}
-  {textFields.map(([key,label])=><Field key={key} label={label}><input maxLength={150} value={params.get(key)||''} onChange={event=>update({[key]:event.target.value})}/></Field>)}
-  <label className="tower-filter-check"><input type="checkbox" checked={params.get('bitrem')==='true'} onChange={event=>update({bitrem:event.target.checked?'true':''})}/>Somente bitrem</label>
-  {selectField('Tipo de documento',params.get('type')||'',v=>update({type:v}),[['','Todos'],['CT-e','CT-e'],['RPS','RPS']])}
-  {selectField('Agendamento',params.get('appointment')||'',v=>update({appointment:v}),[['','Todos'],['confirmed','Confirmado'],['pending','Pendente'],['none','Sem agendamento']])}
-  {selectField('Criticidade',params.get('critical')==='true'?'critical':params.get('priority')||'',v=>update({priority:v==='critical'?'':v,critical:v==='critical'?'true':''}),[['','Todas'],['critical','P0 ou P1'],...['P0','P1','P2','P3','P4'].map(key=>[key,key])])}
-  {selectField('Referência dos prazos',params.get('deadlineMode')||'updated',v=>update({deadlineMode:v}),[['updated','Prazo atualizado'],['original','Prazo original'],['comparison','Comparativo original / atualizado']])}
-  {selectField('Situação do rastreamento',params.get('trackingFilter')||'',v=>update({trackingFilter:v}),[['','Todas'],...trackingOptions])}
-  {selectField('Contar matriz por',params.get('mode')||'docs',v=>update({mode:v}),towerUnits)}
-  {['etaFrom','etaTo'].map((key,index)=><Field key={key} label={index?'Chegada até':'Chegada a partir de'}><input type="date" value={params.get(key)||''} onChange={event=>update({[key]:event.target.value})}/></Field>)}
-  {['kmMin','kmMax'].map((key,index)=><Field key={key} label={index?'Km restantes até':'Km restantes a partir de'}><input type="number" min={0} step="any" value={params.get(key)||''} onChange={e=>{if(e.target.validity.valid)update({[key]:e.target.value});}}/></Field>)}
-  {([['hasOverdue','Com documentos vencidos'],['emptyOnly','Veículos vazios'],['finalizeOnly','Pendentes de finalização']] as const).map(([key,label])=><label className="tower-filter-check" key={key}><input type="checkbox" checked={params.get(key)==='true'} onChange={e=>update({[key]:e.target.checked?'true':''})}/>{label}</label>)}
-  {!transfer&&<fieldset className="tower-filter-statuses"><legend>Status operacionais</legend>
-   {(data?.statusOptions||[]).filter((s:Row)=>s.kind==='status').map((s:Row)=>{
-    const selected=(params.get('statuses')||'').split(',').filter(Boolean),checked=selected.includes(s.key);
-    return <label className="tower-filter-check" key={s.key}><input type="checkbox" checked={checked} onChange={()=>update({
-      statuses:(checked?selected.filter(id=>id!==s.key):[...selected,s.key]).join(','),filter:'',
-      ...(!checked&&s.key==='distribution'?{includeDistributed:'true'}:{}),
-    })}/>{s.label}</label>;
-   })}
-  </fieldset>}
-  <fieldset className="tower-due-filter">
-   <legend>Filtrar documentos por vencimento</legend>
-   <Field label="Vencimento inicial"><input type="date" value={due.from} max={due.to||undefined} onChange={e=>setDue({...due,from:e.target.value})}/></Field>
-   <Field label="Vencimento final"><input type="date" value={due.to} min={due.from||undefined} onChange={e=>setDue({...due,to:e.target.value})}/></Field>
-   <Button variant="secondary" disabled={!bound||Boolean(due.from&&due.to&&due.from>due.to)} onClick={()=>update({dueFrom:due.from,dueTo:due.to,dueDate:'',dueBefore:''})}>Aplicar intervalo</Button>
-   <Button variant="ghost" onClick={()=>{setDue({from:'',to:''});update({dueFrom:'',dueTo:'',dueDate:'',dueBefore:''});}}>Limpar vencimento</Button>
-  </fieldset>
- </div>;
+export function AdvancedTowerFilters({id,params,update,data,transfer}:Props){
+ const [group,setGroup]=useState<Group>('trip');
+ const scope=JSON.stringify([...params].filter(([key])=>!contextKeys.has(key)).sort(([a],[b])=>a.localeCompare(b)));
+ const [draft,setDraft]=useState<{scope:string;values:Record<string,string>}>({scope,values:{}});
+ const edits=draft.scope===scope?draft.values:{};
+ const value=(key:string)=>edits[key]??params.get(key)??'';
+ const change=(patch:Record<string,string>)=>setDraft({scope,values:{...edits,...patch}});
+ const changes=Object.entries(edits)
+  .map(([key,next])=>[key,next.trim()])
+  .filter(([key,next])=>next!==(params.get(key)??''));
+ const pending=changes.length>0;
+ const rangeInverted=(from:string,to:string)=>Boolean(value(from)&&value(to)&&value(from)>value(to));
+ const invalid=rangeInverted('dueFrom','dueTo')?'O vencimento inicial deve ser anterior ou igual ao final.'
+  :rangeInverted('etaFrom','etaTo')?'A data inicial de chegada deve ser anterior ou igual à final.'
+  :value('kmMin')&&value('kmMax')&&Number(value('kmMin'))>Number(value('kmMax'))?'A distância mínima deve ser menor ou igual à máxima.':'';
+ const statuses=(data?.statusOptions||[]).filter((item:Row)=>item.kind==='status');
+ const legacyStatus=value('filter');
+ const selected=value('statuses').split(',').filter(Boolean);
+ if(!transfer&&!selected.length&&statuses.some((item:Row)=>item.key===legacyStatus))selected.push(legacyStatus);
+ const textFields=(fields:string[][])=>fields.map(([key,label])=><Field key={key} label={label}>
+  <input maxLength={150} value={value(key)} onChange={e=>change({[key]:e.target.value})}/>
+ </Field>);
+ const checkbox=(key:string,label:string)=><label key={key} className="tower-filter-check">
+  <input type="checkbox" checked={value(key)==='true'} onChange={e=>change({[key]:e.target.checked?'true':''})}/>{label}
+ </label>;
+ const dateField=(key:string,label:string)=><Field label={label}><input type="date" value={value(key)}
+  onChange={e=>change({[key]:e.target.value})}/></Field>;
+ const distanceField=(key:string,label:string)=><Field label={label}><input type="number" min={0} step="any" inputMode="decimal" value={value(key)}
+  onChange={e=>{if(e.target.validity.valid)change({[key]:e.target.value});}}/></Field>;
+ return <form id={id} className="tower-advanced" aria-label="Filtros avançados" onSubmit={e=>{
+  e.preventDefault();
+  if(!pending||invalid)return;
+  const patch=Object.fromEntries(changes);
+  if('dueFrom' in patch||'dueTo' in patch)Object.assign(patch,{dueDate:'',dueBefore:'',dueAfter:'',dueDates:''});
+  update(patch);
+  setDraft({scope,values:{}});
+ }}>
+  <div className="tower-advanced-groups" role="group" aria-label="Categorias de filtros">
+   {groups.map(item=><button type="button" key={item.id} aria-pressed={group===item.id} onClick={()=>setGroup(item.id)}>{item.label}</button>)}
+  </div>
+  <div className="tower-advanced-fields">
+   {group==='trip'&&<>{textFields(tripFields)}{checkbox('bitrem','Somente bitrem')}</>}
+   {group==='documents'&&<>
+    {textFields(documentFields)}
+    {selectField('Tipo de documento',value('type'),v=>change({type:v}),[['','Todos'],['CT-e','CT-e'],['RPS','RPS']])}
+    {selectField('Agendamento',value('appointment'),v=>change({appointment:v}),[['','Todos'],['confirmed','Confirmado'],['pending','Pendente'],['none','Sem agendamento']])}
+    {dateField('dueFrom','Vencimento inicial')}
+    {dateField('dueTo','Vencimento final')}
+    {checkbox('hasOverdue','Com documentos vencidos')}
+   </>}
+   {group==='tracking'&&<>
+    {textFields([['location','Localização']])}
+    {selectField('Situação do rastreamento',value('trackingFilter'),v=>change({trackingFilter:v}),[['','Todas'],...trackingOptions])}
+    {dateField('etaFrom','Chegada a partir de')}
+    {dateField('etaTo','Chegada até')}
+    {distanceField('kmMin','Distância mínima (km)')}
+    {distanceField('kmMax','Distância máxima (km)')}
+   </>}
+   {group==='status'&&<>
+    {selectField('Criticidade',value('critical')==='true'?'critical':value('priority'),v=>change({priority:v==='critical'?'':v,critical:v==='critical'?'true':''}),
+     [['','Todas'],['critical','P0 ou P1'],...['P0','P1','P2','P3','P4'].map(key=>[key,key])])}
+    {statusFilters.map(([key,label])=>checkbox(key,label))}
+    {!transfer&&<label className="tower-filter-check"><input type="checkbox" checked={value('includeDistributed')==='true'}
+     onChange={e=>change(e.target.checked?{includeDistributed:'true'}:{includeDistributed:'',distributedOrigin:'',
+      statuses:value('statuses').split(',').filter(key=>key!=='distribution').join(','),
+      ...(legacyStatus==='distribution'?{filter:''}:{})})}/>Incluir cargas distribuídas</label>}
+    {!transfer&&value('includeDistributed')==='true'&&<Field label="Origem dos distribuídos">
+     <input list={id+'-origens'} maxLength={120} placeholder="Todas as filiais" value={value('distributedOrigin')==='all'?'':value('distributedOrigin')}
+      onChange={e=>change({distributedOrigin:e.target.value})}/>
+     <datalist id={id+'-origens'}>{(data?.distributedOrigins||[]).map((item:Row)=><option key={item.value} value={item.value}/>)}</datalist>
+    </Field>}
+    {!transfer&&<fieldset className="tower-advanced-statuses"><legend>Status operacionais</legend>
+     {statuses.map((item:Row)=>{
+      const checked=selected.includes(item.key);
+      return <label className="tower-filter-check" key={item.key}><input type="checkbox" checked={checked} onChange={()=>change({
+       statuses:(checked?selected.filter(key=>key!==item.key):[...selected,item.key]).join(','),filter:'',
+       ...(!checked&&item.key==='distribution'?{includeDistributed:'true'}:{}),
+      })}/>{item.label}</label>;
+     })}
+    </fieldset>}
+   </>}
+  </div>
+  <div className="tower-advanced-actions">
+   {invalid&&<p role="alert">{invalid}</p>}
+   {pending&&<Button type="button" variant="ghost" onClick={()=>setDraft({scope,values:{}})}>Descartar alterações</Button>}
+   <Button type="submit" disabled={!pending||Boolean(invalid)}>Aplicar filtros</Button>
+  </div>
+ </form>;
 }
 
 export function TowerDateSettings({params,update,settings,onSettings,onClose,day=operationalDay()}:{

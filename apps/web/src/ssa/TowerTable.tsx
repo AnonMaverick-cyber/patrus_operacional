@@ -1,5 +1,4 @@
 import {ManagementList, ManagementSummary} from './TripManagement';
-import {TripBoard} from './TripBoard';
 import {TripDocumentSignals} from './TripDocumentSignals';
 import {useMediaQuery} from '../layout/useMediaQuery';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
@@ -97,9 +96,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const [tripDetail,showTrip]=useState(''),[selection,select]=useState<Row|null>(null),[collapsedGroups,setCollapsedGroups]=useState<string[]>([]);
  const [drawer,openDrawer]=useState<{query:URLSearchParams;title:string}|null>(null);
  const [search,setSearch]=useState(params.get('q')||'');
- const [tripLayout,setTripLayout]=useState<'management'|'board'|'table'>('management');
+ const [tripLayout,setTripLayout]=useState<'management'|'table'>('management');
  const showManagement=tripLayout==='management'&&settings.mode!=='monitor';
- const showBoard=tripLayout==='board'&&settings.mode!=='monitor';
  const [matrixTab,setMatrixTab]=useState<MatrixTab>('summary');
  const matrixId=useId(),relationId=matrixId+'-relacao',matrixPanel=useRef<HTMLDivElement>(null);
  const selectMatrixTab=(tab:MatrixTab)=>{
@@ -327,7 +325,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    grouped.get(id)!.rows.push(row);
   }
  }
- const advancedCount=Object.keys(filterLabels).filter(key=>!['q','filter','includeDistributed','distributedOrigin'].includes(key)&&params.has(key)).length;
+ const advancedCount=Object.keys(filterLabels).filter(key=>key!=='q'&&key!=='filter'&&params.has(key)).length;
  const chips=Object.entries(filterLabels).filter(([key])=>params.has(key)&&!(transfer&&key==='filter'));
  const applySettings=async(next:TowerSettings,store:boolean)=>{
   const updated=new URLSearchParams(params);
@@ -391,9 +389,13 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     </label>
     <div className="tower-filter-actions">
      <Button type="submit">Buscar</Button>
-     <Button type="button" variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
+     <Button type="button" variant="secondary" aria-expanded={advanced}
+      aria-controls={advanced?matrixId+'-advanced':undefined} onClick={()=>setAdvanced(!advanced)}>
+      <Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}
+     </Button>
     </div>
    </form>
+   {advanced&&<AdvancedTowerFilters id={matrixId+'-advanced'} params={p} update={update} data={d} transfer={transfer}/>}
    {!transfer&&d&&!settings.hiddenModules.includes('status')&&<section className="tower-filter-stages" aria-label="Situação das viagens">
     <h3>Situação das viagens</h3>
     <TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>
@@ -459,24 +461,22 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     {data.reconciliation.snapshotAt&&' · Última captura válida: '+stamp(data.reconciliation.snapshotAt)}
    </p>}
    <div className="tower-matrix-head">
-    <div><h2>{showManagement?'Carteira de viagens':showBoard?'Quadro por etapa':'Relação de viagens'}</h2><span>{data.items.length===data.total?number(data.total)+' viagens':number(data.items.length)+' de '+number(data.total)+' viagens'} · {dayLabel(data.day)}</span></div>
+    <div><h2>{showManagement?'Carteira de viagens':'Relação de viagens'}</h2><span>{data.items.length===data.total?number(data.total)+' viagens':number(data.items.length)+' de '+number(data.total)+' viagens'} · {dayLabel(data.day)}</span></div>
     {settings.mode!=='monitor'&&<div className="tower-matrix-tools">
-     {(showManagement||showBoard)&&<Field label="Ordenar viagens"><select value={p.get('sort')||settings.sort} onChange={e=>update({sort:e.target.value,page:''})}>
+     {showManagement&&<Field label="Ordenar viagens"><select value={p.get('sort')||settings.sort} onChange={e=>update({sort:e.target.value,page:''})}>
       {!['priority','status','trip','eta','-docs'].includes(p.get('sort')||settings.sort)&&<option value={p.get('sort')||settings.sort}>Ordenação atual</option>}
       <option value="priority">Prioridade</option><option value="status">Etapa</option><option value="trip">Número da viagem</option><option value="eta">Previsão de chegada</option><option value="-docs">Mais documentos</option>
      </select></Field>}
-     <div className="trip-view-switch" role="group" aria-label="Formato dos resultados">
-     <button type="button" aria-pressed={showManagement} onClick={()=>setTripLayout('management')}><FileText size={15}/>Gerencial</button>
-     <button type="button" aria-pressed={showBoard} onClick={()=>setTripLayout('board')}><LayoutList size={15}/>Por etapa</button>
-     <button type="button" aria-pressed={tripLayout==='table'} onClick={()=>setTripLayout('table')}><Table2 size={15}/>Tabela</button>
-    </div></div>}
-    {!showManagement&&!showBoard&&settings.mode!=='monitor'&&<div className="tower-matrix-tools">
-     <Field label="Agrupamento"><select value={settings.groupBy} onChange={e=>{settingsPatch({groupBy:e.target.value as TowerSettings['groupBy']});update({page:''});}}>{towerGroupOptions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
-     <Button variant="secondary" onClick={()=>setDatesOpen(true)}><CalendarDays size={14}/>Colunas de datas</Button>
+     {!showManagement&&<>
+      <Field label="Agrupamento"><select value={settings.groupBy} onChange={e=>{settingsPatch({groupBy:e.target.value as TowerSettings['groupBy']});update({page:''});}}>{towerGroupOptions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
+      <Button variant="secondary" onClick={()=>setDatesOpen(true)}><CalendarDays size={14}/>Colunas de datas</Button>
+     </>}
+     <Button type="button" variant="secondary" onClick={()=>setTripLayout(showManagement?'table':'management')}>
+      {showManagement?<><Table2 size={15}/>Tabela</>:<><FileText size={15}/>Voltar à carteira</>}
+     </Button>
     </div>}
    </div>
-   {showManagement?<ManagementList rows={data.items} openTrip={showTrip} openDocuments={(row,label,slice)=>openDocuments(label,slice,'docs',row)}/>:showBoard?<TripBoard rows={data.items} statuses={data.statusOptions} openTrip={showTrip}
-    openDocs={row=>openDocuments('Documentos',{},'docs',row)}/>:<>
+   {showManagement?<ManagementList rows={data.items} openTrip={showTrip} openDocuments={(row,label,slice)=>openDocuments(label,slice,'docs',row)}/>:<>
    <div className="tower-matrix-tabs" role="tablist" aria-label="Colunas da relação de viagens">
     {matrixTabs.map(({id,label,icon:Icon},index)=><button key={id} type="button" role="tab" id={matrixId+'-'+id}
      aria-selected={matrixTab===id} aria-controls={matrixId+'-panel'} tabIndex={matrixTab===id?0:-1}
@@ -499,15 +499,6 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    <Pager total={data.total} page={data.page} size={data.pageSize} set={page=>update({page:String(page)})}/>
    <a className="tower-back-top" href="#portal-main">Voltar ao topo e aos filtros</a>
   </section>}</Result>}
-  {advanced&&<div className="op-drawer tower-filter-drawer"><Modal title="Filtros avançados" onClose={()=>setAdvanced(false)}>
-   <AdvancedTowerFilters params={p} update={update} data={d} transfer={transfer}>
-    {!transfer&&<label className="tower-filter-check"><input type="checkbox" checked={p.get('includeDistributed')==='true'}
-     onChange={e=>update(e.target.checked?{includeDistributed:'true'}:{includeDistributed:'',distributedOrigin:'',statuses:selectedStatuses.filter(id=>id!=='distribution').join(',')})}/>Incluir cargas distribuídas para a unidade</label>}
-    {p.get('includeDistributed')==='true'&&!transfer&&<Field label="Origem dos distribuídos"><select value={p.get('distributedOrigin')||'all'} onChange={e=>update({distributedOrigin:e.target.value})}>
-     <option value="all">Todas as filiais</option>{(d?.distributedOrigins||[]).map((item:Row)=><option key={item.value}>{item.value}</option>)}</select></Field>}
-   </AdvancedTowerFilters>
-   <div className="tower-drawer-footer"><Button onClick={()=>setAdvanced(false)}>Concluir</Button></div>
-  </Modal></div>}
   {datesOpen&&<TowerDateSettings params={p} update={update} settings={settings} onSettings={patch=>{settingsPatch(patch);selectMatrixTab('deadlines');}} onClose={()=>setDatesOpen(false)} day={d?.day}/>}
   {customize&&<TowerCustomization settings={settings} columns={columns} statuses={d?.statusOptions||[]} busy={saving}
    onClose={()=>setCustomize(false)} onApply={(next,store)=>void applySettings(next,store)}/>}

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type CSSProperties} from 'react';
 import {ArrowUpRight, ChevronLeft, ChevronRight, Flag, MapPin} from 'lucide-react';
 import {number} from '../api';
 import {ArrivalCell, LocationCell, StatusBadge} from './TowerVisuals';
@@ -54,13 +54,18 @@ export function ManagementList({rows, openTrip, openDocuments}:ListProps) {
         </div>}
       </div>
       <ul>{rows.map(row=><li key={row.trip}><button aria-pressed={row.trip===current.trip} onClick={()=>setChosen(row.trip)}>
-        <strong>{row.trip}</strong>{row.priority&&<b className={'ct-priority '+row.priority}>{row.priority}</b>}
+        <strong>{row.trip}</strong>{row.priority&&<b className="mg-priority" data-priority={row.priority}>{row.priority}</b>}
         <span>{row.line || [row.origin,row.destination].filter(Boolean).join(' → ') || 'Rota não informada'}</span>
-        <span className="mg-queue-stage"><i aria-hidden="true" style={{background:row.statusColor}}/>{row.status || 'Sem status'}</span>
+        <span className="mg-queue-stage" style={{'--trip-stage-color':row.statusColor||'var(--muted)'} as CSSProperties}>
+          <i aria-hidden="true"/>{row.status || 'Sem status'}
+        </span>
       </button></li>)}</ul>
     </section>
     <article className="mg-file" aria-label={'Ficha da viagem '+current.trip}>
-      <header><h3>Viagem {current.trip}</h3><StatusBadge row={current} compact/></header>
+      <header><h3>Viagem {current.trip}</h3><div className="mg-file-badges">
+        <StatusBadge row={current} compact/>
+        {current.priority&&<b className="mg-priority" data-priority={current.priority}>Prioridade {current.priority}</b>}
+      </div></header>
       <div className="mg-route"><MapPin size={18}/><div><small>Rota</small><strong>{current.line || [current.origin,current.destination].filter(Boolean).join(' → ') || 'Não informada'}</strong></div></div>
       <dl><div><dt>Motorista</dt><dd>{current.driver || 'Não informado'}</dd></div>
         <div><dt>Placa do cavalo</dt><dd>{current.tractor || 'Não informada'}</dd></div>

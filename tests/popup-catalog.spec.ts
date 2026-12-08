@@ -4,7 +4,7 @@ for(const [route,button] of [
  ['/branches','Cadastrar filial'],['/users','Cadastrar usuário'],
  ['/operacional/apisul','Registrar posição'],
  ['/operacional/agendamentos','Novo agendamento'],['/operacional/produtividade','Configurar metas'],
- ['/operacional/torre','Filtros avançados'],['/operacional/torre','Colunas de datas'],
+ ['/operacional/torre','Colunas de datas'],
 ])test('pop-up preenchido: '+button,async({page})=>{
  const account=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT+'/account.json','utf8'));
  await page.goto('/');await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);await page.getByLabel('Senha',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Entrar no portal'}).click();await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();

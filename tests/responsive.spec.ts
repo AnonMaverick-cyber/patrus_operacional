@@ -36,13 +36,39 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
       await search.getByRole('button',{name:'Buscar',exact:true}).click();
       await expect(page).toHaveURL(/q=TESTE-SEM-RESULTADO/);
       await page.getByRole('button',{name:'Limpar filtros'}).click();
-      await results.getByRole('button',{name:'Por etapa',exact:true}).click();
-      await expect(page.getByRole('heading',{name:'Quadro por etapa'})).toBeVisible();
-      await results.getByRole('button',{name:'Gerencial',exact:true}).click();
+      await page.goto('/operacional/torre?dueDate=2026-11-30&filter=waiting');
+      const advancedButton=page.getByRole('button',{name:/^Filtros avançados/});
+      await advancedButton.click();
+      const advanced=page.getByRole('form',{name:'Filtros avançados'});
+      await advanced.getByRole('button',{name:'Situação',exact:true}).click();
+      await expect(advanced.getByRole('checkbox',{name:'Aguardando descarregamento',exact:true})).toBeChecked();
+      await advanced.getByRole('button',{name:'Viagem e rota',exact:true}).click();
+      await advanced.getByLabel('Motorista',{exact:true}).fill('TESTE-SEM-RESULTADO');
+      await advanced.getByRole('button',{name:'Documentos e prazos',exact:true}).click();
+      await advanced.getByLabel('Vencimento inicial').fill('2026-11-29');
+      await advanced.getByLabel('Vencimento inicial').fill('');
+      await advanced.getByRole('button',{name:'Rastreamento',exact:true}).click();
+      await advanced.getByLabel('Distância mínima (km)').fill('10');
+      await advanced.getByLabel('Distância máxima (km)').fill('9');
+      await expect(advanced.getByRole('alert')).toContainText('A distância mínima');
+      await expect(advanced.getByRole('button',{name:'Aplicar filtros'})).toBeDisabled();
+      await advanced.getByLabel('Distância máxima (km)').fill('');
+      await expect(page).not.toHaveURL(/driver=|kmMin=/);
+      await advanced.getByRole('button',{name:'Aplicar filtros'}).click();
+      await expect(page).toHaveURL(/driver=TESTE-SEM-RESULTADO.*kmMin=10/);
+      await expect(page).toHaveURL(/dueDate=2026-11-30/);
+      await expect(advanced).toBeVisible();
+      await expect(page.getByRole('dialog',{name:'Filtros avançados'})).toHaveCount(0);
+      await expect.poll(()=>advanced.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+      await advancedButton.click();
+      await page.getByRole('button',{name:'Limpar filtros'}).click();
+      await results.getByRole('button',{name:'Tabela',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Relação de viagens'})).toBeVisible();
+      await results.getByRole('button',{name:'Voltar à carteira',exact:true}).click();
       const sort=await results.getByLabel('Ordenar viagens').boundingBox();
-      const formats=await results.getByRole('group',{name:'Formato dos resultados'}).boundingBox();
+      const tableButton=await results.getByRole('button',{name:'Tabela',exact:true}).boundingBox();
       expect(sort?.width ?? 0).toBeGreaterThan(200);
-      expect(formats?.y ?? 0).toBeGreaterThanOrEqual((sort?.y ?? 0)+(sort?.height ?? 0));
+      expect(tableButton?.y ?? 0).toBeGreaterThanOrEqual((sort?.y ?? 0)+(sort?.height ?? 0));
     }
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
