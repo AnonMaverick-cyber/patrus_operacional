@@ -13,6 +13,7 @@ const {db,transaction}=await import('../db');
 const {publishPositions}=await import('../tracking');
 const {trips,documents,tripDetail}=await import('./queries');
 const {dashboard}=await import('./dashboard');
+const {TowerController}=await import('./controller');
 const {tracking}=await import('./tracking-service');
 const {bahiaDay}=await import('./deadlines');
 const {dateOffset}=await import('./tower-domain');
@@ -72,6 +73,16 @@ it('includes distributed cargo from all origins by default and groups by current
  expect(cpq.items).toHaveLength(1);
  expect(cpq.items[0]).toMatchObject({trip:'H',statusKey:'distribution',tractor:null,driver:null,trailer1:'PZZ9386',docs:2,volumes:1009,reconciliation:null});
  expect(cpq.totals.docs).toBe(2);expect(cpq.totals.volumes).toBe(1009);
+});
+it('inclui no dashboard apenas os distribuídos da FEC destinados a SSA',async()=>{
+ const data=await new TowerController().dashboardTrips({actor:{...actor,branch:{code:'SSA'}}});
+ expect(data.items.filter(row=>row.statusKey==='distribution').map(row=>row.trip)).toEqual(['G']);
+ expect(data.items.some(row=>row.statusKey==='transfer')).toBe(true);
+ expect(data.statusSummary.find(row=>row.key==='distribution')).toMatchObject({count:1,docs:1,volumes:944});
+ const tripQuery=new URLSearchParams({includeDistributed:'true',distributedOrigin:'FEC',statuses:'distribution',trip:'G'});
+ const detail=await documents(actor.branchId,{tripQuery:tripQuery.toString(),filter:'open',status:'Distribuído',dueDate:dateOffset(day,1)});
+ expect(detail.total).toBe(1);
+ expect(detail.items[0]).toMatchObject({number:'distributed-1',trip:'G',volumes:944});
 });
 it('filtra múltiplos status e aplica criticidade independentemente',async()=>{
  const r=await trips(actor.branchId,{statuses:'transfer,waiting'});expect(r.total).toBe(2);expect(r.items.map(x=>x.trip).sort()).toEqual(['A','B']);expect(r.counts.transfer+r.counts.waiting).toBe(r.total);

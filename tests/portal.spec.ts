@@ -410,6 +410,58 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await expect(page.locator('.ops-ranking .benner-ring').first()).toHaveCSS('animation-name','none');
 });
 
+test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',async({page})=>{
+ const day='2026-12-08';
+ const states=[
+   {key:'transfer',label:'Em transferência',color:'#2563EB',count:1},
+   {key:'unloading',label:'Em descarregamento',color:'#EA580C',count:1},
+   {key:'distribution',label:'Distribuído',color:'#16A34A',count:1},
+ ];
+ const rows=states.map((stage,index)=>({trip:['EM-TRANSFERENCIA','EM-DESCARGA','DIST-FEC'][index],
+   statusKey:stage.key,status:stage.label,line:'FEC -> SSA',priority:'P2',docs:25,volumes:1200,byDate:{[day]:{docs:25}}}));
+ await page.route('**/api/ssa/dashboard',async route=>{
+   const response=await route.fetch();
+   await route.fulfill({response,json:{...await response.json(),day}});
+ });
+ await page.route('**/api/ssa/dashboard/trips?*',route=>route.fulfill({json:{items:rows,statusSummary:states,statusOptions:states,counts:{all:3}}}));
+ await page.goto('/operacional/dashboard');
+ const board=page.getByRole('region',{name:'Viagens da operação'});
+ const planning=board.getByRole('region',{name:'Programação FEC para SSA'});
+ await expect(planning.locator('dd')).toHaveText(['1','25','1.200']);
+ const towerLink=page.getByRole('link',{name:'Distribuído 1',exact:true});
+ const towerQuery=new URL((await towerLink.getAttribute('href'))!,'http://localhost').searchParams;
+ expect(Object.fromEntries(towerQuery)).toMatchObject({statuses:'distribution',includeDistributed:'true',distributedOrigin:'FEC',importScope:'latest'});
+ await board.getByRole('button',{name:'Modo blocos',exact:true}).click();
+ const list=board.getByRole('list',{name:'Blocos de viagens'});
+ const headers=list.locator('.ops-block-header');
+ await expect(headers).toHaveCount(3);
+ for(const [index,background] of ['rgb(37, 99, 235)','rgb(0, 134, 75)','rgb(22, 163, 74)'].entries()){
+   await expect(headers.nth(index)).toHaveCSS('background-color',background);
+ }
+ await page.setViewportSize({width:320,height:780});
+ const filter=planning.getByRole('button',{name:'Filtrar distribuídos',exact:true});
+ await filter.click();
+ await expect(filter).toHaveAttribute('aria-pressed','true');
+ await expect(headers).toHaveCount(1);
+ await expect(headers.first()).toContainText('Aguardando início da transferência');
+ await page.getByLabel('Status do prazo original').selectOption('today');
+ await expect(filter).toHaveAttribute('aria-pressed','true');
+ await expect(headers).toHaveCount(1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ const [request]=await Promise.all([
+   page.waitForRequest(req=>new URL(req.url()).searchParams.get('status')==='Distribuído'),
+   list.getByRole('button',{name:/Ver 25 documentos da viagem/}).click(),
+ ]);
+ const params=new URL(request.url()).searchParams;
+ expect(params.get('dueDate')).toBe(day);
+ expect(Object.fromEntries(new URLSearchParams(params.get('tripQuery')!))).toMatchObject({
+   trip:'DIST-FEC',statuses:'distribution',distributedOrigin:'FEC',includeDistributed:'true',reportDeadline:'today',
+ });
+ await page.getByRole('dialog',{name:'Documentos em aberto'}).getByRole('button',{name:'Fechar janela'}).click();
+ await filter.click();
+ await expect(headers).toHaveCount(3);
+});
+
 test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
   const location='Rua Haeckel Ben-Hur Salvador, Contagem/MG/Brasil, via marginal sentido norte';
   const rows=Array.from({length:4},(_,index)=>({

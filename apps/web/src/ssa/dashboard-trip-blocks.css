@@ -14,7 +14,6 @@
   --block-teal: light-dark(#087b6d, #76e2cc);
   --block-rose: light-dark(#b41343, #ffabc4);
   --block-amber: light-dark(#815004, #ffda8c);
-  --block-stage-light: color-mix(in srgb, var(--trip-color) 36%, white);
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -27,8 +26,8 @@
   padding: 12px var(--block-inset) 16px;
   border-radius: 11px 11px 0 0;
   border-top: 3px solid var(--trip-color);
-  background: linear-gradient(112deg, #122039 28%, color-mix(in srgb, #142139 66%, var(--trip-color)));
-  color: white;
+  background: var(--trip-color);
+  color: var(--block-stage-ink);
   overflow-wrap: anywhere;
 }
 
@@ -41,13 +40,13 @@
 }
 
 .ops-block-header .ops-trip-state {
-  background: rgb(6 15 32 / .30);
-  color: var(--block-stage-light);
+  background: transparent;
+  color: inherit;
   border-color: color-mix(in srgb, currentColor 40%, transparent);
   font-size: .75rem;
   font-weight: 660;
 }
-.ops-block-header .ops-trip-state > i { background: var(--block-stage-light); }
+.ops-block-header .ops-trip-state > i { background: currentColor; }
 .ops-block-header .ops-priority { border-color: transparent; font-size: .75rem; }
 .ops-block-header .ops-priority.P0 { background: #ffb4cb; color: #750825; }
 .ops-block-header .ops-priority.P1 { background: #ffc18d; color: #663006; }
@@ -59,13 +58,12 @@
   min-height: 36px;
   align-items: center;
   gap: 6px;
-  color: white;
+  color: inherit;
   font-weight: 750;
   text-decoration: none;
 }
 .ops-block-header h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.ops-block-header h3 svg { flex: none; color: var(--block-stage-light); }
-.ops-block-header h3 a:focus-visible { outline-color: white; }
+.ops-block-header h3 svg { flex: none; }
 
 .ops-block-route, .ops-block-stops {
   display: flex;
@@ -77,9 +75,8 @@
 .ops-block-stops > span:not(.ops-block-route-line) {
   min-width: 0;
   padding: 4px 8px;
-  border: 1px solid rgb(255 255 255 / .22);
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   border-radius: 6px;
-  background: rgb(255 255 255 / .08);
   font-size: .875rem;
   font-weight: 720;
 }
@@ -89,12 +86,11 @@
   flex: none;
   align-items: center;
   gap: 2px;
-  color: var(--block-stage-light);
 }
 .ops-block-route-line::before { content: ''; flex: 1; border-top: 1px dashed currentColor; }
 .ops-block-line-label, .ops-block-distance { font-size: .8125rem; }
-.ops-block-distance { display: inline-flex; align-items: center; gap: 5px; color: #e5efff; }
-.ops-block-distance svg { flex: none; color: var(--block-stage-light); }
+.ops-block-distance { display: inline-flex; align-items: center; gap: 5px; }
+.ops-block-distance svg { flex: none; }
 
 .ops-block-body { display: grid; gap: 12px; padding: 12px var(--block-inset); }
 .ops-block-vehicle { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
@@ -222,7 +218,7 @@ button.ops-block-date .ops-block-date-count { padding-inline-end: 17px; }
 .ops-fleet-filters .ops-blocks-switch[data-active=true] { border-color: var(--brand-action); background: var(--brand-action); color: white; }
 
 .ops-block-card :is(a,button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ops-block-card .ops-block-header a:focus-visible { outline-color: white; }
+.ops-block-card .ops-block-header a:focus-visible { outline-color: currentColor; }
 .ops-block-card:focus-within { border-color: var(--block-blue); }
 
 @media (pointer: coarse) {

@@ -76,6 +76,43 @@
 .ops-stage-legend a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; }
 .ops-stage-legend i { height: 8px; width: 8px; border-radius: 50%; flex: none; }
 .ops-stage-legend b { margin-left: 2px; font-variant-numeric: tabular-nums; }
+.ops-distributed-planning {
+  display: grid;
+  gap: 10px;
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--trip-color);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--trip-color) 6%, var(--surface));
+}
+.ops-distributed-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.ops-distributed-heading h3 { margin: 0; color: var(--text); font-size: 15px; }
+.ops-distributed-heading h3 span { display: inline-block; margin-inline-start: 4px; color: var(--muted); font-weight: 550; }
+.ops-distributed-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.ops-distributed-heading button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 12px/1.35 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+.ops-distributed-heading button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-soft); border-color: currentColor; }
+.ops-distributed-heading button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ops-distributed-planning dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0; }
+.ops-distributed-planning dl > div { padding: 4px 8px; border-inline-start: 1px solid var(--border); }
+.ops-distributed-planning dt { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.ops-distributed-planning dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) {
+  .ops-distributed-heading button { min-height: 44px; }
+}
 .ops-fleet-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px 12px; }
 .ops-search { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; padding: 0 10px; min-width: 0; border: 1px solid var(--control-border,var(--border)); border-radius: 7px; background: var(--soft); color: var(--muted); }
 .ops-search input { background: transparent; padding: 8px 0; min-height: 36px; width: 100%; min-width: 0; font: inherit; font-size: 12px; color: var(--text); border: 0; border-radius: 0; box-shadow: none; }

@@ -22,8 +22,20 @@ import './dashboard-trip-blocks.css';
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 const colors = ['var(--red)', 'var(--orange)', 'var(--info)', '#0891B2', '#7C3AED', '#15803D', '#BE185D', '#475569', '#A16207', '#0F766E', '#4F46E5', '#9A3412'];
 const priorityLabels: Record<string, string> = { P0: 'Crítica', P1: 'Alta', P2: 'Atenção', P3: 'Normal', P4: 'Baixa' };
-function tripStageColor(stage?: Row) {
-  return stage?.key === 'unloading' ? '#00864B' : stage?.color || 'var(--muted)';
+function tripStageColor(stage?: Row, key = stage?.key) {
+  if (key === 'unloading') return '#00864B';
+  if (stage?.color) return stage.color;
+  if (key === 'transfer') return '#2563EB';
+  return key === 'distribution' ? '#16A34A' : '#64748B';
+}
+
+function stageTextColor(hex: string) {
+  const [red, green, blue] = [1, 3, 5].map(offset => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.179 ? '#000000' : '#ffffff';
 }
 
 const trackingScopes: Record<string, string> = { destination: 'Destino final', next_stop: 'Próxima parada', unknown: 'Destino a confirmar' };
@@ -161,12 +173,24 @@ function BranchLocations({ rows, totals }: { rows: Row[]; totals: ReturnType<typ
     <Link className="ops-panel-footer" to={root + 'armazem'}>Consultar presença física<ArrowRight size={15}/></Link>
   </section>;
 }
+function tripDocumentsQuery(row: Row, scope: string) {
+  const source = new URLSearchParams(scope);
+  source.set('trip', row.trip);
+  if (row.statusKey === 'distribution') source.set('statuses', 'distribution');
+  const params = new URLSearchParams({ tripQuery: source.toString(), filter: 'open' });
+  if (row.statusKey === 'distribution') params.set('status', 'Distribuído');
+  return params;
+}
+
 function TripDetails({ row, scope }: { row: Row; scope: string }) {
+  const documentsQuery = row.statusKey === 'distribution'
+    ? tripDocumentsQuery(row, scope).toString()
+    : 'trip=' + encodeURIComponent(row.trip) + (scope ? '&' + scope : '');
   return <dl className="ops-trip-details fleet-more">
     <div><dt>Carretas</dt><dd>{plateList(row).join(' / ') || 'Não informadas'}</dd></div>
     <div><dt>Cavalo</dt><dd>{row.tractor || 'Não informado'}</dd></div>
     <div><dt>Volumes</dt><dd>{number(row.volumes)}</dd></div>
-    <div><dt>Documentos</dt><dd><Link to={root + 'documentos?trip=' + encodeURIComponent(row.trip) + (scope ? '&'+scope : '')}>{number(row.docs)}</Link></dd></div>
+    <div><dt>Documentos</dt><dd><Link to={root + 'documentos?' + documentsQuery}>{number(row.docs)}</Link></dd></div>
     <div><dt>Localização</dt><dd><LocationCell row={row}/></dd></div>
     <div><dt>Previsão</dt><dd><ArrivalCell row={row}/></dd></div>
     {row.statusKey === 'transfer' && <div><dt>Km até SSA</dt><dd><FinalDistanceCell row={row}/></dd></div>}
@@ -190,7 +214,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
   scope: string;
 }) {
   const line = row.line || 'Linha não informada';
-  const stops = String(line).split(/\s*→\s*/);
+  const stops = String(line).split(/\s*(?:→|->)\s*/);
   const hasRoute = stops.length === 2 && stops.every(Boolean);
   const metrics = [
     { label: 'Documentos', value: row.docs, icon: FileText, tone: 'documents' },
@@ -199,7 +223,8 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
       open: row.criticalDocs > 0 ? () => onOpenDocuments('Documentos prioritários (P0 e P1)', { measureFilter: 'critical' }) : undefined },
   ];
 
-  return <li className="ops-block-card" style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}>
+  const stageColor = tripStageColor(stage, row.statusKey);
+  return <li className="ops-block-card" style={{ '--trip-color': stageColor, '--block-stage-ink': stageTextColor(stageColor) } as CSSProperties}>
     <header className="ops-block-header">
       <div className="ops-block-status">
         <span className="ops-trip-state"><i aria-hidden="true"/>{stage?.label || row.status || 'Sem posição'}</span>
@@ -216,6 +241,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
         {row.statusKey === 'transfer' && <span className="ops-block-distance"><MapPin size={14} aria-hidden="true"/>
           {Number.isFinite(distance) ? number(distance) + ' km' : 'Distância indisponível'}
         </span>}
+        {row.statusKey === 'distribution' && <span className="ops-block-line-label">{row.arrivalLabel || 'Aguardando início da transferência'}</span>}
       </div>
     </header>
     <div className="ops-block-body">
@@ -255,7 +281,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
   </li>;
 }
 
-function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onToggleBlocks }: {
+function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onToggleBlocks, filter, onFilter }: {
   scope: string;
   rows: Row[];
   statuses: Row[];
@@ -263,9 +289,11 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   counts: Record<string, number>;
   blocks: boolean;
   onToggleBlocks: () => void;
+  filter: string;
+  onFilter: (value: string) => void;
 }) {
   const mobile = useMediaQuery('(max-width: 720px)');
-  const [search, setSearch] = useState(''), [filter, setFilter] = useState('all'), [showFilters, setShowFilters] = useState(false);
+  const [search, setSearch] = useState(''), [showFilters, setShowFilters] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const term = search.trim().toLocaleLowerCase('pt-BR');
@@ -291,21 +319,23 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const tripTotal = (row: Row) => days.reduce((sum, day) => sum + Number(row.byDate?.[day.date]?.docs || 0), 0);
   const periodTotal = dailyTotals.reduce((sum, count) => sum + count, 0);
   const grandTotal = visible.reduce((sum,row) => sum + Number(row.docs || 0), 0);
-  const choose = (value: string) => { setFilter(value); setExpanded(null); };
+  const distributed = rows.filter(row => row.statusKey === 'distribution');
+  const distributedDocs = distributed.reduce((total, row) => total + Number(row.docs || 0), 0);
+  const distributedVolumes = distributed.reduce((total, row) => total + Number(row.volumes || 0), 0);
+  const choose = (value: string) => { onFilter(value); setExpanded(null); };
   const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
   const openTripDocuments = (row: Row, title: string, filter: Record<string, string>) => {
-    const source=new URLSearchParams(scope);
-    source.set('trip',row.trip);
-    const params=new URLSearchParams({tripQuery:source.toString(),filter:'open',...filter});
+    const params=tripDocumentsQuery(row, scope);
+    for (const [key, value] of Object.entries(filter)) params.set(key, value);
     setDocuments({label:row.trip+' · '+title,query:params.toString()});
   };
   const signals = (row: Row, group?: SignalGroup) => <TripDocumentSignals row={row} group={group}
     open={(title, filter) => openTripDocuments(row, title, filter)}/>;
   const openDate = (row: Row, day: PlanningDay) => {
     const label = 'Viagem ' + row.trip + ' · ' + dayLabel(day.date);
-    const params = new URLSearchParams(scope);
-    params.set('trip', row.trip);
+    const params = row.statusKey === 'distribution' ? tripDocumentsQuery(row, scope) : new URLSearchParams(scope);
+    if (row.statusKey !== 'distribution') params.set('trip', row.trip);
     params.set('filter', 'open');
     params.set('dueDate', day.date);
     setDocuments({ label, query: params.toString() });
@@ -321,6 +351,20 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
+    <section className="ops-distributed-planning" aria-label="Programação FEC para SSA"
+      style={{ '--trip-color': tripStageColor(statuses.find(status => status.key === 'distribution'), 'distribution') } as CSSProperties}>
+      <div className="ops-distributed-heading">
+        <div><h3>Distribuído <span>FEC → SSA</span></h3><p>Aguardando início da transferência</p></div>
+        <button type="button" aria-pressed={filter === 'distribution'} onClick={() => choose(filter === 'distribution' ? 'all' : 'distribution')}>
+          <ListFilter size={15} aria-hidden="true"/>Filtrar distribuídos
+        </button>
+      </div>
+      <dl>
+        <div><dt>Viagens</dt><dd>{number(distributed.length)}</dd></div>
+        <div><dt>Documentos</dt><dd>{number(distributedDocs)}</dd></div>
+        <div><dt>Volumes</dt><dd>{number(distributedVolumes)}</dd></div>
+      </dl>
+    </section>
     <div className="ops-fleet-tools">
       <div className="ops-search"><Search size={16} aria-hidden="true"/>
         <input ref={searchInput} type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa" value={search} onChange={event => setSearch(event.target.value)}/>
@@ -459,9 +503,13 @@ export function ControlDashboard() {
   const [deadlineList,setDeadlineList]=useState<DocumentSelection|null>(null);
   const [reportDeadline,setReportDeadline]=useState('');
   const [showTripBlocks, setShowTripBlocks] = useState(false);
+  const [tripFilter, setTripFilter] = useState('all');
   const tripParams=new URLSearchParams({importScope:'latest'});
   if(reportDeadline)tripParams.set('reportDeadline',reportDeadline);
-  const towerPath=root+'torre?'+tripParams;
+  const planningScope = new URLSearchParams(tripParams);
+  planningScope.set('includeDistributed', 'true');
+  planningScope.set('distributedOrigin', 'FEC');
+  const towerPath=root+'torre?'+planningScope;
   const filteredTrips=useRead('dashboard/trips?'+tripParams);
   const [trackingPage, setTrackingPage] = useState(1);
   const tracking = useRead<Row>(trackingPage === 1 ? 'tracking' : 'tracking?page=' + trackingPage);
@@ -518,9 +566,9 @@ export function ControlDashboard() {
       });
       const days = planningDays(d.day), fleet: Row[] = filteredTrips.data?.items || [];
 
-      const priorityFleet = [...fleet].sort((a,b)=>b.score-a.score || String(a.trip).localeCompare(String(b.trip)));
+      const priorityFleet = fleet.filter(row => row.statusKey !== 'distribution').sort((a,b)=>b.score-a.score || String(a.trip).localeCompare(String(b.trip)));
       const priorities = priorityFleet.filter(row => ['P0', 'P1', 'P2'].includes(row.priority)).slice(0, 3);
-      const criticalCount = Number(filteredTrips.data?.counts?.critical) || 0;
+      const criticalCount = priorityFleet.filter(row => ['P0', 'P1'].includes(row.priority)).length;
       const priorityPanel = <Result q={filteredTrips}>{()=> <section id="dashboard-prioridades" tabIndex={-1} className="panel ops-priorities" aria-label="Prioridades de hoje">
         <PanelTitle icon={AlertTriangle} title="Prioridades de hoje"><Link className="ops-critical-count" to={root + 'torre?critical=true' + ('&'+tripParams)}>{number(criticalCount)} {criticalCount === 1 ? 'crítica' : 'críticas'}</Link></PanelTitle>
         <ul className="ops-priority-list">{priorities.map(row => {
@@ -548,7 +596,10 @@ export function ControlDashboard() {
         <PanelTitle icon={Truck} title="Viagens da operação"><Link to={towerPath}>Abrir torre<ArrowRight size={15}/></Link></PanelTitle>
         <div className="ops-extra-filters">
           <span>Base Benner · Última importação</span>
-          <label>Status do prazo original<select value={reportDeadline} onChange={e=>setReportDeadline(e.target.value)}><option value="">Todos os prazos</option><option value="current">Vencendo hoje ou a vencer</option><option value="today">Vencendo hoje</option><option value="tomorrow">A vencer no próximo dia</option><option value="later">A vencer após amanhã</option><option value="overdue">Vencido ou sem previsão original</option></select></label>
+          <label>Status do prazo original<select value={reportDeadline} onChange={e=>{
+            setReportDeadline(e.target.value);
+            setTripFilter(current => current === 'distribution' ? current : 'all');
+          }}><option value="">Todos os prazos</option><option value="current">Vencendo hoje ou a vencer</option><option value="today">Vencendo hoje</option><option value="tomorrow">A vencer no próximo dia</option><option value="later">A vencer após amanhã</option><option value="overdue">Vencido ou sem previsão original</option></select></label>
         </div>
         <Result q={filteredTrips} loadingVariant="table">{board=>{
           const stages:Row[]=(board.statusSummary || []).filter((stage:Row)=>stage.count>0);
@@ -557,9 +608,9 @@ export function ControlDashboard() {
             <div><dt>Descarregamento informado pelo Benner<small>No recorte da consulta</small></dt><dd>{board.bennerPublication?number(board.unloadingSources.bennerTrips.length):'—'}</dd></div>
             <div><dt>Descargas iniciadas no portal<small>Em andamento ou pausadas em SSA</small></dt><dd>{number(board.unloadingSources.portalTrips.length)}</dd></div>
           </dl>}
-          {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + ('&'+tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
+          {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + '&' + (stage.key === 'distribution' ? planningScope : tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
         <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []}
-          counts={board.counts || {}} days={days} scope={tripParams.toString()} blocks={showTripBlocks}
+          counts={board.counts || {}} days={days} scope={planningScope.toString()} blocks={showTripBlocks} filter={tripFilter} onFilter={setTripFilter}
           onToggleBlocks={() => setShowTripBlocks(current => !current)}/></>;}}</Result>
       </section>;
       return <>
