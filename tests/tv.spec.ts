@@ -24,7 +24,13 @@ test.beforeEach(async({page})=>{
  await page.goto('/');await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);await page.getByLabel('Senha',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Entrar no portal'}).click();
  await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
 });
-const panel=async(page:Page,title:string)=>{await page.mouse.move(4,4);await page.getByRole('navigation',{name:'Painéis de TV'}).getByRole('button',{name:title,exact:true}).click();await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();};
+const panel=async(page:Page,title:string)=>{
+ await page.mouse.move(4,4);
+ const picker=page.getByLabel('Painel em exibição');
+ if(await picker.isVisible())await picker.selectOption({label:title});
+ else await page.getByRole('navigation',{name:'Painéis de TV'}).getByRole('button',{name:title,exact:true}).click();
+ await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible();
+};
 
 test('Tela de TV abre direto no cabeçalho do desktop e do celular', async ({page}) => {
  for (const width of [1440, 360]) {
@@ -47,12 +53,16 @@ test('TV usa todas as viagens reais importadas e mantém os totais do dashboard'
  const batch=await response.json();await expect.poll(async()=>(await(await page.request.get('/api/ssa/imports/'+batch.id)).json()).status).toBe('PREVIEW');
  expect((await page.request.post('/api/ssa/imports/'+batch.id+'/publish',{headers,data:{}})).ok()).toBe(true);
  const tv=await(await page.request.get('/api/ssa/tv')).json(),dashboard=await(await page.request.get('/api/ssa/dashboard')).json();
- expect(tv.fleet).toHaveLength(18);expect(tv.fleet.map((r:any)=>r.trip).sort()).toEqual(dashboard.fleet.tableItems.map((r:any)=>r.trip).sort());
+ const importedTrips=rows.map(row=>row[53]);
+ const fleetTrips=tv.fleet.map((row:{trip:string})=>row.trip);
+ expect(fleetTrips).toEqual(expect.arrayContaining(importedTrips));
+ expect(fleetTrips).toHaveLength(before.fleet.tableItems.length+importedTrips.length);
+ expect(fleetTrips.sort()).toEqual(dashboard.fleet.tableItems.map((r:any)=>r.trip).sort());
  expect(tv.metrics.find((m:any)=>m.key==='open').value).toBe(previousDocs+18);expect(dashboard.metrics.find((m:any)=>m.key==='volumes').value).toBe(previousVolumes+171);
  expect(JSON.stringify(tv)).not.toContain('Pessoa não exposta na TV');
  await page.goto('/operacional/tv');await page.getByRole('button',{name:'Pausar rotação',exact:true}).click();await panel(page,'Torre de controle');
  const seen=new Set<string>();for(let i=0;i<10;i++){const table=page.getByRole('table',{name:'Viagens da operação'});for(const text of await table.locator('tbody tr td:first-child').allTextContents())seen.add(text.replace('A definir','').trim());const last=await page.getByRole('main').getByText(/Página \d+ de \d+/).textContent();const numbers=last!.match(/\d+/g)!;if(numbers[0]===numbers[1])break;await page.getByRole('button',{name:'Próximo painel',exact:true}).click();}
- expect(seen.size).toBe(18);
+ expect([...seen]).toEqual(expect.arrayContaining(importedTrips));
  await page.goto('/operacional/configuracoes');const config=page.locator('.tv-settings');await config.getByLabel('Duração de Resumo geral',{exact:true}).fill('25');await config.getByRole('button',{name:'Descer Resumo geral',exact:true}).click();await config.getByRole('button',{name:'Salvar configuração da TV',exact:true}).click();
  await expect.poll(async()=>(await(await page.request.get('/api/ssa/tv')).json()).panelSeconds.summary).toBe(25);
  expect((await(await page.request.get('/api/ssa/tv')).json()).sections[0].id).toBe('tower');

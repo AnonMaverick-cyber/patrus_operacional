@@ -68,5 +68,6 @@ test('acompanha saídas de SSA e abre documentos no mesmo painel em tela móvel'
   await test.info().attach('saidas-ssa-desktop', {body: await page.screenshot({fullPage: true}), contentType: 'image/png'});
   await page.getByRole('link', {name: 'Chegando a SSA', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Mercadorias em transferência', exact: true})).toBeVisible();
-  await expect(page.getByRole('button', {name: 'ENTRADA-TESTE', exact: true}).first()).toBeVisible();
+  await page.getByRole('button', {name: 'Por etapa', exact: true}).click();
+  await expect(page.getByRole('button', {name: 'Abrir viagem ENTRADA-TESTE', exact: true}).first()).toBeVisible();
 });

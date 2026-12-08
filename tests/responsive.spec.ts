@@ -19,16 +19,30 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     await page.goto('/operacional/torre');
-    await expect(page.locator('main h1')).toContainText('Torre de Controle');
+    await expect(page.getByRole('heading',{level:1,name:'Torre de controle'})).toBeVisible();
     if(width===390){
       const more=page.getByRole('button',{name:'Mais ações'});
       await more.click();
       await expect(page.getByRole('button',{name:'Personalizar visualização'})).toBeVisible();
       await more.click();
+      await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
       const relationLink=page.getByRole('link',{name:'Ir para a relação de viagens'});
       await relationLink.click();
-      await expect(page.getByRole('region',{name:'Relação operacional de viagens'})).toBeFocused();
-      await expect(page.getByText('Indicadores e análises',{exact:true})).toBeVisible();
+      const results=page.getByRole('region',{name:'Relação operacional de viagens'});
+      await expect(results).toBeFocused();
+      const search=page.getByRole('search',{name:'Buscar na Torre'});
+      await expect(search.getByRole('button',{name:'Buscar',exact:true})).toBeVisible();
+      await search.getByRole('searchbox').fill('TESTE-SEM-RESULTADO');
+      await search.getByRole('button',{name:'Buscar',exact:true}).click();
+      await expect(page).toHaveURL(/q=TESTE-SEM-RESULTADO/);
+      await page.getByRole('button',{name:'Limpar filtros'}).click();
+      await results.getByRole('button',{name:'Por etapa',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Quadro por etapa'})).toBeVisible();
+      await results.getByRole('button',{name:'Gerencial',exact:true}).click();
+      const sort=await results.getByLabel('Ordenar viagens').boundingBox();
+      const formats=await results.getByRole('group',{name:'Formato dos resultados'}).boundingBox();
+      expect(sort?.width ?? 0).toBeGreaterThan(200);
+      expect(formats?.y ?? 0).toBeGreaterThanOrEqual((sort?.y ?? 0)+(sort?.height ?? 0));
     }
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
@@ -43,6 +57,8 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
     await page.screenshot({ path: `.local/responsive/torre-${width}x${height}.png` });
   }
 
+  await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
+  await page.getByText('Período e contagem',{exact:true}).click();
   await page.getByLabel('Horizonte de prazos').selectOption('next3');
   await expect(page).toHaveURL(/deadlinePreset=next3/);
   await page.getByLabel('Horizonte de prazos').selectOption('all');
@@ -51,7 +67,7 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   const routes = [
     'branches', 'users', 'settings', 'audit', 'notifications',
     'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
-    'operacional/dashboard', 'operacional/torre', 'operacional/descargas', 'operacional/docas',
+    'operacional/dashboard', 'operacional/torre',
     'operacional/armazem', 'operacional/documentos', 'operacional/prioridades',
     'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',
     'operacional/relatorios', 'operacional/historico', 'operacional/importacoes',

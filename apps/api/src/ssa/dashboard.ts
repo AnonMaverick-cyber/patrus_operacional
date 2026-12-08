@@ -19,23 +19,19 @@ export async function dashboard(branch:string,includeDistributed=false,requestSe
    ?sql`(SELECT count(*)::int FROM facts WHERE missing OR historical_only) AS ${Prisma.raw('"'+k+'"')}`
    :sql`count(*) FILTER (WHERE ${filters[k]})::int AS ${Prisma.raw('"'+k+'"')}`);
  const sums=Object.keys(volumeLabels).map(k=>sql`coalesce(sum(volumes) FILTER (WHERE ${filters[k]}),0)::float8 AS ${Prisma.raw('"v_'+k+'"')}`);
- const [[vals],[source],fleet,distributedFleet,groups,[docks],appointments,settings,last,history,shifts,[discrepancy]]=await Promise.all([
+ const [[vals],[source],fleet,distributedFleet,groups,appointments,settings,last,history,shifts]=await Promise.all([
    db.$queryRaw<any[]>(sql`${prefix} SELECT ${Prisma.join([...counts,...sums])},coalesce(sum(volumes),0)::float8 AS all_volumes FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only`),
    db.$queryRaw<any[]>`SELECT reference_at AS "referenceAt",published_at AS "updatedAt" FROM data_import_batches WHERE branch_id=${branch}::uuid AND status='PUBLISHED' AND mode<>'historical' ORDER BY reference_at DESC,published_at DESC LIMIT 1`,
     trips(branch,includeDistributed?{includeDistributed:'true',distributedOrigin:'all'}:{},true,settingsForRequest),
     trips(branch,{pageSize:1,includeDistributed:'true',distributedOrigin:'all',statuses:'distribution'},false,settingsForRequest),
    db.$queryRaw<any[]>(sql`${prefix} SELECT branch,status,bucket,count(*)::int n,sum(volumes)::float8 volumes,grouping(branch,status,bucket) g FROM facts WHERE NOT delivered AND NOT missing AND NOT historical_only GROUP BY GROUPING SETS ((branch),(status),(bucket)) ORDER BY n DESC`),
-   db.$queryRaw<any[]>`SELECT count(*) FILTER(WHERE u.trip IS NULL AND r.id IS NULL AND d.status='available')::int free,count(*) FILTER(WHERE u.trip IS NOT NULL)::int occupied FROM ssa_docks d LEFT JOIN ssa_unloading u ON u.dock_id=d.id AND u.status<>'released' LEFT JOIN ssa_dock_reservations r ON r.dock_id=d.id AND r.ended_at IS NULL WHERE d.branch_id=${branch}::uuid`,
    db.$queryRaw<any[]>`SELECT to_char(window_start AT TIME ZONE 'America/Bahia','YYYY-MM-DD') AS label,count(*)::int value FROM ssa_appointments WHERE branch_id=${branch}::uuid AND status='confirmed' GROUP BY 1 ORDER BY 1`,
     settingsForRequest,
    db.trackingRun.findFirst({where:{branchId:branch,source:'APISUL',status:'SUCCESS'},orderBy:{capturedAt:'desc'}}),
    db.$queryRaw<any[]>`SELECT day::text AS day,payload->'metrics' metrics FROM ssa_daily_snapshots WHERE branch_id=${branch}::uuid ORDER BY day DESC LIMIT 30`,
    db.$queryRaw<any[]>`SELECT CASE WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<6 THEN 'Madrugada' WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<12 THEN 'Manhã' WHEN extract(hour from finished_at AT TIME ZONE 'America/Bahia')<18 THEN 'Tarde' ELSE 'Noite' END AS label,count(*)::int value,round(avg(extract(epoch from finished_at-started_at)-pause_seconds)/60)::int unload,round(avg(extract(epoch from started_at-arrived_at))/60)::int yard FROM ssa_unloading WHERE branch_id=${branch}::uuid AND finished_at IS NOT NULL GROUP BY 1 ORDER BY 1`,
-   db.$queryRaw<any[]>`SELECT coalesce(sum(quantity),0)::int n FROM ssa_discrepancies WHERE branch_id=${branch}::uuid AND kind IN ('missing','damage','excess')`,
  ]);
  const metrics=[...measures(docLabels,'documentos',vals,'documentos'),{key:'volumes',label:'Total de volumes',value:vals.all_volumes,unit:'volumes',path:root+'documentos?filter=open'},...measures(volumeLabels,'volumes',vals,'armazem','v_'),...measures(tripLabels,'viagens',fleet.counts,'torre').map(m=>({...m,key:'trip_'+m.key})),
- ...['free','occupied'].map(k=>({key:k,label:k==='free'?'Docas disponíveis':'Docas ocupadas',value:docks[k],unit:'docas',path:root+'docas?filter='+k})),
- {key:'discrepancies',label:'Volumes registrados em divergências',value:discrepancy.n,unit:'volumes',path:root+'descargas'},
  {key:'appointments',label:'Agendamentos confirmados',value:appointments.reduce((s,r)=>s+r.value,0),unit:'agendamentos',path:root+'agendamentos?status=confirmed'}];
  const series=(key:string)=>history.slice().reverse().map(row=>({label:row.day,value:row.metrics.find((m:any)=>m.key===key)?.value??0,path:root+'historico?day='+row.day}));
  const buckets:Record<string,string>={overdue:'Vencidos',d0:'Hoje',d1:'Amanhã',none:'Sem prazo',other:'Após o horizonte'};

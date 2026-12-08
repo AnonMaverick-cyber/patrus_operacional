@@ -110,6 +110,22 @@
   color:var(--text); background:transparent; cursor:pointer;
 }
 .tower-switch button[aria-pressed=true] { background:#ad0034; color:white; }
+.tower-switch button[aria-pressed=false]:hover { background:var(--soft); }
+@container (max-width: 520px) {
+  .tower-redesign .tower-switch { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); justify-self:stretch; }
+  .tower-switch button { justify-content:center; min-height:42px; padding:8px 6px; }
+  .tower-switch button svg { flex:none; }
+}
+@media (max-width: 720px) {
+  .tower-redesign .tower-matrix-head .tower-matrix-tools { display:grid; grid-template-columns:minmax(0,1fr); width:100%; }
+  .tower-redesign .tower-matrix-tools .field { width:100%; min-width:0; }
+  .tower-redesign .tower-matrix-tools select { width:100%; }
+  .tower-redesign .trip-view-switch { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .tower-redesign .trip-view-switch button { justify-content:center; min-height:40px; padding-inline:4px; }
+}
+@media (max-width: 380px) {
+  .tower-redesign .trip-view-switch button svg { display:none; }
+}
 .tower-dashboard-pair { display:grid; grid-template-columns: minmax(0,.95fr) minmax(0,1.05fr); gap:12px; }
 .tower-dashboard-pair > :only-child { grid-column:1/-1; }
 .tower-risk-panel,.tower-due-panel,.tower-fleet-panel {
@@ -139,3 +155,19 @@
 .tower-fleet-panel .tower-kpi-icon { color:var(--accent-text); background:var(--accent-soft); }
 .tower-fleet-panel .tower-kpi strong { display:block; font-size:21px; }
 @container(max-width:570px){ .tower-dashboard-pair {grid-template-columns:minmax(0,1fr)} }
+
+.tower-unloading-sources {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));
+  gap:1px;
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow:hidden;
+  background:var(--border);
+}
+.tower-unloading-sources > div { padding:14px 16px; background:var(--surface); font-size:13px; }
+.tower-unloading-sources h2 { margin:0; font-size:15px; }
+.tower-unloading-sources p { margin:4px 0 8px; color:var(--muted); }
+.tower-unloading-sources strong { font-size:23px; color:var(--accent-text); font-variant-numeric:tabular-nums; }
+.tower-unloading-sources summary { width:fit-content; margin-top:6px; color:var(--accent-text); cursor:pointer; }
+.tower-unloading-sources ul { max-height:200px; overflow:auto; margin:8px 0 0; padding-inline-start:20px; }

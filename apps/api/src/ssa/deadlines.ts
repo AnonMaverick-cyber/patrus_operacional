@@ -72,12 +72,19 @@ export const filters:Record<string,Prisma.Sql> = {
   inTreatment:sql`treatment IS NOT NULL AND treatment<>'resolved'`,resolved:sql`treatment='resolved'`,
   discrepancy:sql`EXISTS(SELECT 1 FROM ssa_manifest m JOIN ssa_discrepancies x USING(branch_id,trip) WHERE m.document_id=facts.id)`,
 };
-export function conditions(q:any) {
+export function latestBennerPublication(branch:Prisma.Sql) {
+  return sql`SELECT id,reference_at,published_at FROM data_import_batches
+    WHERE branch_id=${branch} AND status='PUBLISHED' AND mode<>'historical'
+    ORDER BY reference_at DESC,published_at DESC NULLS LAST,id DESC LIMIT 1`;
+}
+
+export function conditions(q:any,publicationId?:string|null) {
   const and:Prisma.Sql[]=[];
   if(q.importScope==='latest'){
-    and.push(sql`id IN (SELECT document_id FROM logistics_document_observations WHERE NOT missing AND batch_id=(
-      SELECT id FROM data_import_batches WHERE branch_id=facts.branch_id AND status='PUBLISHED' AND mode<>'historical'
-      ORDER BY reference_at DESC,published_at DESC,id DESC LIMIT 1))`);
+    const batch=publicationId===undefined
+      ?sql`(SELECT id FROM (${latestBennerPublication(sql`facts.branch_id`)}) latest)`
+      :sql`${publicationId}::uuid`;
+    and.push(sql`id IN (SELECT document_id FROM logistics_document_observations WHERE NOT missing AND batch_id=${batch})`);
   }
   if(q.reportDeadline){
     // The workbook's Prazo column uses the original delivery forecast (Benner W).

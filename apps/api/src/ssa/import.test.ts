@@ -551,3 +551,49 @@ it.skipIf(!deliverySnapshot)('confere e publica a extração de entrega de 27/11
   expect(preview.stats).toMatchObject({ valid: 11845, volumes: 64577, totalRows: 1, invalid: 0, conflicts: 0 });
   expect((await publishImport(actor, batch.id)).status).toBe('PUBLISHED');
 }, 180000);
+
+it('substitui o lote operacional da Torre e mantém a descarga física separada', async () => {
+  const {trips,documents,tripDetail}=await import('./queries');
+  const route={57:'FEC - SSA'};
+  const first=await create([
+    columns('TORRE-A','Em Descarregamento',{...route,53:'TORRE-A'}),
+    columns('TORRE-B','Em Descarregamento',{...route,53:'TORRE-B'}),
+    columns('TORRE-B-ANTIGO','Em Descarregamento',{...route,53:'TORRE-B'}),
+  ],'2030-01-01T12:00:00Z');
+  expect((await publishImport(actor,first.id)).status).toBe('PUBLISHED');
+
+  const query={importScope:'latest',q:'TORRE-',sort:'trip'};
+  const read=()=>trips(actor.branchId,query);
+  const initial=await read();
+  expect(initial.bennerPublication?.id).toBe(first.id);
+  expect(initial.unloadingSources?.bennerTrips).toEqual(['TORRE-A','TORRE-B']);
+  const existingPortalTrips=initial.unloadingSources?.portalTrips??[];
+
+  const next=await create([columns('TORRE-B','Em Descarregamento',{...route,53:'TORRE-B'})],'2030-01-02T12:00:00Z');
+  expect(next.status).toBe('PREVIEW');
+  expect((await read()).bennerPublication?.id).toBe(first.id);
+  await db.$executeRaw`INSERT INTO ssa_unloading(branch_id,trip,status,expected,documents,driver,tractor,trailers,started_at)
+    VALUES(${actor.branchId}::uuid,'TORRE-PATIO','unloading',0,0,'','','',now())`;
+
+  expect((await publishImport(actor,next.id)).status).toBe('PUBLISHED');
+  const updated=await read();
+  expect(updated.bennerPublication?.id).toBe(next.id);
+  expect(updated.items.map(row=>row.trip)).toEqual(['TORRE-B']);
+  expect(updated.unloadingSources?.bennerTrips).toEqual(['TORRE-B']);
+  expect(updated.unloadingSources?.portalTrips).toEqual(expect.arrayContaining([
+    ...existingPortalTrips,expect.objectContaining({trip:'TORRE-PATIO',paused:false}),
+  ]));
+  expect(await lookup('TORRE-A')).toMatchObject({active:true,missing:false});
+  expect((await documents(actor.branchId,{tripQuery:new URLSearchParams(query).toString()})).total).toBe(1);
+  expect((await tripDetail(actor,'TORRE-B',query)).documents.total).toBe(1);
+
+  const historical=await create([columns('TORRE-A','Em Descarregamento',{...route,53:'TORRE-A'})],
+    '2030-01-01T18:00:00Z','historical');
+  expect((await publishImport(actor,historical.id)).status).toBe('PUBLISHED');
+  expect((await read()).bennerPublication?.id).toBe(next.id);
+
+  await db.$executeRaw`UPDATE ssa_unloading SET status='paused' WHERE branch_id=${actor.branchId}::uuid AND trip='TORRE-PATIO'`;
+  expect((await read()).unloadingSources?.portalTrips).toContainEqual(expect.objectContaining({trip:'TORRE-PATIO',paused:true}));
+  await db.$executeRaw`UPDATE ssa_unloading SET status='finished',finished_at=now() WHERE branch_id=${actor.branchId}::uuid AND trip='TORRE-PATIO'`;
+  expect((await read()).unloadingSources?.portalTrips).toEqual(existingPortalTrips);
+}, 90000);

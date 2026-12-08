@@ -167,12 +167,6 @@
 .ops-appointment-primary span > span { color: var(--muted); font-size: 12px; }
 .ops-appointment-secondary { display: grid; gap: 8px; padding: 6px 16px; font-size: 12px; color: var(--muted); }
 .ops-appointment-secondary a:hover { color: var(--accent-text); }
-.ops-docks .ops-empty { min-height: 176px; }
-.ops-dock-list { display: grid; gap: 8px; padding: 0 12px; }
-.ops-dock-list > a { display: flex; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
-.ops-dock-list > a > span { display: grid; min-width: 0; gap: 3px; }
-.ops-dock-list small { font-size: 11px; color: var(--muted); }
-.ops-dock-list progress { max-width: 100%; width: 100%; accent-color: var(--orange); }
 .ops-segment { display: inline-flex; border: 1px solid var(--border); background: var(--soft); border-radius: 7px; padding: 3px; gap: 3px; margin: 0 16px 8px; }
 .ops-segment button { border: 0; padding: 5px 10px; min-height: 30px; font: inherit; font-size: 11px; background: transparent; color: var(--muted); border-radius: 5px; cursor: pointer; }
 .ops-segment button[aria-pressed=true] { background: var(--surface); color: var(--accent-text); box-shadow: var(--shadow); }
@@ -708,15 +702,14 @@
 .ops-dashboard .ops-tracking { --panel-ink: var(--info); }
 .ops-dashboard .ops-priorities, .ops-dashboard .ops-deadlines { --panel-ink: var(--accent-text); }
 .ops-dashboard .ops-appointments { --panel-ink: var(--warning); }
-.ops-dashboard .ops-docks { --panel-ink: var(--success); }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments,.ops-docks) .ops-panel-title {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title {
   background: linear-gradient(100deg, var(--surface),var(--surface) 78%);
   border-radius: inherit;
 }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments,.ops-docks) .ops-panel-title h2 {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title h2 {
   font-size: clamp(1rem,.94rem + .35vw,1.25rem); font-weight: 750;
 }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments,.ops-docks) .ops-panel-title h2 > svg {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title h2 > svg {
   display: block; color: var(--panel-ink);
 }
 .ops-dashboard .ops-tracked-trip summary > svg:first-child,
@@ -733,7 +726,6 @@
 .ops-dashboard .ops-tracked-route > span:not(.ops-plates) { white-space: normal; overflow-wrap: anywhere; }
 .ops-dashboard .ops-priority-list .ops-priority { font-size: .875rem; }
 .ops-dashboard .ops-appointment-primary strong { color: var(--panel-ink); }
-.ops-dashboard .ops-docks .ops-empty > svg { color: var(--panel-ink); }
 .ops-dashboard .ops-deadline-bars a > span:not(.ops-deadline-track) {
   font-size: clamp(.8125rem,.76rem + .23vw,.875rem); font-weight: 650;
 }
@@ -747,7 +739,7 @@
   --ops-secondary-ink: color-mix(in srgb, var(--text) 34%, var(--muted));
 }
 .ops-dashboard .ops-panel-title h2 { font-size: clamp(1rem,.94rem + .35vw,1.25rem); font-weight: 750; }
-.ops-dashboard :is(.ops-heading p,.ops-source-note,.ops-tracking-count,.ops-tracked-meta,.ops-trip-count,.ops-dock-list small,.ops-tracked-fields dt) {
+.ops-dashboard :is(.ops-heading p,.ops-source-note,.ops-tracking-count,.ops-tracked-meta,.ops-trip-count,.ops-tracked-fields dt) {
   color: var(--ops-secondary-ink); font-size: var(--ops-caption); line-height: 1.45;
 }
 .ops-dashboard :is(.ops-freshness,.ops-secondary-totals a,.ops-extra-filters label,.ops-segment button,.ops-fleet-filters button,.ops-panel-footer,.ops-deadline-values summary) {
@@ -786,7 +778,6 @@
 .ops-dashboard .ops-other-pending h3, .ops-dashboard .benner-participation h3 { font-size: var(--ops-label); font-weight: 750; }
 .ops-dashboard :is(.ops-other-pending a,.ops-appointment-secondary a,.ops-empty,.ops-outline-link) { font-size: var(--ops-label); }
 .ops-dashboard .ops-appointment-primary > svg { color: var(--warning); background: var(--warning-soft); }
-.ops-dashboard .ops-dock-list > a > svg { color: var(--success); }
 .ops-dashboard .ops-empty { color: var(--ops-secondary-ink); }
 
 .ops-trips button.has-docs { border: 0; cursor: pointer; min-height: 32px; min-width: 32px; font: inherit; }

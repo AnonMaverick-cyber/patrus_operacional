@@ -3,7 +3,7 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { db } from '../db';
 import { Actor } from '../access';
 import { parse, uuid, ensure } from '../validation';
-import { bahiaDay, conditions, documentColumns, facts, horizonOf, paging } from './deadlines';
+import { bahiaDay, conditions, documentColumns, facts, horizonOf, latestBennerPublication, paging } from './deadlines';
 import { columns, headers } from './import-reader';
 import { readSettings } from './settings';
 import { matchTracking } from './tracking-service';
@@ -16,17 +16,18 @@ import { documentChanges } from './history';
 import { addMeasures, compareTransferDistance, compareTripStatuses, deadlineWindow, finalTransferDistance, matrixValues, towerStatuses, tripStatus, tripTotals, resolveLocation } from './tower-domain';
 const sql=Prisma.sql;
 
-export async function documents(branch:string,q:any){
+export async function documents(branch:string,q:any,publicationId?:string|null){
  let scope={...q},tripIds:string[]|null=null,route:Prisma.Sql|null=null;
  if(q.tripQuery){
   ensure(typeof q.tripQuery==='string'&&q.tripQuery.length<=4000,'Consulta da torre inválida.');
   const selected=Object.fromEntries(new URLSearchParams(q.tripQuery));
   const fleet=await trips(branch,selected,true);tripIds=fleet.items.map(x=>x.trip);
+  publicationId=fleet.bennerPublication?.id??null;
   const unit=await db.branch.findUniqueOrThrow({where:{id:branch},select:{code:true,name:true}});
   route=tripEligibility(unit,selected).scope;
-  scope={...selected,...q,q:undefined,priority:undefined,filter:q.filter||'open'};
+  scope={...selected,...q,importScope:selected.importScope,q:undefined,priority:undefined,filter:q.filter||'open'};
  }
- const {page,pageSize}=paging(q), prefix=facts(branch,bahiaDay(),horizonOf(q.horizon),q.deadlineMode), base=conditions(scope);
+ const {page,pageSize}=paging(q), prefix=facts(branch,bahiaDay(),horizonOf(q.horizon),q.deadlineMode), base=conditions(scope,publicationId);
  if(q.documentFilter!==undefined)ensure(q.documentFilter==='occurrence','Filtro de detalhe inválido.');
  const additional:Prisma.Sql[]=[];
  if(tripIds!==null)additional.push(sql`trip=ANY(${tripIds}::text[])`);
@@ -50,7 +51,7 @@ export async function documents(branch:string,q:any){
  const [items,[totals],statusRows,partyOptions]=await Promise.all([
   db.$queryRaw<any[]>(sql`${prefix} SELECT ${documentColumns}${treatmentContext} FROM facts ${where} ORDER BY ${orders[sort]},number,id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`),
   db.$queryRaw<{total:number;volumes:number;weight:number|null;statuses?:string[]}[]>(sql`${prefix} SELECT count(*)::int AS total,coalesce(sum(volumes),0)::float8 AS volumes,sum((data->>'AG')::numeric)::float8 AS weight ${includeStatuses&&!scope.status?sql`,${statusList} AS statuses`:Prisma.empty} FROM facts ${where}`),
-  includeStatuses&&scope.status?db.$queryRaw<{statuses:string[]}[]>(sql`${prefix} SELECT ${statusList} AS statuses FROM facts ${withDetails(conditions({...scope,status:undefined}))}`):[],
+  includeStatuses&&scope.status?db.$queryRaw<{statuses:string[]}[]>(sql`${prefix} SELECT ${statusList} AS statuses FROM facts ${withDetails(conditions({...scope,status:undefined},publicationId))}`):[],
   party?db.$queryRaw<{name:string;documents:number;overdue:number}[]>(sql`${prefix}
    SELECT data->>${partyColumns[party]} AS name,count(*)::int AS documents,
           count(*) FILTER(WHERE bucket='overdue')::int AS overdue
@@ -102,7 +103,12 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
  const measureUnit=String(q.mode||'docs');ensure(['docs','volumes','cte','rps','scheduled','critical'].includes(measureUnit),'Critério de contagem inválido.');
  const etaFrom=q.etaFrom?checkedEta(q.etaFrom):null,etaTo=q.etaTo?checkedEta(q.etaTo):null;
  const prefix=facts(branch,day,horizon,q.deadlineMode);
- const documentScope=conditions({...q,filter:'open',q:undefined,trip:undefined,priority:undefined});
+ const latest=q.importScope==='latest';
+ const [publication]=latest?await db.$queryRaw<{id:string;reference_at:Date;published_at:Date|null}[]>(
+  latestBennerPublication(sql`${branch}::uuid`)
+ ):[];
+ const publicationId=publication?.id??null;
+ const documentScope=conditions({...q,filter:'open',q:undefined,trip:undefined,priority:undefined},publicationId);
  const unitCode=branchUnit.code.toUpperCase();
  const unitDisplayName=unitCode==='SSA'?'Salvador':unitCode==='FEC'?'Feira de Santana':branchUnit.name.replace(/\s*-\s*\b[A-Z]{3}\s*$/i,'').trim()||unitCode;
  const {routeToUnit,originIsOutsideUnit,scope:routeScope}=tripEligibility(branchUnit,q);
@@ -146,7 +152,7 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
  }
  // A released/empty operation remains traceable even after its documents leave
  // the open-document population. Its manifest is not counted as new cargo.
- const physical=await db.$queryRaw<any[]>`SELECT y.trip,y.status AS stage,y.arrived_at AS "arrivedAt",y.driver,y.tractor,y.trailers,y.confirmed,y.expected,d.name AS dock,
+ const physical=await db.$queryRaw<any[]>`SELECT y.trip,y.status AS stage,y.arrived_at AS "arrivedAt",y.started_at AS "startedAt",y.finished_at AS "finishedAt",y.driver,y.tractor,y.trailers,y.confirmed,y.expected,d.name AS dock,
    p.priority AS override,p.note AS reason
    FROM ssa_unloading y LEFT JOIN ssa_docks d ON d.id=y.dock_id
    LEFT JOIN LATERAL(SELECT priority,note FROM ssa_priority_overrides WHERE branch_id=${branch}::uuid AND trip=y.trip ORDER BY created_at DESC,id DESC LIMIT 1)p ON true
@@ -327,7 +333,7 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
    }
    for(const [id,rows] of visibleGroups)groupSummary[id]=tripTotals(rows,window,measureUnit);
  }
- const [benner]=all?[]:await db.$queryRaw<{updatedAt:Date}[]>`SELECT published_at AS "updatedAt" FROM data_import_batches WHERE branch_id=${branch}::uuid AND status='PUBLISHED' AND mode<>'historical' ORDER BY published_at DESC NULLS LAST LIMIT 1`;
+ const [benner]=all||latest?[]:await db.$queryRaw<{updatedAt:Date}[]>`SELECT published_at AS "updatedAt" FROM data_import_batches WHERE branch_id=${branch}::uuid AND status='PUBLISHED' AND mode<>'historical' ORDER BY published_at DESC NULLS LAST LIMIT 1`;
  const visibleTrips=all?[]:items.map(row=>row.trip);
  if(visibleTrips.length){
    const progress=await db.$queryRaw<any[]>`SELECT refs.trip,to_jsonb(p) AS "bennerProgress",
@@ -340,18 +346,30 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
  }
  const distributedOrigins=q.includeDistributed==='true'?await db.$queryRaw<{value:string;docs:number;trips:number}[]>(sql`${prefix}
    SELECT trim(data->>'AE') AS value,count(DISTINCT id)::int AS docs,count(DISTINCT trip)::int AS trips
-   FROM facts ${conditions({filter:'open'})} AND ${routeToUnit} AND status='Distribu\u00eddo' AND ${originIsOutsideUnit}
+   FROM facts ${conditions({filter:'open',importScope:q.importScope},publicationId)} AND ${routeToUnit} AND status='Distribu\u00eddo' AND ${originIsOutsideUnit}
      AND nullif(trim(data->>'AE'),'') IS NOT NULL
    GROUP BY trim(data->>'AE') ORDER BY trim(data->>'AE')`):[];
- return {day,horizon,window,unit:measureUnit,items,total:list.length,baseTotal:eligible.length,page,pageSize,counts,facetCounts,totals,pageTotals,statusOptions,statusSummary,lineSummary,groupSummary,distributedOrigins,reconciliation,branchUnit,bennerUpdatedAt:benner?.updatedAt||null,scope:'Documentos em aberto elegíveis aos filtros e operações físicas registradas. Vínculos de veículos e placas únicas são contagens distintas.'};
+ const unloadingSources=latest?{
+  bennerTrips:list.filter(row=>row.unloading).map(row=>String(row.trip)),
+  portalTrips:physical.filter(row=>row.startedAt&&!row.finishedAt&&['unloading','paused'].includes(row.stage))
+   .map(row=>({trip:String(row.trip),startedAt:row.startedAt as Date,paused:row.stage==='paused'})),
+ }:undefined;
+ const bennerPublication=publication?{id:publication.id,referenceAt:publication.reference_at,publishedAt:publication.published_at}:null;
+ return {day,horizon,window,unit:measureUnit,items,total:list.length,baseTotal:eligible.length,page,pageSize,counts,facetCounts,totals,pageTotals,statusOptions,statusSummary,lineSummary,groupSummary,distributedOrigins,reconciliation,branchUnit,bennerPublication,unloadingSources,
+  bennerUpdatedAt:latest?bennerPublication?.publishedAt??null:benner?.updatedAt??null,
+  scope:'Documentos em aberto elegíveis aos filtros e operações físicas registradas. Vínculos de veículos e placas únicas são contagens distintas.'};
 }
 const normalizePlate=(value:string)=>value.replace(/[\s-]/g,'').toUpperCase();
 function checkedEta(value:unknown){const text=String(value);ensure(/^\d{4}-\d\d-\d\d$/.test(text)&&!isNaN(Date.parse(text))&&new Date(text).toISOString().slice(0,10)===text,'Data de chegada inválida.');return text;}
 export async function tripDetail(actor:Actor,reference:string,q:any={}) {
   ensure(reference.length>0&&reference.length<=160,'Número da viagem inválido.');
   const b=actor.branchId;
+  const latest=q.importScope==='latest';
+  const documentQuery={q:q.q,documentSort:q.documentSort,page:q.page,pageSize:q.pageSize,
+    deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference};
   const [fleet,docs,sessions,events,tracking,appointments,treatments]=await Promise.all([
-    trips(b,{trip:reference,pageSize:1,deadlineMode:q.deadlineMode,horizon:q.horizon||7,includeDistributed:'true'}),documents(b,{q:q.q,documentSort:q.documentSort,page:q.page,pageSize:q.pageSize,deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference,includeDelivered:'true'}),
+    trips(b,{trip:reference,pageSize:1,deadlineMode:q.deadlineMode,horizon:q.horizon||7,includeDistributed:'true',importScope:q.importScope}),
+    latest?null:documents(b,{...documentQuery,includeDelivered:'true'}),
     db.$queryRaw<any[]>`SELECT * FROM ssa_unloading WHERE branch_id=${b}::uuid AND trip=${reference}`,
     db.$queryRaw<any[]>`SELECT e.seq::text AS id,e.kind,e.created_at AS "createdAt",e.created_at AS "receivedAt",e.detail,u.name AS "userName",'Portal Operacional' AS source FROM ssa_events e JOIN users u ON u.id=e.user_id WHERE e.branch_id=${b}::uuid AND e.trip=${reference} ORDER BY e.seq DESC LIMIT 100`,
     db.$queryRaw<any[]>`SELECT e.captured_at AS "capturedAt",e.observed_at AS "observedAt",e.data FROM ssa_tracking_events e WHERE e.branch_id=${b}::uuid AND e.tracking_trip=${reference} ORDER BY e.id DESC LIMIT 50`,
@@ -359,7 +377,7 @@ export async function tripDetail(actor:Actor,reference:string,q:any={}) {
     db.$queryRaw<any[]>`SELECT t.status,t.note,t.next_action AS "nextAction",t.created_at AS "createdAt",d.data->>'E' AS document,u.name AS assignee FROM ssa_treatments t JOIN logistics_documents d ON d.id=t.document_id LEFT JOIN users u ON u.id=t.assignee_id WHERE t.branch_id=${b}::uuid AND trim(d.data->>'BB')=${reference} ORDER BY t.created_at DESC LIMIT 100`,
   ]);
   let trip=fleet.items[0]||sessions[0];
-  if(!trip){
+  if(!trip&&!latest){
     const [historical]=await db.$queryRaw<any[]>`SELECT count(*)::int docs,coalesce(sum((data->>'AI')::integer),0)::int volumes,
       count(*) FILTER(WHERE data->>'G'='CT-e')::int cte,count(*) FILTER(WHERE data->>'G'='RPS')::int rps,
       min(data->>'BD') driver,min(data->>'BC') tractor,min(data->>'BG') AS "trailer1",min(data->>'BH') AS "trailer2",min(data->>'BF') line
@@ -370,6 +388,7 @@ export async function tripDetail(actor:Actor,reference:string,q:any={}) {
   const sources={documents:'Benner — última base publicada',physical:'Eventos confirmados no Portal Operacional',tracking:'Capturas Apisul ou registros manuais autorizados'};
   if(actor.role==='VIEWER'){for(const e of events){delete e.detail;delete e.userName;}for(const t of treatments){delete t.note;delete t.nextAction;delete t.assignee;}for(const a of appointments){delete a.note;delete a.details;}}
   const unloadingHistory=await db.$queryRaw<any[]>`SELECT to_jsonb(p) payload FROM ssa_unload_progress p JOIN data_import_batches b ON b.id=p.batch_id AND b.status='PUBLISHED' JOIN data_import_batches initial ON initial.id=p.baseline_id AND initial.status='PUBLISHED' WHERE p.branch_id=${b}::uuid AND p.trip=${reference} ORDER BY p.reference_at DESC,b.published_at DESC LIMIT 100`;
-  return {trip,unloadingHistory:unloadingHistory.map(row=>row.payload),documents:docs,session:sessions[0]||null,events,tracking,appointments,treatments,sources};
+  const scopedDocs=docs??await documents(b,{...documentQuery,filter:'open',importScope:'latest'},fleet.bennerPublication?.id??null);
+  return {trip,unloadingHistory:unloadingHistory.map(row=>row.payload),documents:scopedDocs,session:sessions[0]||null,events,tracking,appointments,treatments,sources};
 }
 

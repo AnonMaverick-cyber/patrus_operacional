@@ -41,6 +41,7 @@ test('menu móvel, foco de modal, alteração não salva, tema e conexão',async
  await expect(create).toBeFocused();
 
  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+ await page.getByLabel('Mais ferramentas do portal').click();
  await page.getByRole('button',{name:'Usar tema escuro'}).click();
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
  await expect.poll(async()=>(await (await page.request.get('/api/account')).json()).user.preferences.theme).toBe('dark');
@@ -50,5 +51,6 @@ test('menu móvel, foco de modal, alteração não salva, tema e conexão',async
  await expect(page.getByRole('status').getByText(/Sem conexão/)).toBeVisible();
  await context.setOffline(false);
  await expect(page.getByText(/Sem conexão. As informações/)).toHaveCount(0);
+ await page.getByLabel('Mais ferramentas do portal').click();
  await page.getByRole('button',{name:'Usar tema claro'}).click();
 });

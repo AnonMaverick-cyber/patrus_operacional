@@ -62,6 +62,8 @@ test(scenario.first+' mostra vencimentos de segunda no painel e no resumo da tor
   await route.fulfill({response,json:{...data,day,window:{...data.window,from:day,to:dates[7].key,dates}}});
  });
  await page.goto('/operacional/torre');
+ await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  const summary=page.getByRole('tabpanel',{name:'Resumo'});
  for(const label of [first+' '+firstDate,next+' '+nextDate,'Segunda-feira 03/01']){
   await expect(summary.getByRole('columnheader',{name:new RegExp(label)}).first()).toBeVisible();
@@ -72,6 +74,8 @@ test(scenario.first+' mostra vencimentos de segunda no painel e no resumo da tor
 
 test('Aplicar colunas mostra sete dias e respeita as opções de fim de semana',async({page})=>{
  await page.goto('/operacional/torre');
+ await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  const open=page.getByRole('button',{name:'Colunas de datas',exact:true});
  const dialog=page.getByRole('dialog',{name:'Colunas de datas'});
  await open.click();
@@ -99,6 +103,7 @@ async function openReferenceTrips(page:Page, stamp:string, occurrence?:string){
  const uploaded=await page.request.post('/api/ssa/imports/preview',{headers:csrf,multipart:{mode:'incremental',referenceAt:new Date().toISOString(),file:{name:'relacao.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}}});expect(uploaded.ok()).toBe(true);const batch=await uploaded.json();
  await expect.poll(async()=>{const status=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();return ['PREVIEW','FAILED'].includes(status.status)?status.status:'PROCESSING';}).toMatch(/PREVIEW|FAILED/);const importState=await(await page.request.get('/api/ssa/imports/'+batch.id)).json();expect(importState.status,JSON.stringify(importState)).toBe('PREVIEW');expect((await page.request.post('/api/ssa/imports/'+batch.id+'/publish',{headers:csrf,data:{}})).ok()).toBe(true);
  await page.goto('/operacional/torre?q=REL-'+stamp);
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  await expect(page.getByRole('row',{name:'Total geral da consulta',exact:true})).toContainText('2');
  await expect(page.getByRole('row',{name:'Total desta página'})).toHaveCount(0);
  return tomorrow;
@@ -106,11 +111,13 @@ async function openReferenceTrips(page:Page, stamp:string, occurrence?:string){
 test('relação operacional: datas, totais, personalização salva, painel e exportação',async({page})=>{
  const tomorrow=await openReferenceTrips(page,stamp);
  const matrix=page.getByRole('tabpanel',{name:'Resumo'});
- const urgent=page.getByRole('region',{name:'Documentos por urgência'});
- await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2 documentos$/}).click();
+ await page.getByRole('button',{name:'Painel operacional',exact:true}).click();
+ const urgent=page.locator('.tower-due-panel');
+ await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2$/}).click();
  const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|(?:Sábado|Domingo))/});
  await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  await urgentDrawer.getByRole('button',{name:'Fechar janela'}).click();
+ await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
  const tintedRows=matrix.locator('tr.op-tinted-row');
  await expect(tintedRows).toHaveCount(2);
  const fills=await tintedRows.evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('td'),cell=>getComputedStyle(cell).backgroundColor)));
@@ -147,7 +154,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await page.getByRole('button',{name:'Remover Vencimento a partir de'}).click();
  await page.getByRole('button',{name:'Mais ações'}).click();
  await page.getByLabel('Modo da torre').selectOption('analytical');
- await page.getByText('Indicadores e análises das viagens',{exact:true}).click();
+ await page.getByRole('button',{name:'Painel operacional',exact:true}).click();
  const chartToggle=page.getByRole('button',{name:/Distribuição de vencimentos/});
  if(await chartToggle.getAttribute('aria-expanded')==='false')await chartToggle.click();
  const plot=page.getByRole('region',{name:'Gráfico de documentos por vencimento'});
@@ -155,6 +162,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  const docsDrawer=page.getByRole('dialog',{name:/^(Amanhã|Sábado|Domingo)/});
  await expect(docsDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  await docsDrawer.getByRole('button',{name:'Fechar janela'}).click();
+ await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
  await page.getByRole('button',{name:'Personalizar visualização',exact:true}).click();
  let panel=page.getByRole('dialog',{name:'Personalizar visualização'});
  await panel.getByRole('button',{name:'Colunas',exact:true}).click();
@@ -175,6 +183,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await panel.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(panel).not.toBeVisible();
  await page.reload();
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  await expect(page.getByRole('columnheader',{name:/^Total Geral/})).toBeVisible();
  await expect(page.getByRole('columnheader',{name:/^Motorista/})).toHaveCount(0);
  await page.getByRole('button',{name:'REL-'+stamp+'-0',exact:true}).click();await expect(page.getByRole('dialog',{name:'Viagem REL-'+stamp+'-0'})).toBeVisible();await page.getByRole('button',{name:'Fechar janela',exact:true}).click();
@@ -197,10 +206,6 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await page.getByRole('tab',{name:'Resumo'}).click();
  await page.locator('.tower-header').getByRole('button',{name:'Usar tema claro'}).click();
  await page.screenshot({path:'.local/torre-relacao-operacional.png',fullPage:true});
- await page.goto('/operacional/docas');await page.getByRole('button',{name:'Cadastrar doca',exact:true}).click();let dockDialog=page.getByRole('dialog',{name:'Cadastrar doca'});await dockDialog.getByLabel('Nome ou número').fill('Doca '+stamp);await dockDialog.getByRole('button',{name:'Salvar',exact:true}).click();await expect(dockDialog).not.toBeVisible();
- await page.getByRole('button',{name:'Doca '+stamp+' · Reservar',exact:true}).click();dockDialog=page.getByRole('dialog',{name:'Reservar Doca '+stamp});await dockDialog.getByLabel('Número da viagem').fill('REL-'+stamp+'-0');await dockDialog.getByLabel('Justificativa da reserva').fill('Mercadoria prioritária para o próximo turno');await dockDialog.getByRole('button',{name:'Salvar',exact:true}).click();await expect(dockDialog).not.toBeVisible();
- await expect(page.getByRole('button',{name:'Doca '+stamp+' · Reservada: REL-'+stamp+'-0',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Doca '+stamp+' · Reservada: REL-'+stamp+'-0',exact:true}).click();dockDialog=page.getByRole('dialog',{name:'Cancelar reserva de Doca '+stamp});await dockDialog.getByLabel('Justificativa do cancelamento').fill('Reserva cancelada após conferência');await dockDialog.getByRole('button',{name:'Salvar',exact:true}).click();await expect(dockDialog).not.toBeVisible();
 });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -221,8 +226,8 @@ test('navega em todos os módulos sem erros de aplicação e funciona no celular
   for (const route of [
     'branches', 'users', 'settings', 'audit', 'notifications',
     'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
-    'operacional/dashboard', 'operacional/torre', 'operacional/descargas',
-    'operacional/docas', 'operacional/armazem', 'operacional/documentos',
+    'operacional/dashboard', 'operacional/torre',
+    'operacional/armazem', 'operacional/documentos',
     'operacional/prioridades', 'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',
     'operacional/relatorios', 'operacional/historico', 'operacional/importacoes',
     'operacional/configuracoes',
@@ -457,6 +462,7 @@ test('torre SSA: importa, publica e consulta prazo real pela interface',async({p
  await expect(page.getByRole('heading',{name:'Eventos operacionais registrados'})).toBeVisible();
  await page.screenshot({path:'.local/ssa-document-history.png',fullPage:true});
  await page.goto('/operacional/torre?q=E2E-'+stamp);
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  const tripRow=page.getByRole('row').filter({hasText:'E2E-'+stamp});
  await expect(tripRow).toBeVisible();
  await tripRow.locator('td.deadline-tomorrow').getByRole('button').click();
@@ -486,13 +492,14 @@ test('torre SSA: importa, publica e consulta prazo real pela interface',async({p
  await expect(page.getByRole('heading',{name:'Viagem E2E-'+stamp,exact:true})).toBeVisible();
  await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:'Documentos',exact:true}).click();
  await expect(page.getByRole('link',{name:identifier,exact:true})).toBeVisible();
+ await page.getByLabel('Mais ferramentas do portal').click();
  await page.getByRole('button',{name:'Usar tema escuro',exact:true}).click();
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
  await page.screenshot({path:'.local/control-tower-dark.png',fullPage:true});
  await page.getByRole('button',{name:'Usar tema claro',exact:true}).click();
  await page.goto('/operacional/relatorios');
  await page.getByRole('combobox',{name:'Relatório',exact:true}).selectOption('completed');
- const exportLink=page.getByRole('link',{name:'XLSX',exact:true});
+ const exportLink=page.getByRole('link',{name:'Baixar XLSX',exact:true});
  await expect(exportLink).toHaveAttribute('href',/\/api\/ssa\/reports\/completed\?/);
  const exported=await page.request.get((await exportLink.getAttribute('href'))!);
  expect(exported.ok()).toBeTruthy();
@@ -529,10 +536,10 @@ test('torre SSA: responsável, evidência privada, sugestão de agendamento e re
  await page.goto('/operacional/historico');await page.getByRole('button',{name:'Preservar retrato de agora'}).click();
  await expect(page.getByRole('cell',{name:identifier,exact:true})).toBeVisible();
  await page.goto('/operacional/configuracoes');
- await page.getByLabel('Pausa excessiva após (min)').fill('15');
+ await page.getByLabel('Antecedência dos agendamentos (min)').fill('15');
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Política de notificações operacionais',exact:true})});
  await panel.getByRole('button',{name:'Salvar',exact:true}).click();
- await expect.poll(async()=>(await (await page.request.get('/api/ssa/settings/alerts')).json()).pauseMinutes).toBe(15);
+ await expect.poll(async()=>(await (await page.request.get('/api/ssa/settings/alerts')).json()).appointmentLeadMinutes).toBe(15);
 });
 
 
@@ -780,17 +787,17 @@ test('dashboard revela as seções na rolagem e destaca os atalhos com o mouse',
   await page.setViewportSize({width:1280,height:600});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto('/operacional/dashboard');
-  const docks=page.locator('.ops-docks');
-  await expect(docks).toBeAttached();
-  await expect(docks).not.toHaveClass(/ops-revealed/);
-  await docks.scrollIntoViewIfNeeded();
-  await expect(docks).toHaveClass(/ops-revealed/);
-  await expect(docks).toHaveCSS('animation-name','ops-section-entry');
+  const appointments=page.locator('.ops-appointments');
+  await expect(appointments).toBeAttached();
+  await expect(appointments).not.toHaveClass(/ops-revealed/);
+  await appointments.scrollIntoViewIfNeeded();
+  await expect(appointments).toHaveClass(/ops-revealed/);
+  await expect(appointments).toHaveCSS('animation-name','ops-section-entry');
   const shortcut=page.locator('.benner-summary a').first();
   await shortcut.hover();
   await expect(shortcut).not.toHaveCSS('box-shadow','none');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(docks).toHaveCSS('animation-name','none');
+  await expect(appointments).toHaveCSS('animation-name','none');
 });
 test('detalhes de viagem com rota codificada se adaptam ao computador e ao celular', async ({page})=>{
  const trip='2026/479545-11';
@@ -884,8 +891,9 @@ test('gestão de paletes retirada do menu, das páginas e da API',async({page})=
 test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',async({page})=>{
  const stamp=randomUUID().slice(0,8);
  await openReferenceTrips(page,stamp);
- const urgent=page.getByRole('region',{name:'Documentos por urgência'});
- await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2 documentos$/}).click();
+ await page.getByRole('button',{name:'Painel operacional',exact:true}).click();
+ const urgent=page.locator('.tower-due-panel');
+ await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2$/}).click();
  const urgentDrawer=page.getByRole('dialog',{name:/^(Vencem amanhã|(?:Sábado|Domingo))/});
  await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  const docLink=urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true});
@@ -963,9 +971,10 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
  const response=await page.request.post('/api/ssa/appointments',{headers:{'x-csrf-token':actor.csrf},data:{status:'confirmed',documents:[docs.items[0].id],windowStart:start,windowEnd:start,protocol:'PROTO-TESTE'}});
  expect(response.ok()).toBe(true);
  await page.reload();
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  const row=page.getByRole('tabpanel',{name:'Resumo'}).getByRole('row').filter({has:page.getByRole('button',{name:trip,exact:true})});
  for(const label of ['Prioritários','Com agendamento','Com ocorrência']){
-   await row.getByRole('button',{name:label+' · 1',exact:true}).click();
+   await row.getByRole('button',{name:label+' 1',exact:true}).click();
    const dialog=page.getByRole('dialog');
    if(label==='Prioritários'){
      const item=dialog.getByRole('row').filter({has:page.getByRole('link',{name:doc,exact:true})});
@@ -987,7 +996,7 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
  }
  await page.goto('/operacional/dashboard');
  const boardRow=page.getByRole('row').filter({has:page.getByRole('link',{name:trip,exact:true})});
- await boardRow.getByRole('button',{name:'Prioritários · 1',exact:true}).click();
+ await boardRow.getByRole('button',{name:'Prioritários 1',exact:true}).click();
  const priorityDialog=page.getByRole('dialog');
  await expect(priorityDialog.getByRole('cell',{name:'Aguardando cliente',exact:true})).toBeVisible();
  await expect(priorityDialog.getByRole('cell',{name:'Confirmar a janela com o cliente',exact:true})).toBeVisible();
@@ -1000,7 +1009,7 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
  await priorityDialog.getByRole('button',{name:'Confirmar tratamento'}).click();
  await expect(priorityDialog.getByRole('cell',{name:'Conferir entrega',exact:true})).toBeVisible();
  await priorityDialog.getByRole('button',{name:'Fechar janela'}).click();
- await boardRow.getByRole('button',{name:'Com agendamento · 1',exact:true}).click();
+ await boardRow.getByRole('button',{name:'Com agendamento 1',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'Ver detalhes de RPS '+doc}).click();
  await expect(page.getByRole('dialog').getByText(/Protocolo PROTO-TESTE/)).toBeVisible();
 });

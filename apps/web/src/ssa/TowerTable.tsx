@@ -1,3 +1,5 @@
+import {ManagementList, ManagementSummary} from './TripManagement';
+import {TripBoard} from './TripBoard';
 import {TripDocumentSignals} from './TripDocumentSignals';
 import {useMediaQuery} from '../layout/useMediaQuery';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
@@ -94,6 +96,9 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const [tripDetail,showTrip]=useState(''),[selection,select]=useState<Row|null>(null),[collapsedGroups,setCollapsedGroups]=useState<string[]>([]);
  const [drawer,openDrawer]=useState<{query:URLSearchParams;title:string}|null>(null);
  const [search,setSearch]=useState(params.get('q')||'');
+ const [tripLayout,setTripLayout]=useState<'management'|'board'|'table'>('management');
+ const showManagement=tripLayout==='management'&&settings.mode!=='monitor';
+ const showBoard=tripLayout==='board'&&settings.mode!=='monitor';
  const [matrixTab,setMatrixTab]=useState<MatrixTab>('summary');
  const matrixId=useId(),relationId=matrixId+'-relacao',matrixPanel=useRef<HTMLDivElement>(null);
  const selectMatrixTab=(tab:MatrixTab)=>{
@@ -136,6 +141,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  useEffect(()=>setCollapsedGroups([]),[settings.groupBy]);
 
  const p=new URLSearchParams(params);
+ p.set('importScope','latest');
  const period=p.get('deadlinePreset')||(p.has('deadlineFrom')?'custom':settings.defaultPeriod);
  if(period!=='custom'&&period!=='specific'&&period!=='all')periodQuery(period,p);
  else if(!p.has('deadlinePreset')&&period==='all')p.set('deadlinePreset','all');
@@ -334,7 +340,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
   setCustomize(false);
  };
  const compact=useMediaQuery("(max-width: 720px)");
- const [workspace,setWorkspace]=useState<'overview'|'trips'>(()=>transfer||params.has('q')||params.has('statuses')?'trips':'overview');
+ const [workspace,setWorkspace]=useState<'overview'|'trips'>('trips');
  const overview=workspace==='overview'||settings.mode==='monitor';
  const trips=workspace==='trips'||settings.mode==='monitor';
  const [actionsOpen,setActionsOpen]=useState(false);
@@ -372,14 +378,21 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    {charts}
   </>}
   {trips&&settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
-   <div className="tower-filterbar">
+   <div className="trip-query-top"><h2>Localizar viagens</h2><button type="button" onClick={()=>setSavedOpen(true)}><Star size={14}/>Consultas salvas</button></div>
+   <form className="tower-filterbar" role="search" aria-label="Buscar na Torre" onSubmit={event=>{
+    event.preventDefault();
+    update({q:search.trim()});
+   }}>
     <label className="field tower-trip-search">Buscar viagem, placa ou motorista
      <span><Search size={17} aria-hidden="true"/><input type="search" maxLength={150} value={search} onChange={e=>setSearch(e.target.value)}
-      onKeyDown={e=>{if(e.key==='Enter')update({q:search.trim()});if(e.key==='Escape'){setSearch('');update({q:''});}}}
+      onKeyDown={e=>{if(e.key==='Escape'){setSearch('');update({q:''});}}}
       placeholder="Número da viagem, placa ou nome"/></span>
     </label>
-    <Button variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
-   </div>
+    <div className="tower-filter-actions">
+     <Button type="submit">Buscar</Button>
+     <Button type="button" variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
+    </div>
+   </form>
    <details className="tower-query-options"><summary>Período e contagem</summary>
     <div className="tower-query-fields">
     <Field label="Horizonte de prazos"><select value={period==='range'?'next'+p.get('horizon'):period} onChange={e=>e.target.value==='custom'||e.target.value==='specific'?setDatesOpen(true):setPeriod(e.target.value)}>
@@ -409,23 +422,57 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      setSearch('');update(Object.fromEntries([...Object.keys(filterLabels),'statuses','critical'].map(key=>[key,''])));
     }}>Limpar filtros</button>}
    </div>
-   {d&&!settings.hiddenModules.includes('status')&&(analytical?<div className="tower-stage-controls">
+   {d&&!settings.hiddenModules.includes('status')&&<details className="mg-stages" open={selectedStatuses.length>0 || undefined}><summary>Filtrar por situação</summary>{analytical?<div className="tower-stage-controls">
      <button type="button" className="tower-stage-trigger" aria-expanded={!settings.collapsedModules.includes('status')} onClick={()=>toggleModule('status')}>Situação das viagens</button>
      {!settings.collapsedModules.includes('status')&&<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}
-   </div>:<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>)}
+   </div>:<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}</details>}
   </section>}
+  {d?.unloadingSources&&<section className="tower-unloading-sources" aria-label="Fontes do descarregamento">
+   <div>
+    <h2>Descarregamento informado pelo Benner</h2>
+    <p>{d.bennerPublication?<>Referência do último lote publicado: {stamp(d.bennerPublication.referenceAt)}</>:'Sem importação operacional publicada.'}</p>
+    <strong>{d.bennerPublication?number(d.unloadingSources.bennerTrips.length):'—'}</strong> viagens na consulta
+    {d.unloadingSources.bennerTrips.length>0&&<details><summary>Ver viagens do Benner</summary>
+     <ul>{d.unloadingSources.bennerTrips.map((trip:string)=><li key={trip}><button type="button" className="text-button" onClick={()=>showTrip(trip)}>{trip}</button></li>)}</ul>
+    </details>}
+   </div>
+   <div>
+    <h2>Descargas iniciadas no portal</h2>
+    <p>Operações de SSA em andamento ou pausadas</p>
+    <strong>{number(d.unloadingSources.portalTrips.length)}</strong> viagens na filial
+    {d.unloadingSources.portalTrips.length>0&&<details><summary>Ver viagens e horários</summary>
+     <ul>{d.unloadingSources.portalTrips.map((row:Row)=><li key={row.trip}>
+      <button type="button" className="text-button" onClick={()=>showTrip(row.trip)}>{row.trip}</button>
+      {' · '+stamp(row.startedAt)+(row.paused?' · Pausada':' · Em andamento')}
+     </li>)}</ul>
+    </details>}
+   </div>
+  </section>}
+  {trips&&settings.mode!=='monitor'&&d&&<ManagementSummary data={d} critical={isSelected('critical')} toggleCritical={()=>toggleStatus('critical')}/>}
   {(trips||q.isError)&&<Result q={q}>{data=><section id={relationId} tabIndex={-1} className="tower-relation tower-matrix" aria-label="Relação operacional de viagens">
    {data.reconciliation?.apisul?.stale&&<p className="ssa-source stale" role="status">
     {data.reconciliation.apisul.label}
     {data.reconciliation.snapshotAt&&' · Última captura válida: '+stamp(data.reconciliation.snapshotAt)}
    </p>}
    <div className="tower-matrix-head">
-    <div><h2>Relação de viagens</h2><span>{data.items.length===data.total?number(data.total)+' viagens':number(data.items.length)+' de '+number(data.total)+' viagens'} · {dayLabel(data.day)}</span></div>
+    <div><h2>{showManagement?'Carteira de viagens':showBoard?'Quadro por etapa':'Relação de viagens'}</h2><span>{data.items.length===data.total?number(data.total)+' viagens':number(data.items.length)+' de '+number(data.total)+' viagens'} · {dayLabel(data.day)}</span></div>
     {settings.mode!=='monitor'&&<div className="tower-matrix-tools">
+     {(showManagement||showBoard)&&<Field label="Ordenar viagens"><select value={p.get('sort')||settings.sort} onChange={e=>update({sort:e.target.value,page:''})}>
+      {!['priority','status','trip','eta','-docs'].includes(p.get('sort')||settings.sort)&&<option value={p.get('sort')||settings.sort}>Ordenação atual</option>}
+      <option value="priority">Prioridade</option><option value="status">Etapa</option><option value="trip">Número da viagem</option><option value="eta">Previsão de chegada</option><option value="-docs">Mais documentos</option>
+     </select></Field>}
+     <div className="trip-view-switch" role="group" aria-label="Formato dos resultados">
+     <button type="button" aria-pressed={showManagement} onClick={()=>setTripLayout('management')}><FileText size={15}/>Gerencial</button>
+     <button type="button" aria-pressed={showBoard} onClick={()=>setTripLayout('board')}><LayoutList size={15}/>Por etapa</button>
+     <button type="button" aria-pressed={tripLayout==='table'} onClick={()=>setTripLayout('table')}><Table2 size={15}/>Tabela</button>
+    </div></div>}
+    {!showManagement&&!showBoard&&settings.mode!=='monitor'&&<div className="tower-matrix-tools">
      <Field label="Agrupamento"><select value={settings.groupBy} onChange={e=>{settingsPatch({groupBy:e.target.value as TowerSettings['groupBy']});update({page:''});}}>{towerGroupOptions.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></Field>
      <Button variant="secondary" onClick={()=>setDatesOpen(true)}><CalendarDays size={14}/>Colunas de datas</Button>
     </div>}
    </div>
+   {showManagement?<ManagementList rows={data.items} openTrip={showTrip} openDocuments={(row,label,slice)=>openDocuments(label,slice,'docs',row)}/>:showBoard?<TripBoard rows={data.items} statuses={data.statusOptions} openTrip={showTrip}
+    openDocs={row=>openDocuments('Documentos',{},'docs',row)}/>:<>
    <div className="tower-matrix-tabs" role="tablist" aria-label="Colunas da relação de viagens">
     {matrixTabs.map(({id,label,icon:Icon},index)=><button key={id} type="button" role="tab" id={matrixId+'-'+id}
      aria-selected={matrixTab===id} aria-controls={matrixId+'-panel'} tabIndex={matrixTab===id?0:-1}
@@ -444,9 +491,9 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      {settings.pageTotals&&(!settings.queryTotals||data.total>data.items.length)&&<div>Total desta página <strong>{number(data.pageTotals.totalGeneral)}</strong><small>{number(data.pageTotals.trips)} viagens</small></div>}
      {settings.queryTotals&&<div>Total geral da consulta <strong>{number(data.totals.totalGeneral)}</strong><small>{number(data.total)} viagens</small></div>}
     </div>}/>
+   </div></>}
    <Pager total={data.total} page={data.page} size={data.pageSize} set={page=>update({page:String(page)})}/>
    <a className="tower-back-top" href="#portal-main">Voltar ao topo e aos filtros</a>
-   </div>
   </section>}</Result>}
   {advanced&&<div className="op-drawer tower-filter-drawer"><Modal title="Filtros avançados" onClose={()=>setAdvanced(false)}>
    <AdvancedTowerFilters params={p} update={update} data={d} transfer={transfer}>

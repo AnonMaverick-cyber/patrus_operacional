@@ -1,0 +1,67 @@
+import {useState} from 'react';
+import {ArrowUpRight, ChevronRight, Flag, MapPin} from 'lucide-react';
+import {number} from '../api';
+import {ArrivalCell, LocationCell, StatusBadge} from './TowerVisuals';
+import {TripDocumentSignals} from './TripDocumentSignals';
+import type {Row} from './common';
+import './trip-management.css';
+
+type SummaryProps = {
+  data: Row;
+  critical: boolean;
+  toggleCritical: () => void;
+};
+
+export function ManagementSummary({data, critical, toggleCritical}: SummaryProps) {
+  const stages = (data.statusSummary || []).filter((stage: Row) => stage.count > 0)
+    .sort((a: Row,b: Row) => b.count-a.count);
+  return <section className="mg-summary" aria-label="Resumo gerencial da consulta">
+    <div className="mg-critical"><h2><Flag size={15}/>Viagens críticas</h2>
+      <strong>{number(data.totals.criticalTrips)}</strong>
+      <button aria-pressed={critical} onClick={toggleCritical}>{critical?'Remover filtro de críticas':'Ver viagens críticas'} <ChevronRight size={15}/></button>
+    </div>
+    <div className="mg-flow"><header><h2>Distribuição por etapa</h2><span>{number(data.total)} viagens</span></header>
+      {stages.length ? <><div className="mg-flow-bar" aria-hidden="true">{stages.map((s:Row)=><i key={s.key} style={{flexGrow:s.count,background:s.color}}/>)}</div>
+      <ul>{stages.map((s:Row)=><li key={s.key}><i aria-hidden="true" style={{background:s.color}}/><span>{s.label}</span><strong>{number(s.count)}</strong></li>)}</ul></> : <p>Nenhuma etapa com viagens na consulta.</p>}
+    </div>
+  </section>;
+}
+
+type ListProps = {
+  rows: Row[];
+  openTrip: (trip:string)=>void;
+  openDocuments: (row:Row,label:string,slice:Record<string,string>)=>void;
+};
+
+export function ManagementList({rows, openTrip, openDocuments}:ListProps) {
+  const [chosen,setChosen]=useState('');
+  const current=rows.find(row=>row.trip===chosen) || rows[0];
+  if(!current)return <p className="op-empty">Nenhuma viagem corresponde aos filtros da consulta.</p>;
+  return <div className="mg-inspector">
+    <section className="mg-queue" aria-label="Selecionar viagem">
+      <h3>Viagens nesta página <span>{number(rows.length)}</span></h3>
+      <label>Selecionar viagem<select value={current.trip} onChange={e=>setChosen(e.target.value)}>
+        {rows.map(row=><option key={row.trip} value={row.trip}>{row.trip} · {row.line || row.status}</option>)}
+      </select></label>
+      <ul>{rows.map(row=><li key={row.trip}><button aria-pressed={row.trip===current.trip} onClick={()=>setChosen(row.trip)}>
+        <strong>{row.trip}</strong>{row.priority&&<b className={'ct-priority '+row.priority}>{row.priority}</b>}
+        <span>{row.line || [row.origin,row.destination].filter(Boolean).join(' → ') || 'Rota não informada'}</span>
+        <span className="mg-queue-stage"><i aria-hidden="true" style={{background:row.statusColor}}/>{row.status || 'Sem status'}</span>
+      </button></li>)}</ul>
+    </section>
+    <article className="mg-file" aria-label={'Ficha da viagem '+current.trip}>
+      <header><h3>Viagem {current.trip}</h3><StatusBadge row={current} compact/></header>
+      <div className="mg-route"><MapPin size={18}/><div><small>Rota</small><strong>{[current.origin,current.destination].filter(Boolean).join(' → ') || current.line || 'Não informada'}</strong></div></div>
+      <dl><div><dt>Motorista</dt><dd>{current.driver || 'Não informado'}</dd></div>
+        <div><dt>Placa do cavalo</dt><dd>{current.tractor || 'Não informada'}</dd></div>
+        {(current.trailer1 || current.trailer2) && <div><dt>Carretas</dt><dd>{[current.trailer1,current.trailer2].filter(Boolean).join(' · ')}</dd></div>}
+        <div><dt>Posição</dt><dd><LocationCell row={current}/></dd></div>
+        <div><dt>Chegada</dt><dd><ArrivalCell row={current}/></dd></div>
+      </dl>
+      {!!current.reasons?.length&&<div className="mg-reasons"><h4>Motivos da prioridade {current.priority}</h4><ul>{current.reasons.map((reason:string)=><li key={reason}>{reason}</li>)}</ul></div>}
+      <TripDocumentSignals row={current} open={(label,slice)=>openDocuments(current,label,slice)}/>
+      <footer><button className="mg-open" onClick={()=>openTrip(current.trip)}>Abrir viagem <ArrowUpRight size={15}/></button>
+      <button disabled={!current.docs} onClick={()=>openDocuments(current,'Documentos',{})}>{number(current.docs??0)} documentos</button></footer>
+    </article>
+  </div>;
+}
