@@ -12,6 +12,7 @@ const url = new URL(process.env.DATABASE_URL);
 if (!['127.0.0.1', 'localhost'].includes(url.hostname))
   throw new Error('db:local exige banco em loopback.');
 const databaseDir = path.join(root, '.local', 'postgres');
+let startupLog = '';
 const pg = new EmbeddedPostgres({
   databaseDir,
   user: decodeURIComponent(url.username),
@@ -21,8 +22,8 @@ const pg = new EmbeddedPostgres({
   authMethod: 'scram-sha-256',
   autoRehydrateSymlinks: true,
   postgresFlags: ['-h', '127.0.0.1'],
-  onLog: () => {},
-  onError: () => {},
+  onLog: message => { if (!ready) startupLog = (startupLog + message + '\n').slice(-8192); },
+  onError: console.error,
 });
 let ready = false;
 let stopping = false;
@@ -34,7 +35,11 @@ function requestStop() {
 process.on('message', message => { if (message === 'stop') requestStop(); });
 process.on('disconnect', requestStop);
 if (!fs.existsSync(path.join(databaseDir, 'PG_VERSION'))) await pg.initialise();
-await pg.start();
+try {
+  await pg.start();
+} catch (error) {
+  throw new Error(startupLog.trim() || 'Falha ao iniciar o PostgreSQL local.', { cause: error });
+}
 const client = pg.getPgClient();
 await client.connect();
 const name = url.pathname.slice(1);
