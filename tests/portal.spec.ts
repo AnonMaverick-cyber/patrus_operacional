@@ -891,6 +891,23 @@ test('gestão de paletes retirada do menu, das páginas e da API',async({page})=
 test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',async({page})=>{
  const stamp=randomUUID().slice(0,8);
  await openReferenceTrips(page,stamp);
+ await page.setViewportSize({width:390,height:844});
+ await page.getByRole('button',{name:'Gerencial',exact:true}).click();
+ const picker=page.getByRole('combobox',{name:'Selecionar viagem'});
+ const navigation=page.getByRole('group',{name:'Navegação entre as viagens desta página'});
+ const previousTrip=navigation.getByRole('button',{name:'Viagem anterior'});
+ const nextTrip=navigation.getByRole('button',{name:'Próxima viagem'});
+ const firstTrip=await picker.inputValue();
+ await expect(previousTrip).toBeDisabled();
+ await nextTrip.click();
+ await expect(navigation).toContainText('Viagem 2 de 2');
+ await expect(nextTrip).toBeDisabled();
+ await expect(picker).not.toHaveValue(firstTrip);
+ await previousTrip.click();
+ await expect(picker).toHaveValue(firstTrip);
+ await expect(page.getByRole('heading',{name:'Viagem '+firstTrip,exact:true})).toBeVisible();
+ await page.setViewportSize({width:1440,height:1000});
+ await page.getByRole('button',{name:'Tabela',exact:true}).click();
  await page.getByRole('button',{name:'Painel operacional',exact:true}).click();
  const urgent=page.locator('.tower-due-panel');
  await urgent.getByRole('button',{name:/^(Vencem amanhã|(?:Sábado|Domingo) \d{2}\/\d{2}) 2$/}).click();
