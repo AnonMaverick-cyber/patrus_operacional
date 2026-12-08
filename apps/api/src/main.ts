@@ -19,6 +19,7 @@ import { TrackingController } from './tracking';
 import { ExtensionController } from './extension-controller';
 import { BackgroundJobs, SystemController } from './jobs';
 import { TowerController } from './ssa/controller';
+import { AuditController } from './ssa/audit-controller';
 import { SsaImportController } from './ssa/import-controller';
 import { SsaOperationsController } from './ssa/operations-controller';
 import { WorkspacesController } from './ssa/workspaces-controller';
@@ -71,6 +72,7 @@ class Errors implements ExceptionFilter {
     ExtensionController,
     TrackingController,
     TowerController,
+    AuditController,
     SsaImportController,
     SsaOperationsController,
     WorkspacesController,

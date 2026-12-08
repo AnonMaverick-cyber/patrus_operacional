@@ -61,11 +61,12 @@ export async function workbookModified(file:string):Promise<string|undefined> {
     throw new BadRequestException('Não foi possível ler o arquivo Excel. Confira o formato e exporte novamente.');
   }
 }
-export async function* readXlsx(file: string, sheetName?:string) {
-  const archive = await require('unzipper').Open.file(file);
+export async function* readXlsx(file: string | Buffer, sheetName?:string, maxUncompressedBytes = 2 * 1024 ** 3) {
+  const { Open } = require('unzipper');
+  const archive = typeof file === 'string' ? await Open.file(file) : await Open.buffer(file);
   const files = archive.files as Entry[];
   ensure(
-    files.length < 5000 && files.reduce((sum, f) => sum + f.uncompressedSize, 0) <= 2 * 1024 ** 3,
+    files.length < 5000 && files.reduce((sum, f) => sum + f.uncompressedSize, 0) <= maxUncompressedBytes,
     'Limite de descompactação excedido.',
   );
   const parts = new Map(files.map((f) => [f.path, f]));

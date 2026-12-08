@@ -1,11 +1,11 @@
-import { Search, ArrowLeft, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, History, LayoutDashboard } from 'lucide-react';
+import { Search, ArrowLeft, ArrowRight, X, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, History, LayoutDashboard } from 'lucide-react';
 import './trip-page.css';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { usePortal } from '../App';
 import { can, number } from '../api';
 import { Button } from '../ui';
-import { Grid, Pager, Result, display, dayLabel, root, stamp, useRead } from './common';
+import { Grid, Pager, Result, display, dayLabel, root, stamp, useRead, type Row } from './common';
 import { TripActions } from './Local';
 import {positivePage,selectedValue} from './route-values';
 import {statusLabel} from './labels';
@@ -13,19 +13,89 @@ import { OperationalTable, type OperationalColumn } from './OperationalTable';
 
 const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Agendamentos','Descarga','Ocorrências','Tratamentos','Histórico'];
 const tabIcons=[LayoutDashboard,FileText,Package,MapPin,Clock3,CalendarDays,Warehouse,TriangleAlert,ListChecks,History];
+const deadlineCriteria=[
+ {bucket:'overdue',label:'Vencidos',reason:'vencidos',icon:TriangleAlert},
+ {bucket:'d0',label:'Vencem hoje',reason:'vencem hoje',icon:Clock3},
+ {bucket:'d1',label:'Vencem amanhã',reason:'vencem amanhã',icon:CalendarDays},
+ {bucket:'d2',label:'Em dois dias',reason:'vencem em dois dias',icon:CalendarDays},
+] as const;
+type DeadlineBucket=(typeof deadlineCriteria)[number]['bucket'];
+
+function TripPriorityCriteria({row, selected, buttonRef, onSelect}: {
+ row:Row; selected?:DeadlineBucket; buttonRef:Ref<HTMLButtonElement>; onSelect:(bucket:DeadlineBucket)=>void;
+}){
+ const criteria=deadlineCriteria.map(criterion=>({...criterion,count:Number(row.buckets?.[criterion.bucket]?.docs??0)}));
+ const reasons=new Set<string>(row.reasons?.filter((reason:unknown)=>typeof reason==='string'&&reason.trim())??[]);
+ const automaticDisabled=reasons.delete('Prioridade automática desativada');
+ const manualReason=row.override && typeof row.reason==='string' ? row.reason.trim() : '';
+ if(manualReason)reasons.delete(manualReason);
+ for(const {count,reason} of criteria){
+  if(count)reasons.delete(count+' documento(s) '+reason);
+ }
+ reasons.delete('Sem critério adicional de urgência');
+ const hasDocuments=Boolean(row.buckets&&row.docs);
+ const hasFactors=automaticDisabled||Boolean(row.override)||reasons.size>0;
+ return <section className="trip-priority" aria-label="Critérios de prioridade">
+  <header className="trip-priority-head">
+   <span className="trip-priority-icon"><ClipboardList size={19} aria-hidden="true"/></span>
+   <div><h3>Critérios de prioridade</h3>
+    {hasDocuments && <p>Selecione um prazo para ver os documentos em aberto.</p>}
+   </div>
+   {row.priority && <span className={'ct-priority '+row.priority} aria-label={'Prioridade '+row.priority}>{row.priority}</span>}
+  </header>
+  {hasDocuments && <ul className="trip-criterion-grid" aria-label="Documentos por prazo">
+   {criteria.map(({bucket,label,count,icon:Icon})=><li key={bucket}>
+    <button type="button" data-bucket={bucket} disabled={count===0} aria-pressed={bucket===selected}
+     ref={bucket===selected?buttonRef:undefined} onClick={()=>onSelect(bucket)}>
+     <span className="trip-criterion-label"><Icon size={16} aria-hidden="true"/>{label}</span>
+     <span className="trip-criterion-total"><strong>{number(count)}</strong> {count===1?'documento':'documentos'}</span>
+     {count>0 && <ArrowRight className="trip-criterion-arrow" size={17} aria-hidden="true"/>}
+    </button>
+   </li>)}
+  </ul>}
+  {hasFactors ? <div className="trip-priority-factors"><h4>Outros fatores</h4><ul>
+   {automaticDisabled && <li>Prioridade automática desativada</li>}
+   {row.override && <li><strong>Ajuste manual</strong>{manualReason && ' · '+manualReason}</li>}
+   {[...reasons].map(reason=><li key={reason}>{reason}</li>)}
+  </ul></div> : !hasDocuments && <p className="trip-priority-empty">Sem critério adicional de urgência.</p>}
+ </section>;
+}
+
 export function TripPage(){
  const {trip=''}=useParams(),[params,setParams]=useSearchParams(),page=positivePage(params.get('page')),tab=selectedValue(params.get('tab'),tabs,'Visão geral');
  const relation=['Documentos','Volumes','Prazos','Ocorrências'].includes(tab);
  const term=relation ? params.get('q')||'' : '';
- const query=new URLSearchParams({page:String(page)});
+ const criterion=tab==='Visão geral'?deadlineCriteria.find(({bucket})=>bucket===params.get('prazo')):undefined;
+ const query=new URLSearchParams({page:String(relation?page:1)});
  if(term)query.set('q',term);
  if(tab==='Volumes')query.set('documentSort','volumes');
  if(tab==='Ocorrências')query.set('documentFilter','occurrence');
  const q=useRead('trips/'+encodeURIComponent(trip)+'?'+query),[operate,setOperate]=useState(false),{user}=usePortal();
- const change=(key:string,value:string)=>{const next=new URLSearchParams(params);next.set(key,value);if(key==='tab'){next.delete('page');next.delete('q');}setParams(next);};
+ const deadlineQuery=new URLSearchParams({
+  tripQuery:new URLSearchParams({trip,includeDistributed:'true',horizon:'7'}).toString(),
+  filter:'open',bucket:criterion?.bucket??'',horizon:'7',documentSort:'deadline',page:String(page),
+ });
+ const deadlineDocs=useRead<{items:Row[];total:number;pageSize:number}>('documents?'+deadlineQuery,Boolean(criterion));
+ const criteriaResult=useRef<HTMLElement>(null);
+ const activeCriterion=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{if(criterion)criteriaResult.current?.focus();},[criterion,q.isPending]);
+ const change=(key:string,value:string)=>{
+  const next=new URLSearchParams(params);
+  next.set(key,value);
+  if(key==='tab'){next.delete('page');next.delete('q');next.delete('prazo');}
+  setParams(next);
+ };
+ const selectCriterion=(bucket?:DeadlineBucket)=>{
+  if(!bucket)activeCriterion.current?.focus();
+  if(bucket===criterion?.bucket){if(bucket)criteriaResult.current?.focus();return;}
+  const next=new URLSearchParams(params);
+  if(bucket)next.set('prazo',bucket);else next.delete('prazo');
+  next.delete('page');
+  setParams(next);
+ };
  const search=(value:string)=>{
    const next=new URLSearchParams(params);
-   if(!relation)next.set('tab','Documentos');
+   if(!relation){next.set('tab','Documentos');next.delete('prazo');}
    next.delete('page');
    if(value.trim())next.set('q',value.trim());else next.delete('q');
    setParams(next);
@@ -48,10 +118,23 @@ export function TripPage(){
      <label className="trip-switch">Detalhes da viagem<select value={tab} onChange={event=>change('tab',event.target.value)}>{tabs.map(t=><option key={t}>{t}</option>)}</select></label>
      <div className="trip-content" key={tab}><h2>{tab}</h2>
      {tab==='Visão geral'&&<>
-       <dl className="trip-metrics">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value==null?'—':number(Number(value))}</dd></div>)}</dl>
-       {!!r.reasons?.length && <div className="trip-priority"><h3><ClipboardList size={16}/>Critérios de prioridade</h3>
-         <ul>{r.reasons.map((reason:string)=><li key={reason}>{reason}</li>)}</ul>
-       </div>}
+       <dl className="trip-metrics trip-overview-metrics">{metrics.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value==null?'—':number(Number(value))}</dd></div>)}</dl>
+       <TripPriorityCriteria row={r} selected={criterion?.bucket} buttonRef={activeCriterion} onSelect={selectCriterion}/>
+       {criterion && <section ref={criteriaResult} tabIndex={-1} className="trip-criterion-result" aria-label={'Documentos · '+criterion.label}>
+        <header>
+         <h3>Documentos · {criterion.label}</h3>
+         <button type="button" className="text-button" onClick={()=>selectCriterion()}><X size={15} aria-hidden="true"/>Limpar critério</button>
+        </header>
+        <Result q={deadlineDocs} loadingVariant="table">{filtered=><>
+         <p role="status"><strong>{number(filtered.total)}</strong> {filtered.total===1?'documento encontrado':'documentos encontrados'}</p>
+         <OperationalTable persistSettings={false} showPageTotals={false} rows={filtered.items} columns={[
+          ...columns.filter(column=>['number','type','invoice','customer'].includes(column.id)),
+          {id:'priority',label:'Prioridade',cell:doc=>doc.priority?<span className={'ct-priority '+doc.priority}>{doc.priority}</span>:'—'},
+          {id:'due',label:'Prazo considerado',cell:doc=>dayLabel(doc.due)},
+         ]}/>
+         {filtered.total>filtered.pageSize && <Pager total={filtered.total} page={page} size={filtered.pageSize} set={n=>change('page',String(n))}/>}
+        </>}</Result>
+       </section>}
      </>}
  {(relation||tab==='Visão geral')&&<form className="trip-search" role="search" aria-label="Pesquisar documentos da viagem" onSubmit={event=>{event.preventDefault();search(String(new FormData(event.currentTarget).get('term')||''));}}>
    <label><Search size={16} aria-hidden="true"/><input key={term} type="search" name="term" maxLength={150} defaultValue={term} aria-label="Documento, nota fiscal ou destinatário" placeholder="Documento, NF ou destinatário"/></label>

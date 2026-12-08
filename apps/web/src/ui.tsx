@@ -214,12 +214,14 @@ export function Modal({
   title,
   subtitle,
   children,
+  footer,
   onClose,
   wide = false,
 }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
+  footer?: ReactNode;
   onClose: () => void;
   wide?: boolean;
 }) {
@@ -283,6 +285,7 @@ export function Modal({
           </div>
         </div>}
         <div className="modal-body">{children}</div>
+        {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>
   );

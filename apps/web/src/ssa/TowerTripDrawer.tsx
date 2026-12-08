@@ -1,19 +1,24 @@
 import {useDocumentDetails} from './DocumentDetails';
+import {DocumentCards, DocumentDialog} from './DocumentDialog';
 import {appointmentStatus} from './appointment-status';
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
-import {Modal} from '../ui';
+import {api} from '../api';
 import {Grid,Pager,Result,dayLabel,display,root,stamp,useRead,type Row} from './common';
 import {ArrivalCell,StatusBadge} from './TowerVisuals';
 
 export function TowerTripDrawer({trip,query,close}:{trip:string;query:string;close:()=>void}){
- const details=useDocumentDetails();
- const params=new URLSearchParams(query);
  const [page,setPage]=useState(1);
- params.set('page',String(page));
- params.set('pageSize','8');
- const q=useRead('trips/'+encodeURIComponent(trip)+'?'+params,true,0);
- return <div className="op-drawer tower-trip-drawer"><Modal title={details.title || 'Viagem '+trip} onClose={close} wide>
+ const path=(pageNumber:number)=>{
+  const params=new URLSearchParams(query);
+  params.set('page',String(pageNumber));
+  params.set('pageSize','8');
+  return 'trips/'+encodeURIComponent(trip)+'?'+params;
+ };
+ const q=useRead(path(page),true,0);
+ const details=useDocumentDetails({page,data:q.data?.documents,
+  readPage:async(number,signal)=>(await api('/ssa/'+path(number),{signal})).documents});
+ return <DocumentDialog title={details.title || 'Viagem '+trip} onClose={close}>
   {details.detail}<div hidden={details.active}><Result q={q}>{data=>{
    const row=data.trip,docs=data.documents;
    const facts=[
@@ -32,8 +37,8 @@ export function TowerTripDrawer({trip,query,close}:{trip:string;query:string;clo
     {row.trackingRequired&&!row.observedAt&&<p className="notice">Sem posição conciliada.</p>}
     {row.gpsStale&&row.observedAt&&<p className="notice">Dados de rastreamento desatualizados ou sem posição recente confirmada.</p>}
     <h3>Documentos transportados</h3>
-    <Grid rows={docs.items} cols={[[ 'Documento',details.link],['Prioridade','priority'],['Agendamento confirmado',d=>stamp(d.scheduled)],['Última ocorrência','occurrence'],['Tipo','type'],['Destinatário','customer'],['Volumes','volumes'],['Prazo original',d=>dayLabel(d.originalDue)],['Prazo atualizado',d=>dayLabel(d.currentDue)]]}/>
-    <Pager total={docs.total} page={page} size={docs.pageSize} set={setPage}/>
+    <DocumentCards rows={docs.items} renderNumber={details.link}/>
+    {docs.total>docs.pageSize&&<Pager total={docs.total} page={page} size={docs.pageSize} set={setPage}/>}
     <h3>Prazos por data</h3>
     <Grid rows={Object.entries(row.byDate||{}).sort(([a],[b])=>a.localeCompare(b)).map(([date,values])=>({date,...values as Row}))}
      cols={[[ 'Data',d=>dayLabel(d.date)],['Documentos','docs'],['Volumes','volumes'],['CT-es','cte'],['RPS','rps']]}/>
@@ -51,5 +56,5 @@ export function TowerTripDrawer({trip,query,close}:{trip:string;query:string;clo
     <Link className="button secondary" to={root+'viagens/'+encodeURIComponent(trip)}>Abrir ficha completa da viagem</Link>
    </>;
   }}</Result></div>
- </Modal></div>;
+ </DocumentDialog>;
 }

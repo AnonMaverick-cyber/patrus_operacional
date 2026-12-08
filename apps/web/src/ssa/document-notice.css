@@ -9,10 +9,6 @@
 .document-notice > span { display:grid; gap:3px; min-width:0; }
 .document-notice strong { font-size:.875rem; }
 .document-notice > span > span { font-size:.9375rem; color:var(--text); }
-.notice-document-list .ops-document-cards { gap:16px; }
-.notice-document-list .ops-document-cards li { padding:16px; }
-.notice-document-list .ops-document-cards dl { gap:12px; margin-block:14px; }
-.notice-document-list .ops-document-cards dd { font-size:.9375rem; }
 .notice-document-list .op-mobile-records { gap:14px; }
 .notice-document-list .op-mobile-record { padding:14px; }
 .notice-document-list .op-mobile-record dt, .notice-document-list .table-footer > span { font-size:.875rem; }

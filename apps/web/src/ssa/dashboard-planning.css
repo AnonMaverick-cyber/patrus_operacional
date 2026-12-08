@@ -830,26 +830,7 @@
 .ops-dashboard .ops-empty { color: var(--ops-secondary-ink); }
 
 .ops-trips button.has-docs { border: 0; cursor: pointer; min-height: 32px; min-width: 32px; font: inherit; }
-.ops-document-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap: 12px; padding: 0; list-style: none; }
-.ops-document-cards li { padding: 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--info); border-radius: 8px; background: var(--surface); overflow-wrap: anywhere; }
-.ops-document-cards header, .ops-document-cards header strong { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.ops-document-cards header { justify-content: space-between; }
-.ops-document-cards dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 12px 0 0; }
-.ops-document-cards dt { color: var(--muted); font-size: .875rem; }
-.ops-document-cards dd { margin: 2px 0 0; font-weight: 600; }
-
-.ops-document-cards li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border-inline-start-color: #d91b50;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 94%, #919191), var(--surface) 65%);
-}
-.ops-document-cards li:hover, .ops-document-cards li:focus-within {
-  border-color: #d91b50;
-}
-.ops-document-cards li > p { margin: 6px 0 0; color: var(--muted); font-size: .85rem; }
-.ops-doc-open, .ops-doc-back {
+.ops-doc-back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -864,9 +845,6 @@
   font-weight: 600;
   cursor: pointer;
 }
-.ops-document-cards dl { flex: 1; margin-bottom: 14px; }
-.ops-doc-open { align-self: flex-start; }
-.ops-doc-open::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
 .ops-document-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr));

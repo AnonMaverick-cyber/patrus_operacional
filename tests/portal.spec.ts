@@ -1031,9 +1031,21 @@ test('dashboard revela as seções na rolagem e destaca os atalhos com o mouse',
 test('detalhes de viagem com rota codificada se adaptam ao computador e ao celular', async ({page})=>{
  const trip='2026/479545-11';
  await page.route(/\/api\/ssa\/trips\/2026%2F479545-11\?/i,route=>route.fulfill({json:{
-   trip:{status:'Em descarregamento',line:'FEC → SSA',priority:'P0',docs:26,volumes:1191},documents:{items:[],total:26,pageSize:30},
+   trip:{status:'Em descarregamento',line:'FEC → SSA',priority:'P0',docs:26,volumes:1191,
+     buckets:{overdue:{docs:1},d1:{docs:1}},reasons:['1 documento(s) vencidos','1 documento(s) vencem amanhã','Ocorrência crítica']},
+   documents:{items:[],total:26,pageSize:30},
    events:[],appointments:[],tracking:[],treatments:[],sources:{Documentos:'Benner'},
  }}));
+ await page.route(url=>url.pathname==='/api/ssa/documents'&&url.searchParams.has('bucket'),route=>{
+   const params=new URL(route.request().url()).searchParams;
+   const tripScope=new URLSearchParams(params.get('tripQuery')??'');
+   const bucket=params.get('bucket');
+   expect(tripScope.get('trip')).toBe(trip);
+   expect(tripScope.get('includeDistributed')).toBe('true');
+   expect(params.get('filter')).toBe('open');
+   const number=bucket==='overdue'?'VENCIDO-01':'AMANHA-01';
+   return route.fulfill({json:{items:[{id:number,number,type:'RPS',trip,bucket,due:'2026-12-08',priority:'P0'}],total:1,pageSize:40}});
+ });
  await page.goto('/operacional/viagens/'+encodeURIComponent(trip));
  await expect(page.getByRole('heading',{name:'Viagem '+trip})).toBeVisible();
  for(const width of [1440,390,320]){
@@ -1047,6 +1059,24 @@ test('detalhes de viagem com rota codificada se adaptam ao computador e ao celul
    }
    await expect(page.locator('.trip-metrics dd').first()).toHaveText('26');
    await expect(page.getByText('Fontes das informações')).toHaveCount(0);
+   const criteria=page.getByRole('region',{name:'Critérios de prioridade'});
+   const overdue=criteria.getByRole('button',{name:/Vencidos/});
+   const tomorrow=criteria.getByRole('button',{name:/Vencem amanhã/});
+   await expect(criteria.getByRole('button',{name:/Vencem hoje/})).toBeDisabled();
+   await expect(criteria.getByText('Ocorrência crítica')).toBeVisible();
+   await overdue.click();
+   const late=page.getByRole('region',{name:'Documentos · Vencidos'});
+   await expect(overdue).toHaveAttribute('aria-pressed','true');
+   await expect(late).toBeFocused();
+   await expect(late.getByRole('link',{name:'VENCIDO-01'})).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   await tomorrow.click();
+   const upcoming=page.getByRole('region',{name:'Documentos · Vencem amanhã'});
+   await expect(upcoming.getByRole('link',{name:'AMANHA-01'})).toBeVisible();
+   await expect(upcoming.getByRole('link',{name:'VENCIDO-01'})).toHaveCount(0);
+   await upcoming.getByRole('button',{name:'Limpar critério'}).click();
+   await expect(upcoming).toHaveCount(0);
+   await expect(tomorrow).toBeFocused();
    const search=page.getByRole('search',{name:'Pesquisar documentos da viagem'});
    await search.getByRole('searchbox').fill('NF '+width);
    const requested=page.waitForRequest(req=>req.url().includes('/api/ssa/trips/')&&new URL(req.url()).searchParams.get('q')==='NF '+width);
@@ -1135,6 +1165,39 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  await previousTrip.click();
  await expect(picker).toHaveValue(firstTrip);
  await expect(page.getByRole('heading',{name:'Viagem '+firstTrip,exact:true})).toBeVisible();
+ const pager=page.getByRole('navigation',{name:'Páginas de viagens'});
+ await expect(pager).toHaveCount(0);
+ await page.goto('/operacional/torre?q=REL-'+stamp+'&pageSize=1');
+ const relation=page.getByRole('region',{name:'Relação operacional de viagens'});
+ await expect(pager).toContainText('Página 1 de 2');
+ const firstPageTrip=await picker.inputValue();
+ await pager.getByRole('button',{name:'Próxima',exact:true}).click();
+ await expect(pager).toContainText('Página 2 de 2');
+ await expect(picker).not.toHaveValue(firstPageTrip);
+ await expect(relation).toBeFocused();
+ await pager.getByRole('button',{name:'Anterior',exact:true}).click();
+ await expect(picker).toHaveValue(firstPageTrip);
+ await page.goto('/operacional/torre?q=REL-'+stamp+'&pageSize=8&type=RPS');
+ await expect(pager).toHaveCount(0);
+ await expect(page.getByRole('status').filter({hasText:'2 viagens encontradas'})).toBeVisible();
+ const filteredTower=page.url();
+ await page.getByRole('article',{name:/^Ficha da viagem/}).getByRole('button',{name:'1 documentos',exact:true}).click();
+ const singleDrawer=page.getByRole('dialog');
+ const singleDocument=singleDrawer.getByRole('link',{name:new RegExp('^REL-'+stamp+'[01]$')});
+ await singleDocument.click();
+ const singleNavigation=singleDrawer.getByRole('navigation',{name:'Navegação entre documentos'});
+ await expect(singleNavigation.getByRole('status')).toHaveText('1 de 1');
+ for (const name of ['Documento anterior','Próximo documento']) {
+  const button=singleNavigation.getByRole('button',{name});
+  await expect(button).toBeVisible();
+  await expect(button).toBeDisabled();
+ }
+ await singleDrawer.getByRole('button',{name:'Voltar à lista'}).click();
+ await expect(singleDocument).toBeFocused();
+ await expect(singleDrawer.getByText('1 documento',{exact:true})).toBeVisible();
+ await singleDrawer.getByRole('button',{name:'Fechar janela'}).click();
+ await expect(page).toHaveURL(filteredTower);
+ await expect(page.getByRole('button',{name:'Remover Tipo: RPS',exact:true})).toBeVisible();
  await page.setViewportSize({width:1440,height:1000});
  await page.getByRole('button',{name:'Tabela',exact:true}).click();
  await page.getByRole('button',{name:'Painel operacional',exact:true}).click();
@@ -1144,6 +1207,16 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  await expect(urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true})).toBeVisible();
  const docLink=urgentDrawer.getByRole('link',{name:'REL-'+stamp+'0',exact:true});
  const checkbox=urgentDrawer.getByRole('checkbox',{name:'Selecionar REL-'+stamp+'0',exact:true});
+ await docLink.click();
+ const towerDocumentDialog=page.getByRole('dialog');
+ const towerDocumentNavigation=towerDocumentDialog.getByRole('navigation',{name:'Navegação entre documentos'});
+ const documentNext=towerDocumentNavigation.getByRole('button',{name:'Próximo documento'});
+ const documentPrevious=towerDocumentNavigation.getByRole('button',{name:'Documento anterior'});
+ const direction=await documentNext.isEnabled()?documentNext:documentPrevious;
+ await direction.click();
+ await expect(towerDocumentDialog).toHaveAccessibleName('RPS REL-'+stamp+'1');
+ await towerDocumentDialog.getByRole('button',{name:'Voltar à lista'}).click();
+ await expect(docLink).toBeFocused();
  await checkbox.check();
  for(const method of ['mouse','keyboard']){
    await docLink.focus();
@@ -1168,7 +1241,14 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
    await route.fulfill({json:{items,total:24,pageSize:12}});
  });
  await page.route('**/api/ssa/documents/DEMO-*',route=>route.fulfill({json:{fields:[{column:'U',label:'Filial de entrega',value:'SSA'}]}}));
- await page.getByRole('button',{name:/Ver documentos$/}).first().click();
+ const documentResponse=(response: {url:()=>string},number:string)=>{
+   const url=new URL(response.url());
+   return url.pathname==='/api/ssa/documents'&&url.searchParams.get('page')===number;
+ };
+ const [originalResponse]=await Promise.all([
+   page.waitForResponse(response=>documentResponse(response,'1')),
+   page.getByRole('button',{name:/Ver documentos$/}).first().click(),
+ ]);
  const modal=page.getByRole('dialog');
  await modal.getByRole('button',{name:'Próxima'}).click();
  const trigger=modal.getByRole('button',{name:'Ver detalhes de RPS DEMO-2-8',exact:true});
@@ -1185,6 +1265,26 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  await modal.getByRole('button',{name:'Voltar à lista'}).press('Enter');
  await expect(trigger).toBeFocused();
  expect(await offset()).toBe(previous);
+ await expect(modal.getByText('24 registros · Página 2 de 2')).toBeVisible();
+ const firstOnPageTwo=modal.getByRole('button',{name:'Ver detalhes de RPS DEMO-2-0',exact:true});
+ await firstOnPageTwo.click();
+ const documentNavigation=modal.getByRole('navigation',{name:'Navegação entre documentos'});
+ await expect(documentNavigation.getByRole('status')).toHaveText('13 de 24');
+ const [previousResponse]=await Promise.all([
+   page.waitForResponse(response=>documentResponse(response,'1')),
+   documentNavigation.getByRole('button',{name:'Documento anterior',exact:true}).click(),
+ ]);
+ const filterQuery=(url:string)=>{
+   const params=new URL(url).searchParams;params.delete('page');params.sort();return params.toString();
+ };
+ expect(filterQuery(previousResponse.url())).toBe(filterQuery(originalResponse.url()));
+ await expect(modal).toHaveAccessibleName('RPS DEMO-1-11');
+ await expect(documentNavigation.getByRole('status')).toHaveText('12 de 24');
+ await documentNavigation.getByRole('button',{name:'Próximo documento',exact:true}).click();
+ await expect(modal).toHaveAccessibleName('RPS DEMO-2-0');
+ await expect(documentNavigation.getByRole('status')).toHaveText('13 de 24');
+ await modal.getByRole('button',{name:'Voltar à lista'}).click();
+ await expect(firstOnPageTwo).toBeFocused();
  await expect(modal.getByText('24 registros · Página 2 de 2')).toBeVisible();
 });
 
@@ -1223,10 +1323,13 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
    await row.getByRole('button',{name:label+' 1',exact:true}).click();
    const dialog=page.getByRole('dialog');
    if(label==='Prioritários'){
-     const item=dialog.getByRole('row').filter({has:page.getByRole('link',{name:doc,exact:true})});
+     const item=dialog.getByRole('listitem').filter({has:page.getByRole('link',{name:doc,exact:true})});
      await expect(item).toContainText('Entrega prevista para amanhã');
      await expect(item).toContainText('Agendamento confirmado para');
-     await expect(dialog.getByRole('columnheader',{name:/Prazo de entrega/})).toBeVisible();
+     await expect(item.getByText('Prazo de entrega',{exact:true})).toBeVisible();
+     await dialog.getByRole('button',{name:'Ver em tabela'}).click();
+     await expect(dialog.getByRole('columnheader',{name:'Prazo e motivo'})).toBeVisible();
+     await dialog.getByRole('button',{name:'Ver em cartões'}).click();
      await item.getByRole('button',{name:'Abrir tratativa'}).click();
      await dialog.getByLabel('Etapa do tratamento').selectOption('awaiting_client');
      await dialog.getByLabel('Providência e justificativa').fill('Aguardando confirmação do cliente de teste.');
@@ -1244,17 +1347,29 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
  const boardRow=page.getByRole('row').filter({has:page.getByRole('link',{name:trip,exact:true})});
  await boardRow.getByRole('button',{name:'Prioritários 1',exact:true}).click();
  const priorityDialog=page.getByRole('dialog');
- await expect(priorityDialog.getByRole('cell',{name:'Aguardando cliente',exact:true})).toBeVisible();
- await expect(priorityDialog.getByRole('cell',{name:'Confirmar a janela com o cliente',exact:true})).toBeVisible();
- await expect(priorityDialog.getByRole('cell',{name:actor.user.name,exact:true})).toBeVisible();
+ const card=priorityDialog.getByRole('listitem').filter({has:page.getByRole('link',{name:doc,exact:true})});
+ for(const width of [390,320]){
+   await page.setViewportSize({width,height:844});
+   await expect(card).toBeVisible();
+   await expect(priorityDialog.getByRole('table')).toHaveCount(0);
+   expect(await priorityDialog.locator('.modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ }
+ await card.getByRole('checkbox',{name:'Selecionar '+doc,exact:true}).check();
+ await expect(priorityDialog.getByRole('button',{name:'Tratar seleção (1)'})).toBeVisible();
+ await card.getByRole('checkbox',{name:'Selecionar '+doc,exact:true}).uncheck();
+ await expect(card.getByText('Aguardando cliente',{exact:true})).toBeVisible();
+ await card.getByText('Mais informações',{exact:true}).click();
+ await expect(card.getByText('Confirmar a janela com o cliente',{exact:true})).toBeVisible();
+ await expect(card.getByText(actor.user.name,{exact:true})).toBeVisible();
  await priorityDialog.getByRole('button',{name:'Continuar tratativa'}).click();
  await expect(priorityDialog.getByLabel('Etapa do tratamento')).toHaveValue('awaiting_client');
  await expect(priorityDialog.getByRole('textbox',{name:'Próxima ação',exact:true})).toHaveValue('Confirmar a janela com o cliente');
  await priorityDialog.getByLabel('Providência e justificativa').fill('Cliente confirmou a janela.');
  await priorityDialog.getByRole('textbox',{name:'Próxima ação',exact:true}).fill('Conferir entrega');
  await priorityDialog.getByRole('button',{name:'Confirmar tratamento'}).click();
- await expect(priorityDialog.getByRole('cell',{name:'Conferir entrega',exact:true})).toBeVisible();
+ await expect(card.getByText('Conferir entrega',{exact:true})).toBeVisible();
  await priorityDialog.getByRole('button',{name:'Fechar janela'}).click();
+ await page.setViewportSize({width:1440,height:1000});
  await boardRow.getByRole('button',{name:'Com agendamento 1',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'Ver detalhes de RPS '+doc}).click();
  await expect(page.getByRole('dialog').getByText(/Protocolo PROTO-TESTE/)).toBeVisible();

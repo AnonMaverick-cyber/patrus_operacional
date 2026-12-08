@@ -12,5 +12,13 @@
 .priority-document-badge { display: inline-block; padding: .15em .5em; border-radius: 5px; font-weight: 700; font-size: .875rem; color: var(--text); background: var(--soft); }
 .priority-document-badge.P0 { color: var(--danger); background: var(--danger-soft); }
 .priority-document-badge.P1 { color: var(--warning); background: var(--warning-soft); }
+.priority-document-field { display: grid; gap: 3px; }
+.priority-document-field small { color: var(--muted); }
 .priority-documents .op-mobile-record dd { min-width: 0; overflow-wrap: anywhere; }
 .priority-documents .op-bulk[hidden] { display: none; }
+
+@media (max-width: 720px) {
+  .priority-documents .op-mobile-records { padding-inline: 0; }
+  .priority-documents .op-mobile-record dl > div { display: grid; gap: 4px; padding-inline: 0; }
+  .priority-documents .op-mobile-record dd { margin: 0; text-align: start; }
+}

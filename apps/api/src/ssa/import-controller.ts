@@ -14,9 +14,6 @@ import {
   OnModuleInit,
   OnModuleDestroy,
   UseGuards,
-  CanActivate,
-  ExecutionContext,
-  Injectable,
   Res,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -30,7 +27,7 @@ import {Response} from 'express';
 import { workbookModified } from './import-xlsx';
 import {db} from '../db';
 import { parse, uuid, ensure } from '../validation';
-import { towerAccess } from './security';
+import { ImportUploadGuard, towerAccess } from './security';
 import { importCustomers } from './workspaces';
 import {
   batchDetail,
@@ -43,14 +40,6 @@ import {
   uploadDirectory,
 } from './import-service';
 
-@Injectable()
-class UploadPermission implements CanActivate {
-  canActivate(context: ExecutionContext) {
-    const req = context.switchToHttp().getRequest();
-    towerAccess(req, 'import');
-    return true;
-  }
-}
 const upload = FileInterceptor('file', {
   storage: diskStorage({
     destination: (_req, _file, cb) =>
@@ -165,7 +154,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
     return await readUnshipped(towerAccess(req),String(req.query.q||'').slice(0,150),page,String(req.query.rule||'').slice(0,12),req.query) ?? {id:null};
   }
-  @Post('unshipped/preview') @UseGuards(UploadPermission) @UseInterceptors(upload)
+  @Post('unshipped/preview') @UseGuards(ImportUploadGuard) @UseInterceptors(upload)
   async unshippedPreview(@Req() req:any,@UploadedFile() file:Express.Multer.File){
     ensure(file,'Selecione o XLSX de Não Embarcados.');
     try{
@@ -186,7 +175,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     return recordUnshippedAction(actor,parse(uuid,id),parse(z.coerce.number().int().positive(),line),input.rule,input.state,input.note,input.context);
   }
   @Post('customers')
-  @UseGuards(UploadPermission)
+  @UseGuards(ImportUploadGuard)
   @UseInterceptors(upload)
   async customers(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any){
     towerAccess(req,'import');
@@ -216,13 +205,13 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     }res.end();
   }
   @Post('preview')
-  @UseGuards(UploadPermission)
+  @UseGuards(ImportUploadGuard)
   @UseInterceptors(upload)
   async preview(@Req() req: any, @UploadedFile() file: Express.Multer.File, @Body() body: any) {
     return this.receive(req,file,body,false);
   }
   @Post('upload')
-  @UseGuards(UploadPermission)
+  @UseGuards(ImportUploadGuard)
   @UseInterceptors(upload)
   async importAndUpdate(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any) {
     return this.receive(req,file,body,true);

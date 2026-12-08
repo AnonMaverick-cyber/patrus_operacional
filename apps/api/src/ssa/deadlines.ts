@@ -192,7 +192,7 @@ export function conditions(q:any,publicationId?:string|null) {
   return and.length ? sql`WHERE ${Prisma.join(and,' AND ')}` : Prisma.empty;
 }
 export const documentColumns=sql`data->>'BA' AS region,"requiresAppointment","vehicleBase",cargo,channel,operation,id,number,series,type,status,"localStatus",branch,trip,selected_due AS due,data->>'W' AS "originalDue",data->>'X' AS "currentDue",data->>'AJ' AS invoice,data->>'N' AS customer,data->>'S' AS city,data->>'R' AS neighborhood,scheduled,assignee_id AS "assigneeId",treatment,bucket,volumes,weight::float8,occurrence,priority,"customerRulePriority","customerRuleReason",physical,missing,days,
- data->>'N' AS recipient,data->>'X' AS "updatedDue",
+ nullif(trim(data->>'L'),'') AS sender,data->>'N' AS recipient,data->>'X' AS "updatedDue",
  CASE WHEN NOT delivered AND selected_due ~ 'T[0-9]{2}:[0-9]{2}' AND substring(selected_due,12,8)<>'00:00:00' THEN
    CASE WHEN (selected_due::timestamp AT TIME ZONE 'America/Bahia')<now() THEN 'Horário de prazo ultrapassado'
     WHEN (selected_due::timestamp AT TIME ZONE 'America/Bahia')<=now()+interval '2 hours' THEN 'Prazo vence em até duas horas' ELSE 'Prazo com horário definido' END ELSE NULL END AS "hourlyCriticality",

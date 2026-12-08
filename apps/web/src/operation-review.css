@@ -29,6 +29,27 @@ main :is(.table-scroll,.op-table-scroll) { max-width: 100%; overflow-x: auto; ov
 .appointment-controls .ssa-tabs button[aria-current] { color: var(--info); background: var(--info-soft); border-color: var(--info); }
 .appointment-controls .ssa-toolbar { border-block-start: 1px solid var(--border); padding-block-start: 12px; }
 .document-detail { display: grid; gap: 16px; min-width: 0; }
+.ops-document-toolbar {
+  position:sticky;
+  top:0;
+  z-index:3;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 12px;
+  padding:4px 0 8px;
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+}
+.ops-document-navigation { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+.ops-document-navigation .button { display:inline-flex; gap:4px; align-items:center; }
+.ops-document-navigation span { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.ops-document-toolbar p { margin:0; flex-basis:100%; color:var(--accent-text); font-size:13px; }
+@media (max-width:720px) {
+  .ops-document-navigation { width:100%; }
+  .ops-document-navigation .button { min-height:44px; }
+}
 .document-detail .document-type { color: var(--accent-text); font-weight: 600; margin: 8px 0 0; }
 .document-detail h3 { margin: 0 0 8px; }
 .document-detail .ops-document-fields {

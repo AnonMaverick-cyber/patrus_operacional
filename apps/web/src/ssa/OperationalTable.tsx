@@ -1,15 +1,15 @@
 import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
+import {DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter, documentDeadline} from './DocumentDialog';
 import {TreatmentForm,treatmentLabels} from './TreatmentForm';
-import {useDocumentDetails} from './DocumentDetails';
+import {hasDocumentValue,useDocumentDetails} from './DocumentDetails';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {flexRender,getCoreRowModel,useReactTable,type ColumnDef,type ColumnSizingState,type RowSelectionState,type Row as TableRow} from '@tanstack/react-table';
 import {useQueryClient} from '@tanstack/react-query';
-import {ArrowDown,ArrowUp,Pin,Settings2} from 'lucide-react';
+import {ArrowDown,ArrowUp,LayoutGrid,Pin,Settings2,Table2} from 'lucide-react';
 import {usePortal} from '../App';
-import {can,number,save} from '../api';
+import {api,can,number,save} from '../api';
 import {Button,Field,Modal} from '../ui';
-import {dayLabel,stamp,display,docLink,fmtBucket,Pager,Result,useRead,useWrite,type Row} from './common';
-import {Link} from 'react-router-dom';
+import {stamp,display,Result,useRead,useWrite,type Row} from './common';
 import './operational-table.css';
 import {useMediaQuery} from '../layout/useMediaQuery';
 
@@ -128,33 +128,92 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
 
 export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:string;close:()=>void}){
  const [page,setPage]=useState(1),[selected,setSelected]=useState<RowSelectionState>({}),{user}=usePortal(),{run,busy}=useWrite();
- const details=useDocumentDetails();
+ const [preferTable,setPreferTable]=useState(false);
+ const mobile=useMediaQuery('(max-width: 720px)');
+ const showTable=preferTable&&!mobile;
+ const canTreat=can(user,'operational','treat');
+ const path=(pageNumber:number)=>{
+  const params=new URLSearchParams(query);
+  params.set('page',String(pageNumber));
+  return 'documents?'+params;
+ };
+ const q=useRead(path(page));
+ const details=useDocumentDetails({page,data:q.data,readPage:(number,signal)=>api('/ssa/'+path(number),{signal})});
  const priorityList=query.get('measureFilter')==='critical'||query.get('treatmentContext')==='true';
  const [editing,setEditing]=useState<Row|null>(null);
  const trigger=useRef<HTMLElement|null>(null);
  const back=useRef<HTMLButtonElement|null>(null);
+ const bulkForm=useRef<HTMLFormElement>(null);
  useEffect(()=>{if(editing)back.current?.focus();},[editing]);
  const returnToList=()=>{setEditing(null);requestAnimationFrame(()=>trigger.current?.focus());};
- const deadline=(r:Row)=>r.due?[dayLabel(r.due),r.due.match(/[T ](\d{2}:\d{2})/)?.[1]].filter(Boolean).join(' às '):'Sem prazo informado';
- const params=new URLSearchParams(query);params.set('page',String(page));const q=useRead('documents?'+params);
+ const openTreatment=(row:Row,element:HTMLElement)=>{trigger.current=element;setEditing(row);};
  useEffect(()=>setSelected({}),[page]);
- const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},{id:'treatment',label:'Tratamento'}];
+ const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'sender',label:'Remetente'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'cargo',label:'Tipo de carga'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},{id:'treatment',label:'Tratamento'}];
  const notice = documentNoticeKind(query);
  const noticeColumns:OperationalColumn[] = notice ? [
    cols[0], {id:notice,label:notice==='scheduled'?'Agendamento confirmado':'Ocorrência',width:240,cell:r=><DocumentNotice kind={notice} row={r}/>},
    ...cols.filter(c=>c.id!=='number'&&c.id!==notice),
  ] : cols;
  const priorityColumns:OperationalColumn[]=[
-   {...cols[0],width:116},{id:'priority',label:'Prioridade',width:98,cell:r=><span className={'priority-document-badge '+r.priority}>{display(r.priority)}</span>},
-   {id:'priorityExplanation',label:'Motivo da prioridade',width:208},
-   {id:'due',label:'Prazo de entrega',width:170,cell:r=><>{deadline(r)}{r.due&&<small> · {r.deadlineSource}</small>}</>},
+   {...cols[0],width:108,cell:r=><span className="priority-document-field">{details.link(r)}{r.type&&<small>{r.type}</small>}</span>},
+   {id:'priority',label:'Prioridade',width:86,cell:r=><span className={'priority-document-badge '+r.priority}>{display(r.priority)}</span>},
+   {id:'due',label:'Prazo e motivo',width:178,cell:r=><span className="priority-document-field">
+    <strong>{documentDeadline(r)}</strong>{r.priorityExplanation&&<small>{r.priorityExplanation}</small>}
+    {r.due&&r.deadlineSource&&<small>Prazo {r.deadlineSource.toLocaleLowerCase('pt-BR')}</small>}
+   </span>},
+   {id:'sender',label:'Remetente',width:160},
+   {id:'customer',label:'Destinatário',width:178,cell:r=><span className="priority-document-field">
+    {r.customer||'Não informado'}{r.city&&<small>{r.city}</small>}
+   </span>},
+   {id:'cargo',label:'Carga',width:135,cell:r=><span className="priority-document-field">
+    {r.cargo||'Tipo não informado'}{r.volumes!=null&&<small>{number(r.volumes)} {Number(r.volumes)===1?'volume':'volumes'}</small>}
+    {r.weight!=null&&<small>{number(r.weight)} kg</small>}
+   </span>},
    {id:'treatment',label:'Tratativa',cell:r=>treatmentLabels[r.treatment]||'Sem tratativa'},
-   {id:'assignee',label:'Responsável',cell:r=>r.latestTreatment?.assignee||'Sem responsável'},
-   {id:'nextAction',label:'Próxima ação',width:230,cell:r=>r.latestTreatment?.nextAction||'Sem ação registrada'},
-   ...(can(user,'operational','treat')?[{id:'actions',label:'Ação',cell:(r:Row)=><button type="button" className="text-button" onClick={event=>{trigger.current=event.currentTarget;setEditing(r);}}>{r.treatment?'Continuar tratativa':'Abrir tratativa'}</button>}]:[]),
+   {id:'assignee',label:'Responsável',value:r=>r.latestTreatment?.assignee},
+   {id:'nextAction',label:'Próxima ação',width:230,value:r=>r.latestTreatment?.nextAction},
+   ...(canTreat?[{id:'actions',label:'Ação',cell:(r:Row)=><button type="button" className="text-button" onClick={event=>openTreatment(r,event.currentTarget)}>{r.treatment?'Continuar tratativa':'Abrir tratativa'}</button>}]:[]),
  ];
+ const items:Row[]=q.data?.items??[];
+ const visibleColumns=(priorityList?priorityColumns:noticeColumns).filter(column=>{
+  if(['number','priority','due','treatment','actions'].includes(column.id))return true;
+  return items.some(row=>{
+   if(priorityList&&column.id==='customer')return [row.customer,row.city].some(hasDocumentValue);
+   if(priorityList&&column.id==='cargo')return [row.cargo,row.volumes,row.weight].some(hasDocumentValue);
+   return hasDocumentValue(column.value?column.value(row):row[column.id]);
+  });
+ });
  const ids=Object.entries(selected).filter(([,checked])=>checked).map(([id])=>id);
- return <div className="op-drawer"><Modal title={editing?'Tratativa · '+editing.type+' '+editing.number:details.title || title} onClose={close} wide>{editing&&<section><button ref={back} className="text-button" type="button" onClick={returnToList}>Voltar à lista</button><p><strong>{editing.priority}</strong> · {editing.priorityExplanation}</p><p>Prazo de entrega · {deadline(editing)}</p><TreatmentForm editing={[editing]} onSaved={returnToList}/></section>}{details.detail}<div className={priorityList ? 'priority-documents' : notice ? 'notice-document-list' : undefined} hidden={details.active||!!editing}><Result q={q}>{d=><><p><b>{number(d.total)}</b> {d.total===1?'documento':'documentos'}{query.get('bucket') && ' · '+fmtBucket(query.get('bucket')!)}</p><OperationalTable persistSettings={false} showPageTotals={!priorityList&&!notice} rows={d.items} columns={priorityList?priorityColumns:noticeColumns} selection={selected} onSelection={setSelected}/><Pager total={d.total} page={page} size={d.pageSize} set={setPage}/></>}</Result>
-  {can(user,'operational','treat')&&<form hidden={priorityList&&!ids.length} className="op-bulk" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await save('/ssa/treatments',{documents:ids,status:f.get('status'),note:f.get('note'),nextAction:f.get('nextAction')});setSelected({});},'Tratamento coletivo registrado.');}}><h3>Tratar {ids.length} {ids.length===1?'documento selecionado':'documentos selecionados'}</h3><Field label="Situação do tratamento"><select name="status"><option value="analysis">Em análise</option><option value="awaiting_unloading">Aguardando descarga</option><option value="awaiting_branch">Aguardando outra filial</option><option value="action_taken">Em tratamento</option><option value="resolved">Resolvido</option></select></Field><Field label="Justificativa"><textarea name="note" required minLength={3} maxLength={1000}/></Field><Field label="Próxima ação"><input name="nextAction" maxLength={1000}/></Field><Button busy={busy} disabled={!ids.length}>Registrar tratamento em meu nome</Button></form>}
- <Link to={docLink(Object.fromEntries(query))}>Abrir esta consulta em página completa</Link></div></Modal></div>;
+ const showingList=!details.active&&!editing;
+ return <DocumentDialog title={editing?'Tratativa · '+editing.type+' '+editing.number:details.title || title} onClose={close}
+  footer={showingList&&<DocumentDialogFooter query={query} total={q.data?.total} page={page} pageSize={q.data?.pageSize || 12} setPage={setPage}
+   action={canTreat&&ids.length>0&&<Button type="button" onClick={()=>{
+    bulkForm.current?.scrollIntoView({block:'start'});
+    bulkForm.current?.querySelector('select')?.focus({preventScroll:true});
+   }}>Tratar seleção ({number(ids.length)})</Button>}/> }>
+  {editing&&<section className="document-dialog-treatment">
+   <button ref={back} className="button secondary" type="button" onClick={returnToList}>Voltar à lista</button>
+   <p><strong>{editing.priority}</strong>{editing.priorityExplanation && ' · '+editing.priorityExplanation}</p>
+   <p>Prazo de entrega · {documentDeadline(editing)}</p><TreatmentForm editing={[editing]} onSaved={returnToList}/>
+  </section>}
+  {details.detail}
+  <div hidden={!showingList}><Result q={q}>{d=><>
+   <DocumentCounts total={d.total} summary={priorityList ? d.totals?.prioritySummary : undefined}/>
+   {items.length>0&&(!mobile||canTreat)&&<div className="document-dialog-tools">
+    {canTreat&&!showTable&&<label><input type="checkbox" checked={items.every(row=>selected[row.id])}
+     onChange={event=>setSelected(event.target.checked?Object.fromEntries(items.map(row=>[row.id,true])):{})}/>Selecionar esta página</label>}
+    {ids.length>0&&<span role="status">{number(ids.length)} {ids.length===1?'selecionado':'selecionados'}</span>}
+    {!mobile&&<Button variant="secondary" type="button" onClick={()=>setPreferTable(!showTable)}>
+     {showTable?<LayoutGrid size={16} aria-hidden="true"/>:<Table2 size={16} aria-hidden="true"/>}{showTable?'Ver em cartões':'Ver em tabela'}
+    </Button>}
+   </div>}
+   {showTable ? <div className={'document-dialog-table'+(priorityList?' priority-documents':notice?' notice-document-list':'')}>
+    <OperationalTable persistSettings={false} showPageTotals={!priorityList&&!notice} rows={items} columns={visibleColumns}
+     selection={selected} onSelection={canTreat?setSelected:undefined}/>
+   </div> : <DocumentCards rows={items} notice={notice} priority={priorityList} renderNumber={details.link}
+    selection={selected} onSelect={canTreat?(id,checked)=>setSelected(current=>({...current,[id]:checked})):undefined} onTreat={canTreat&&priorityList?openTreatment:undefined}/>}
+  </>}</Result>
+  {canTreat&&ids.length>0&&<form ref={bulkForm} className="op-bulk" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(async()=>{await save('/ssa/treatments',{documents:ids,status:f.get('status'),note:f.get('note'),nextAction:f.get('nextAction')});setSelected({});},'Tratamento coletivo registrado.');}}><h3>Tratar {ids.length} {ids.length===1?'documento selecionado':'documentos selecionados'}</h3><Field label="Situação do tratamento"><select name="status"><option value="analysis">Em análise</option><option value="awaiting_unloading">Aguardando descarga</option><option value="awaiting_branch">Aguardando outra filial</option><option value="action_taken">Em tratamento</option><option value="resolved">Resolvido</option></select></Field><Field label="Justificativa"><textarea name="note" required minLength={3} maxLength={1000}/></Field><Field label="Próxima ação"><input name="nextAction" maxLength={1000}/></Field><Button busy={busy}>Registrar tratamento em meu nome</Button></form>}
+  </div>
+ </DocumentDialog>;
 }

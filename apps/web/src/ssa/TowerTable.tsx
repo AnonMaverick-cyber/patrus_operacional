@@ -1,16 +1,15 @@
 import {ManagementList, ManagementSummary} from './TripManagement';
 import {DeadlineLoadTable,deadlineLoad} from './DeadlineLoadTable';
 import {TripDocumentSignals} from './TripDocumentSignals';
-import {useMediaQuery} from '../layout/useMediaQuery';
-import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
+import {useEffect,useId,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link,useSearchParams} from 'react-router-dom';
-import {CalendarDays,Ellipsis,FileDown,FileText,Filter,LayoutList,MapPin,Maximize,Minimize,Moon,RefreshCw,Search,Settings2,Star,Sun,Table2,Truck,X} from 'lucide-react';
+import {ArrowDown,CalendarDays,ChevronDown,ChevronLeft,ChevronRight,Ellipsis,FileDown,FileText,Filter,LayoutList,MapPin,Maximize,Minimize,Moon,RefreshCw,Search,Settings2,Star,Sun,Table2,Truck,X} from 'lucide-react';
 import {usePortal} from '../App';
 import {download,number,save} from '../api';
 import {uuid} from '../id';
 import {Button,Field,Modal,useFeedback} from '../ui';
-import {Access,dayLabel,Pager,Result,root,stamp,useRead,type Row} from './common';
+import {Access,dayLabel,Result,root,stamp,useRead,type Row} from './common';
 import {TripActions} from './Local';
 import {DocumentDrawer,OperationalTable,type OperationalColumn,type OperationalGroup} from './OperationalTable';
 import {TowerCustomization,towerGroupOptions} from './TowerCustomization';
@@ -51,6 +50,28 @@ const matrixTabs=[
  {id:'all',label:'Todas as colunas',icon:Table2,columns:[],highlights:['priority','docs','volumes','totalGeneral']},
 ] as const;
 type MatrixTab=typeof matrixTabs[number]['id'];
+function UnloadingSource({title,description,count,scope,children}:{
+ title:string;
+ description:string;
+ count:number|null;
+ scope:string;
+ children?:ReactNode;
+}){
+ const label=<>
+  <strong className="tower-unloading-count">{count===null?'—':number(count)}</strong>
+  {count!==null&&<span className="tower-sr-only">{count===1?'viagem':'viagens'} {scope}</span>}
+  <span className="tower-unloading-label">
+   <b>{title}</b>
+   <small>{description}</small>
+  </span>
+ </>;
+ return children
+  ? <details className="tower-unloading-source">
+     <summary className="tower-unloading-summary">{label}<ChevronDown size={16} aria-hidden="true"/></summary>
+     {children}
+    </details>
+  : <div className="tower-unloading-source tower-unloading-summary">{label}</div>;
+}
 function normalizeSettings(saved?:Partial<TowerSettings>):TowerSettings{
  const result={...defaultTowerSettings,...saved,layoutVersion:4 as const};
  if(saved?.groupBy==='none'&&saved.layoutVersion!==4)result.groupBy='status';
@@ -100,7 +121,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const [tripLayout,setTripLayout]=useState<'management'|'table'>('management');
  const showManagement=tripLayout==='management'&&settings.mode!=='monitor';
  const [matrixTab,setMatrixTab]=useState<MatrixTab>('summary');
- const matrixId=useId(),relationId=matrixId+'-relacao',matrixPanel=useRef<HTMLDivElement>(null);
+ const matrixId=useId(),relationId=matrixId+'-relacao',filtersId=matrixId+'-filtros';
+ const matrixPanel=useRef<HTMLDivElement>(null),pageNavigation=useRef(false);
  const selectMatrixTab=(tab:MatrixTab)=>{
   setMatrixTab(tab);
   matrixPanel.current?.querySelector('.op-table-scroll')?.scrollTo({left:0});
@@ -232,6 +254,28 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const d=q.data,configuredDates=d?dateColumns(d,period,settings,specific,unit):[];
  const fecDates=d&&fecDistribution?dateColumns(d,period,{...settings,dateGrouping:'day'},specific,'docs').map(column=>column.id):undefined;
  const fecLoads=d&&fecDates?fecDates.map(date=>deadlineLoad(d.totals,date)).filter(load=>load.docs||load.volumes):[];
+ const resultPage=d?.page??1;
+ const resultPageCount=d?Math.max(1,Math.ceil(d.total/d.pageSize)):1;
+ useEffect(()=>{
+  if(!d||q.isFetching)return;
+  if(resultPage>resultPageCount){
+   setParams(current=>{
+    const next=new URLSearchParams(current);
+    if(resultPageCount===1)next.delete('page');else next.set('page',String(resultPageCount));
+    return next;
+   },{replace:true});
+   return;
+  }
+  if(!pageNavigation.current)return;
+  pageNavigation.current=false;
+  const relation=document.getElementById(relationId);
+  relation?.focus({preventScroll:true});
+  relation?.scrollIntoView({block:'start'});
+ },[d,q.isFetching,relationId,resultPage,resultPageCount,setParams]);
+ const goToPage=(page:number)=>{
+  pageNavigation.current=true;
+  update({page:String(page)});
+ };
  const weekendSummary=d&&matrixTab==='summary'&&period==='range'&&weekday(d.day)>=5&&settings.dateGrouping==='day';
  const currentDates:DateColumn[]=weekendSummary?planningDays(d.day).filter(day=>configuredDates.some(column=>column.id===day.date)).map(({date,label,offset})=>({
   id:date,label:label+' '+shortDay(date),days:[date],tone:offset===0?'today':offset===1?'tomorrow':undefined,
@@ -344,7 +388,6 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
   setParams(updated,{replace:true});
   setCustomize(false);
  };
- const compact=useMediaQuery("(max-width: 720px)");
  const [workspace,setWorkspace]=useState<'overview'|'trips'>('trips');
  const overview=workspace==='overview'||settings.mode==='monitor';
  const trips=workspace==='trips'||settings.mode==='monitor';
@@ -353,6 +396,11 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const analytical=settings.mode==='analytical';
  const toggleModule=(id:typeof settings.modules[number])=>settingsPatch({collapsedModules:settings.collapsedModules.includes(id)?settings.collapsedModules.filter(item=>item!==id):[...settings.collapsedModules,id]});
  const charts=d&&analytical&&settings.modules.some(id=>id!=='status'&&!settings.hiddenModules.includes(id))&&<TowerAnalytics data={d} settings={settings} period={period} specific={specific} unitLabel={unitLabel} open={openDocuments} collapse={toggleModule}/>;
+ const resultShortcut=<div className="tower-result-shortcut">
+  <span role="status">{d?(d.total===0?'Nenhuma viagem encontrada':number(d.total)+(d.total===1?' viagem encontrada':' viagens encontradas'))
+   :q.isError?'Consulta indisponível':'Buscando viagens…'}</span>
+  {d&&<a href={'#'+relationId}>Ir para a relação de viagens <ArrowDown size={15} aria-hidden="true"/></a>}
+ </div>;
   return <div ref={container} className={'tower-workspace tower-redesign tower-mode-'+settings.mode+(full?' tower-fullscreen':'')}>
   <header className="tower-header">
     <div className="tower-title-block"><h1>{transfer?'Mercadorias em transferência':'Torre de controle'}</h1>
@@ -382,7 +430,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    <section className="tower-fleet-panel"><h2>Indicadores da operação</h2>{metrics}</section>
    {charts}
   </>}
-  {trips&&settings.mode!=='monitor'&&<section className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
+  {trips&&settings.mode!=='monitor'&&<section id={filtersId} tabIndex={-1} className="tower-filters tower-filter-panel" aria-label="Filtros operacionais">
    <div className="trip-query-top"><h2>Localizar viagens</h2><button type="button" onClick={()=>setSavedOpen(true)}><Star size={14}/>Consultas salvas</button></div>
    <form className="tower-filterbar" role="search" aria-label="Buscar na Torre" onSubmit={event=>{
     event.preventDefault();
@@ -401,7 +449,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      </Button>
     </div>
    </form>
-   {advanced&&<AdvancedTowerFilters id={matrixId+'-advanced'} params={p} update={update} data={d} transfer={transfer}/>}
+   {advanced&&<><AdvancedTowerFilters id={matrixId+'-advanced'} params={p} update={update} data={d} transfer={transfer}/>{resultShortcut}</>}
    {!transfer&&d&&!settings.hiddenModules.includes('status')&&<section className="tower-filter-stages" aria-label="Situação das viagens">
     <h3>Situação das viagens</h3>
     <TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>
@@ -437,7 +485,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      setSearch('');update(Object.fromEntries([...Object.keys(filterLabels),'statuses','critical'].map(key=>[key,''])));
     }}>Limpar filtros</button>}
    </div>
-   {compact&&d&&<a className="tower-relation-link" href={'#'+relationId}>Ir para a relação de viagens</a>}
+   {!advanced&&resultShortcut}
   </section>}
   {trips&&!transfer&&settings.mode!=='monitor'&&<section className="tower-fec-planning" aria-label="Programação FEC para SSA">
    <div className="tower-fec-heading">
@@ -454,25 +502,26 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    </details>}
   </section>}
   {d?.unloadingSources&&<section className="tower-unloading-sources" aria-label="Fontes do descarregamento">
-   <div>
-    <h2>Descarregamento informado pelo Benner</h2>
-    <p>{d.bennerPublication?<>Referência do último lote publicado: {stamp(d.bennerPublication.referenceAt)}</>:'Sem importação operacional publicada.'}</p>
-    <strong>{d.bennerPublication?number(d.unloadingSources.bennerTrips.length):'—'}</strong> viagens na consulta
-    {d.unloadingSources.bennerTrips.length>0&&<details><summary>Ver viagens do Benner</summary>
-     <ul>{d.unloadingSources.bennerTrips.map((trip:string)=><li key={trip}><button type="button" className="text-button" onClick={()=>showTrip(trip)}>{trip}</button></li>)}</ul>
-    </details>}
-   </div>
-   <div>
-    <h2>Descargas iniciadas no portal</h2>
-    <p>Operações de SSA em andamento ou pausadas</p>
-    <strong>{number(d.unloadingSources.portalTrips.length)}</strong> viagens na filial
-    {d.unloadingSources.portalTrips.length>0&&<details><summary>Ver viagens e horários</summary>
-     <ul>{d.unloadingSources.portalTrips.map((row:Row)=><li key={row.trip}>
-      <button type="button" className="text-button" onClick={()=>showTrip(row.trip)}>{row.trip}</button>
-      {' · '+stamp(row.startedAt)+(row.paused?' · Pausada':' · Em andamento')}
-     </li>)}</ul>
-    </details>}
-   </div>
+   <UnloadingSource title="Descargas informadas pelo Benner"
+    description={d.bennerPublication?'Último lote · '+stamp(d.bennerPublication.referenceAt):'Sem lote publicado'}
+    count={d.bennerPublication?d.unloadingSources.bennerTrips.length:null} scope="na consulta">
+    {d.unloadingSources.bennerTrips.length>0?<ul className="tower-unloading-trips" role="list">
+     {d.unloadingSources.bennerTrips.map((trip:string)=><li key={trip}>
+      <button type="button" onClick={()=>showTrip(trip)}>{trip}</button>
+     </li>)}
+    </ul>:null}
+   </UnloadingSource>
+   <UnloadingSource title="Descargas iniciadas no portal" description="Em andamento ou pausadas em SSA"
+    count={d.unloadingSources.portalTrips.length} scope="na filial">
+    {d.unloadingSources.portalTrips.length>0?<ul className="tower-unloading-trips tower-unloading-trips-portal" role="list">
+     {d.unloadingSources.portalTrips.map((row:Row)=><li key={row.trip}>
+      <button type="button" onClick={()=>showTrip(row.trip)}>
+       <span>{row.trip}<small>{row.paused?'Pausada':'Em andamento'} · {stamp(row.startedAt)}</small></span>
+       <ChevronRight size={14} aria-hidden="true"/>
+      </button>
+     </li>)}
+    </ul>:null}
+   </UnloadingSource>
   </section>}
   {trips&&settings.mode!=='monitor'&&d&&<ManagementSummary data={d} critical={isSelected('critical')} toggleCritical={()=>toggleStatus('critical')}/>}
   {(trips||q.isError)&&<Result q={q}>{data=><section id={relationId} tabIndex={-1} className="tower-relation tower-matrix" aria-label="Relação operacional de viagens">
@@ -516,8 +565,17 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      {settings.queryTotals&&<div>Total geral da consulta <strong>{number(data.totals.totalGeneral)}</strong><small>{number(data.total)} viagens</small></div>}
     </div>}/>
    </div></>}
-   <Pager total={data.total} page={data.page} size={data.pageSize} set={page=>update({page:String(page)})}/>
-   <a className="tower-back-top" href="#portal-main">Voltar ao topo e aos filtros</a>
+   {data.total>0&&data.page<=resultPageCount&&<div className="tower-page-footer">
+    <span>{number((data.page-1)*data.pageSize+1)}–{number(Math.min(data.page*data.pageSize,data.total))} de {number(data.total)} viagens</span>
+    {resultPageCount>1&&<nav className="tower-page-navigation" aria-label="Páginas de viagens">
+     <Button type="button" variant="secondary" disabled={data.page<=1} onClick={()=>goToPage(data.page-1)}><ChevronLeft size={15} aria-hidden="true"/>Anterior</Button>
+     <span>Página {number(data.page)} de {number(resultPageCount)}</span>
+     <Button type="button" variant="secondary" disabled={data.page>=resultPageCount} onClick={()=>goToPage(data.page+1)}>Próxima<ChevronRight size={15} aria-hidden="true"/></Button>
+    </nav>}
+   </div>}
+   <a className="tower-back-top" href={settings.mode==='monitor'?'#portal-main':'#'+filtersId}>
+    {settings.mode==='monitor'?'Voltar ao topo':data.total?'Voltar aos filtros':'Ajustar filtros'}
+   </a>
   </section>}</Result>}
   {datesOpen&&<TowerDateSettings params={p} update={update} settings={settings} onSettings={patch=>{settingsPatch(patch);selectMatrixTab('deadlines');}} onClose={()=>setDatesOpen(false)} day={d?.day}/>}
   {customize&&<TowerCustomization settings={settings} columns={columns} statuses={d?.statusOptions||[]} busy={saving}

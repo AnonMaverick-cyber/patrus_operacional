@@ -1,18 +1,19 @@
 import { ArrivalSound } from './ArrivalSound';
-import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
+import {documentNoticeKind} from './DocumentNotice';
+import {DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter} from './DocumentDialog';
 import {DocumentDrawer} from './OperationalTable';
 import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
 import {DeadlineLoadTable, deadlineLoad} from './DeadlineLoadTable';
-import {documentType, useDocumentDetails} from './DocumentDetails';
+import {useDocumentDetails} from './DocumentDetails';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, AlertTriangle, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, FileText, Flag, LayoutGrid, LayoutList, ListFilter, FileSpreadsheet, MapPin, Monitor, MoreVertical, Package, RefreshCw, Search, Table2, Truck, Warehouse, X } from 'lucide-react';
-import { can, number } from '../api';
+import { api, can, number } from '../api';
 import { useMediaQuery } from '../layout/useMediaQuery';
 import { Imports, ImportProgress } from './Imports';
 import { Button, Modal, useFeedback } from '../ui';
 import { usePortal } from '../App';
-import { Bucket, Pager, dayLabel, Result, root, stamp, useRead, type Row } from './common';
+import { dayLabel, Result, root, stamp, useRead, type Row } from './common';
 import { ArrivalCell, FinalDistanceCell, LocationCell } from './TowerVisuals';
 import { offsetDay, planningDays, shortDay, weekday } from './tower-dates';
 import { OfflineTrackingMap } from './OfflineTrackingMap';
@@ -68,23 +69,24 @@ function DocumentPopup({ selection, onClose }: { selection: DocumentSelection; o
 }
 function DashboardDocumentList({selection,onClose}:{selection:DocumentSelection;onClose:()=>void}){
   const [page, setPage] = useState(1);
-  const details = useDocumentDetails();
-  const notice = documentNoticeKind(new URLSearchParams(selection.query));
-  const query = useRead('documents?' + selection.query + '&pageSize=12&page=' + page);
-  return <Modal wide title={details.title || 'Documentos em aberto'} subtitle={details.active ? undefined : selection.label} onClose={onClose}>
+  const filters = new URLSearchParams(selection.query);
+  const notice = documentNoticeKind(filters);
+  const path=(pageNumber:number)=>{
+    const params=new URLSearchParams(selection.query);
+    params.set('pageSize','12');
+    params.set('page',String(pageNumber));
+    return 'documents?'+params;
+  };
+  const query=useRead(path(page));
+  const details=useDocumentDetails({page,data:query.data,readPage:(number,signal)=>api('/ssa/'+path(number),{signal})});
+  return <DocumentDialog title={details.title || 'Documentos em aberto'} subtitle={details.active ? undefined : selection.label} onClose={onClose}
+    footer={!details.active && <DocumentDialogFooter query={filters} total={query.data?.total} page={page} pageSize={query.data?.pageSize || 12} setPage={setPage}/>}>
     {details.detail}
-    <div className={notice ? 'notice-document-list' : undefined} hidden={details.active}><Result q={query}>{data => <>
-      {data.items.length ? <ul className="ops-document-cards">{data.items.map((doc: Row) => <li key={doc.id}>
-        <header><strong><FileText size={16} aria-hidden="true"/> {doc.type} {doc.number}</strong><Bucket v={doc.bucket}/></header>
-        <p>{documentType(doc.type)}</p>
-        {notice && <DocumentNotice kind={notice} row={doc}/>}
-        <dl>{Object.entries({'Status': doc.status, 'Previsão': dayLabel(doc.due), 'Volumes': number(doc.volumes), 'Prioridade': priorityLabels[doc.priority], 'Destino': doc.city, 'Viagem': doc.trip}).map(([label, value]) =>
-          <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
-        <button type="button" className="ops-doc-open" aria-label={'Ver detalhes de ' + [doc.type, doc.number].filter(Boolean).join(' ')} onClick={event => details.open(doc,event.currentTarget)}>Ver detalhes <ArrowRight size={15}/></button>
-      </li>)}</ul> : <p>{notice === 'scheduled' ? 'Nenhum documento em aberto com agendamento confirmado nesta consulta.' : notice === 'occurrence' ? 'Nenhum documento em aberto com ocorrência nesta consulta.' : 'Nenhum documento em aberto para esta seleção.'}</p>}
-      <Pager page={page} size={data.pageSize || 12} total={data.total} set={setPage}/>
+    <div hidden={details.active}><Result q={query}>{data => <>
+      <DocumentCounts total={data.total}/>
+      <DocumentCards rows={data.items} notice={notice} onOpen={details.open}/>
     </>}</Result></div>
-  </Modal>;
+  </DocumentDialog>;
 }
 
 function StatusRanking({ rows, total, unit }: { rows: Row[]; total: number; unit: string }) {

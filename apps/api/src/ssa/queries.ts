@@ -40,17 +40,22 @@ export async function documents(branch:string,q:any,publicationId?:string|null){
  const orders:Record<string,Prisma.Sql>={priority:sql`priority,selected_due NULLS LAST`,deadline:sql`selected_due NULLS LAST,priority`,volumes:sql`volumes DESC`,weight:sql`weight DESC`,number:sql`number`};
  const sort=String(q.documentSort||'priority');
  ensure(Object.hasOwn(orders,sort),'Ordenação de documentos inválida.');
- const treatmentContext=q.measureFilter==='critical'||q.treatmentContext==='true'?sql`,(SELECT jsonb_build_object(
+ const includeTreatment=q.measureFilter==='critical'||q.treatmentContext==='true';
+ const treatmentContext=includeTreatment?sql`,(SELECT jsonb_build_object(
    'id',t.id,'assigneeId',t.assignee_id,'assignee',u.name,'nextAction',t.next_action,'dueAt',t.due_at)
    FROM ssa_treatments t LEFT JOIN users u ON u.id=t.assignee_id
    WHERE t.document_id=facts.id AND t.branch_id=facts.branch_id
    ORDER BY t.created_at DESC,t.id DESC LIMIT 1) AS "latestTreatment"`:Prisma.empty;
+ const prioritySummary=includeTreatment?sql`,jsonb_build_object(
+   'p0',count(*) FILTER (WHERE priority='P0')::int,
+   'p1',count(*) FILTER (WHERE priority='P1')::int,
+   'untreated',count(*) FILTER (WHERE treatment IS NULL)::int) AS "prioritySummary"`:Prisma.empty;
  const partyColumns:Record<string,string>={payer:'I',sender:'L',client:'N',receiver:'P'};
  const party=String(q.partyOptions||'');
  if(party)ensure(Object.hasOwn(partyColumns,party),'Participante inválido.');
  const [items,[totals],statusRows,partyOptions]=await Promise.all([
   db.$queryRaw<any[]>(sql`${prefix} SELECT ${documentColumns}${treatmentContext} FROM facts ${where} ORDER BY ${orders[sort]},number,id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`),
-  db.$queryRaw<{total:number;volumes:number;weight:number|null;statuses?:string[]}[]>(sql`${prefix} SELECT count(*)::int AS total,coalesce(sum(volumes),0)::float8 AS volumes,sum((data->>'AG')::numeric)::float8 AS weight ${includeStatuses&&!scope.status?sql`,${statusList} AS statuses`:Prisma.empty} FROM facts ${where}`),
+  db.$queryRaw<{total:number;volumes:number;weight:number|null;statuses?:string[];prioritySummary?:{p0:number;p1:number;untreated:number}}[]>(sql`${prefix} SELECT count(*)::int AS total,coalesce(sum(volumes),0)::float8 AS volumes,sum((data->>'AG')::numeric)::float8 AS weight ${includeStatuses&&!scope.status?sql`,${statusList} AS statuses`:Prisma.empty}${prioritySummary} FROM facts ${where}`),
   includeStatuses&&scope.status?db.$queryRaw<{statuses:string[]}[]>(sql`${prefix} SELECT ${statusList} AS statuses FROM facts ${withDetails(conditions({...scope,status:undefined},publicationId))}`):[],
   party?db.$queryRaw<{name:string;documents:number;overdue:number}[]>(sql`${prefix}
    SELECT data->>${partyColumns[party]} AS name,count(*)::int AS documents,
