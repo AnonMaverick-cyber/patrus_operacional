@@ -110,8 +110,14 @@
 .ops-distributed-planning dl > div { padding: 4px 8px; border-inline-start: 1px solid var(--border); }
 .ops-distributed-planning dt { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .ops-distributed-planning dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ops-distributed-tower { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; color: var(--accent-text); font-size: 13px; font-weight: 650; }
+.ops-distributed-date-counts { display: grid; justify-items: center; gap: 3px; }
+.ops-distributed-date-volumes { color: var(--muted); font-size: .75rem; white-space: nowrap; }
 @media (max-width: 720px) {
-  .ops-distributed-heading button { min-height: 44px; }
+  .ops-distributed-heading button, .ops-distributed-tower { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .ops-distributed-planning dl { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr) minmax(0,1fr); }
 }
 .ops-fleet-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px 12px; }
 .ops-search { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; padding: 0 10px; min-width: 0; border: 1px solid var(--control-border,var(--border)); border-radius: 7px; background: var(--soft); color: var(--muted); }

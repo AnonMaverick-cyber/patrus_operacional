@@ -1,0 +1,36 @@
+.deadline-load {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.deadline-load :is(th, td) { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: end; }
+.deadline-load :is(th, td):first-child { text-align: start; }
+.deadline-load thead { background: var(--soft); color: var(--muted); font-size: .75rem; }
+.deadline-load tbody th { font-weight: 550; white-space: nowrap; }
+.deadline-load tbody td { font-weight: 650; white-space: nowrap; }
+.deadline-load tbody tr:last-child > * { border-bottom: 0; }
+.deadline-load td button { min-height: 32px; padding-inline: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.deadline-load-empty { margin: 0; padding: 10px 0; color: var(--muted); font-size: .875rem; }
+
+.tower-fec-planning {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid #16a34a;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.tower-fec-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.tower-fec-heading h3 { margin: 0; color: var(--text); font-size: 1rem; }
+.tower-fec-heading small { display: block; margin-top: 3px; color: var(--muted); }
+.tower-fec-planning summary, .mg-file .deadline-load-details summary { min-height: 40px; padding: 8px 0; color: var(--text); font-weight: 650; cursor: pointer; }
+.tower-fec-planning button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); border-color: currentColor; }
+
+@media (max-width: 720px) {
+  .deadline-load :is(th, td) { padding-inline: 6px; }
+  .deadline-load td button, .tower-fec-planning summary, .mg-file .deadline-load-details summary { min-height: 44px; }
+}

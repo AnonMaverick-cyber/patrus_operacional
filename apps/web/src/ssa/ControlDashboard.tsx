@@ -2,6 +2,7 @@ import { ArrivalSound } from './ArrivalSound';
 import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
 import {DocumentDrawer} from './OperationalTable';
 import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
+import {DeadlineLoadTable, deadlineLoad} from './DeadlineLoadTable';
 import {documentType, useDocumentDetails} from './DocumentDetails';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -260,13 +261,14 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
           <span><b>{number(periodCount)}</b> nos dias exibidos</span>
         </div>
         <div className="ops-block-dates">{days.map(day => {
-          const count = Number(row.byDate?.[day.date]?.docs || 0);
+          const { docs: count, volumes } = deadlineLoad(row, day.date);
           const content = <>
             <span className="ops-block-date-label"><b>{day.label}</b><time dateTime={day.date}>{shortDay(day.date)}</time></span>
             <span className="ops-block-date-count"><strong>{number(count)}</strong> {count === 1 ? 'doc.' : 'docs.'}</span>
+            {row.statusKey === 'distribution' && <span className="ops-distributed-date-volumes">{number(volumes)} vol.</span>}
           </>;
           return count > 0 ? <button key={day.date} className="ops-block-date" data-offset={day.offset} type="button"
-            aria-haspopup="dialog" aria-label={`${day.label}, ${dayLabel(day.date)}. Ver ${number(count)} ${count === 1 ? 'documento' : 'documentos'} da viagem ${row.trip}`}
+            aria-haspopup="dialog" aria-label={`${day.label}, ${dayLabel(day.date)}. Ver ${number(count)} ${count === 1 ? 'documento' : 'documentos'} da viagem ${row.trip}${row.statusKey === 'distribution' ? `. ${number(volumes)} volumes` : ''}`}
             onClick={() => onOpenDate(day)}>{content}<ArrowUpRight size={15} className="ops-block-date-arrow" aria-hidden="true"/></button>
             : <div key={day.date} className="ops-block-date" data-offset={day.offset}>{content}</div>;
         })}</div>
@@ -322,9 +324,24 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const distributed = rows.filter(row => row.statusKey === 'distribution');
   const distributedDocs = distributed.reduce((total, row) => total + Number(row.docs || 0), 0);
   const distributedVolumes = distributed.reduce((total, row) => total + Number(row.volumes || 0), 0);
+  const distributedLoads = days.map(({date}) => {
+    const total = {date, docs: 0, volumes: 0};
+    for (const row of distributed) {
+      const load = deadlineLoad(row, date);
+      total.docs += load.docs;
+      total.volumes += load.volumes;
+    }
+    return total;
+  });
   const choose = (value: string) => { onFilter(value); setExpanded(null); };
   const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
+  const distributionQuery = new URLSearchParams(scope);
+  distributionQuery.set('statuses', 'distribution');
+  const openDistributedDate = (date: string) => {
+    const query = new URLSearchParams({tripQuery: distributionQuery.toString(), filter:'open', status:'Distribuído', dueDate:date});
+    setDocuments({label:'Distribuído · FEC → SSA · '+dayLabel(date), query:query.toString()});
+  };
   const openTripDocuments = (row: Row, title: string, filter: Record<string, string>) => {
     const params=tripDocumentsQuery(row, scope);
     for (const [key, value] of Object.entries(filter)) params.set(key, value);
@@ -341,10 +358,11 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
     setDocuments({ label, query: params.toString() });
   };
   const dateButton = (row: Row, day: PlanningDay) => {
-    const count = row.byDate?.[day.date]?.docs || 0;
-    if (!count) return <span>0</span>;
-    return <button type="button" className="has-docs" aria-haspopup="dialog"
-      onClick={() => openDate(row, day)}>{number(count)}<span className="ops-docs-unit"> docs.</span><span className="sr-only"> Ver documentos · Viagem {row.trip} · {dayLabel(day.date)}</span></button>;
+    const {docs, volumes} = deadlineLoad(row, day.date);
+    const documentCount = docs > 0 ? <button type="button" className="has-docs" aria-haspopup="dialog"
+      onClick={() => openDate(row, day)}>{number(docs)}<span className="ops-docs-unit"> docs.</span><span className="sr-only"> Ver documentos · Viagem {row.trip} · {dayLabel(day.date)}</span></button> : <span>0</span>;
+    return row.statusKey === 'distribution' ? <div className="ops-distributed-date-counts">{documentCount}
+      <small className="ops-distributed-date-volumes">{number(volumes)} vol.</small></div> : documentCount;
   };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
   const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
@@ -364,6 +382,8 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
         <div><dt>Documentos</dt><dd>{number(distributedDocs)}</dd></div>
         <div><dt>Volumes</dt><dd>{number(distributedVolumes)}</dd></div>
       </dl>
+      {distributed.length > 0 && <DeadlineLoadTable loads={distributedLoads} label="Distribuídos da FEC por vencimento" onOpen={openDistributedDate}/>}
+      <Link className="ops-distributed-tower" to={root+'torre?'+distributionQuery}>Planejar na Torre <ArrowRight size={15} aria-hidden="true"/></Link>
     </section>
     <div className="ops-fleet-tools">
       <div className="ops-search"><Search size={16} aria-hidden="true"/>

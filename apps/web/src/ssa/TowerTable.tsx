@@ -1,4 +1,5 @@
 import {ManagementList, ManagementSummary} from './TripManagement';
+import {DeadlineLoadTable,deadlineLoad} from './DeadlineLoadTable';
 import {TripDocumentSignals} from './TripDocumentSignals';
 import {useMediaQuery} from '../layout/useMediaQuery';
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
@@ -153,6 +154,8 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
  const unit=p.get('mode')||'docs',unitLabel=towerUnits.find(([id])=>id===unit)?.[1]||'Documentos';
  const specific=specificDays(p.get('displayDates'));
  const selectedStatuses=(p.get('statuses')||'').split(',').filter(Boolean);
+ const fecDistribution=!transfer&&p.get('includeDistributed')==='true'&&/\bFEC\b/i.test(p.get('distributedOrigin')||'')&&
+  (p.get('statuses')==='distribution'||(!selectedStatuses.length&&p.get('filter')==='distribution'));
  const update=(patch:Record<string,string>)=>setParams(current=>{
   const next=new URLSearchParams(current);
   if(!Object.hasOwn(patch,'page'))next.delete('page');
@@ -221,11 +224,14 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
   if(row)source.set('trip',row.trip);
   const filter=new URLSearchParams({tripQuery:source.toString(),filter:'open',horizon:p.get('horizon')||'7',
    deadlineMode:p.get('deadlineMode')||'updated',...slice});
+  if(fecDistribution)filter.set('status','Distribuído');
   if(mode==='cte'||mode==='rps')filter.set('measureType',mode==='cte'?'CT-e':'RPS');
   if(mode==='scheduled'||mode==='critical')filter.set('measureFilter',mode);
   openDrawer({query:filter,title:row?'Viagem '+row.trip+' · '+label:label});
  }
  const d=q.data,configuredDates=d?dateColumns(d,period,settings,specific,unit):[];
+ const fecDates=d&&fecDistribution?dateColumns(d,period,{...settings,dateGrouping:'day'},specific,'docs').map(column=>column.id):undefined;
+ const fecLoads=d&&fecDates?fecDates.map(date=>deadlineLoad(d.totals,date)).filter(load=>load.docs||load.volumes):[];
  const weekendSummary=d&&matrixTab==='summary'&&period==='range'&&weekday(d.day)>=5&&settings.dateGrouping==='day';
  const currentDates:DateColumn[]=weekendSummary?planningDays(d.day).filter(day=>configuredDates.some(column=>column.id===day.date)).map(({date,label,offset})=>({
   id:date,label:label+' '+shortDay(date),days:[date],tone:offset===0?'today':offset===1?'tomorrow':undefined,
@@ -433,6 +439,20 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    </div>
    {compact&&d&&<a className="tower-relation-link" href={'#'+relationId}>Ir para a relação de viagens</a>}
   </section>}
+  {trips&&!transfer&&settings.mode!=='monitor'&&<section className="tower-fec-planning" aria-label="Programação FEC para SSA">
+   <div className="tower-fec-heading">
+    <div><h3>Distribuído · FEC → SSA</h3><small>Aguardando início da transferência</small></div>
+    <Button type="button" variant="secondary" aria-pressed={fecDistribution} onClick={()=>update(fecDistribution
+     ?{statuses:'',filter:'',includeDistributed:'',distributedOrigin:''}
+     :{statuses:'distribution',filter:'',includeDistributed:'true',distributedOrigin:'FEC'})}>
+     <Filter size={14} aria-hidden="true"/>Somente distribuídos da FEC
+    </Button>
+   </div>
+   {fecDistribution&&<details open><summary>Documentos e volumes por vencimento</summary>
+    <Result q={q}>{()=><DeadlineLoadTable loads={fecLoads} label="Distribuídos da FEC por vencimento"
+     onOpen={date=>openDocuments('Distribuído · FEC → SSA · '+dayLabel(date),{sliceDates:date},'docs')}/>}</Result>
+   </details>}
+  </section>}
   {d?.unloadingSources&&<section className="tower-unloading-sources" aria-label="Fontes do descarregamento">
    <div>
     <h2>Descarregamento informado pelo Benner</h2>
@@ -476,7 +496,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      </Button>
     </div>}
    </div>
-   {showManagement?<ManagementList rows={data.items} openTrip={showTrip} openDocuments={(row,label,slice)=>openDocuments(label,slice,'docs',row)}/>:<>
+   {showManagement?<ManagementList rows={data.items} planningDates={fecDates} openTrip={showTrip} openDocuments={(row,label,slice)=>openDocuments(label,slice,'docs',row)}/>:<>
    <div className="tower-matrix-tabs" role="tablist" aria-label="Colunas da relação de viagens">
     {matrixTabs.map(({id,label,icon:Icon},index)=><button key={id} type="button" role="tab" id={matrixId+'-'+id}
      aria-selected={matrixTab===id} aria-controls={matrixId+'-panel'} tabIndex={matrixTab===id?0:-1}

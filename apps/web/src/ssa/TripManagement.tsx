@@ -3,7 +3,8 @@ import {ArrowUpRight, ChevronLeft, ChevronRight, Flag, MapPin} from 'lucide-reac
 import {number} from '../api';
 import {ArrivalCell, LocationCell, StatusBadge} from './TowerVisuals';
 import {TripDocumentSignals} from './TripDocumentSignals';
-import type {Row} from './common';
+import {DeadlineLoadTable,deadlineLoad} from './DeadlineLoadTable';
+import {dayLabel,type Row} from './common';
 import './trip-management.css';
 
 type SummaryProps = {
@@ -29,11 +30,12 @@ export function ManagementSummary({data, critical, toggleCritical}: SummaryProps
 
 type ListProps = {
   rows: Row[];
+  planningDates?: string[];
   openTrip: (trip:string)=>void;
   openDocuments: (row:Row,label:string,slice:Record<string,string>)=>void;
 };
 
-export function ManagementList({rows, openTrip, openDocuments}:ListProps) {
+export function ManagementList({rows, planningDates, openTrip, openDocuments}:ListProps) {
   const [chosen,setChosen]=useState('');
   const index=Math.max(0,rows.findIndex(row=>row.trip===chosen));
   const current=rows[index];
@@ -73,6 +75,11 @@ export function ManagementList({rows, openTrip, openDocuments}:ListProps) {
         <div><dt>Posição</dt><dd><LocationCell row={current}/></dd></div>
         <div><dt>Chegada</dt><dd><ArrivalCell row={current}/></dd></div>
       </dl>
+      {planningDates&&<details className="deadline-load-details"><summary>Vencimentos da viagem</summary>
+        <DeadlineLoadTable loads={planningDates.map(date=>deadlineLoad(current,date)).filter(load=>load.docs||load.volumes)}
+          label={'Distribuídos por vencimento da viagem '+current.trip}
+          onOpen={date=>openDocuments(current,'Vencimento '+dayLabel(date),{sliceDates:date})}/>
+      </details>}
       {!!current.reasons?.length&&<div className="mg-reasons"><h4>Motivos da prioridade {current.priority}</h4><ul>{current.reasons.map((reason:string)=><li key={reason}>{reason}</li>)}</ul></div>}
       <TripDocumentSignals row={current} open={(label,slice)=>openDocuments(current,label,slice)}/>
       <footer><button className="mg-open" onClick={()=>openTrip(current.trip)}>Abrir viagem <ArrowUpRight size={15}/></button>

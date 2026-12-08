@@ -418,7 +418,7 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
    {key:'distribution',label:'Distribuído',color:'#16A34A',count:1},
  ];
  const rows=states.map((stage,index)=>({trip:['EM-TRANSFERENCIA','EM-DESCARGA','DIST-FEC'][index],
-   statusKey:stage.key,status:stage.label,line:'FEC -> SSA',priority:'P2',docs:25,volumes:1200,byDate:{[day]:{docs:25}}}));
+   statusKey:stage.key,status:stage.label,line:'FEC -> SSA',priority:'P2',docs:25,volumes:1200,byDate:{[day]:{docs:25,volumes:950}}}));
  await page.route('**/api/ssa/dashboard',async route=>{
    const response=await route.fetch();
    await route.fulfill({response,json:{...await response.json(),day}});
@@ -428,6 +428,9 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
  const board=page.getByRole('region',{name:'Viagens da operação'});
  const planning=board.getByRole('region',{name:'Programação FEC para SSA'});
  await expect(planning.locator('dd')).toHaveText(['1','25','1.200']);
+ const dueTable=planning.getByRole('table',{name:'Distribuídos da FEC por vencimento'});
+ await expect(dueTable.getByRole('row').filter({hasText:'08/12/2026'}).getByRole('cell')).toHaveText(['25','950']);
+ await expect(planning.getByRole('link',{name:'Planejar na Torre'})).toHaveAttribute('href',/torre\?.*distributedOrigin=FEC.*statuses=distribution/);
  const towerLink=page.getByRole('link',{name:'Distribuído 1',exact:true});
  const towerQuery=new URL((await towerLink.getAttribute('href'))!,'http://localhost').searchParams;
  expect(Object.fromEntries(towerQuery)).toMatchObject({statuses:'distribution',includeDistributed:'true',distributedOrigin:'FEC',importScope:'latest'});
@@ -444,6 +447,7 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
  await expect(filter).toHaveAttribute('aria-pressed','true');
  await expect(headers).toHaveCount(1);
  await expect(headers.first()).toContainText('Aguardando início da transferência');
+ await expect(list.getByRole('button',{name:/Ver 25 documentos da viagem.*950 volumes/})).toBeVisible();
  await page.getByLabel('Status do prazo original').selectOption('today');
  await expect(filter).toHaveAttribute('aria-pressed','true');
  await expect(headers).toHaveCount(1);
@@ -460,6 +464,51 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
  await page.getByRole('dialog',{name:'Documentos em aberto'}).getByRole('button',{name:'Fechar janela'}).click();
  await filter.click();
  await expect(headers).toHaveCount(3);
+});
+
+test('Torre filtra distribuídos da FEC e exibe documentos e volumes por dia da consulta e da viagem',async({page})=>{
+ await page.route('**/api/ssa/trips?*',async route=>{
+   const query=new URL(route.request().url()).searchParams;
+   if(query.get('distributedOrigin')!=='FEC'||query.get('statuses')!=='distribution')return route.continue();
+   const response=await route.fetch(),data=await response.json(),[first,second]=data.window.dates.map((date:{key:string})=>date.key);
+   const row={trip:'DIST-FEC-1',statusKey:'distribution',status:'Distribuído',line:'FEC → SSA',docs:2,volumes:30,
+     byDate:{[first]:{docs:2,volumes:30}}};
+   await route.fulfill({response,json:{...data,total:2,items:[row],totals:{...data.totals,docs:5,volumes:49,byDate:{
+     [first]:{docs:4,volumes:41},[second]:{docs:1,volumes:8},
+   }}}});
+ });
+ await page.goto('/operacional/torre?pageSize=1');
+ const planning=page.getByRole('region',{name:'Programação FEC para SSA'});
+ const filter=planning.getByRole('button',{name:'Somente distribuídos da FEC'});
+ await expect(filter).toHaveAttribute('aria-pressed','false');
+ const scoped=page.waitForRequest(request=>{
+   const params=new URL(request.url()).searchParams;
+   return request.url().includes('/api/ssa/trips?')&&params.get('distributedOrigin')==='FEC'&&params.get('statuses')==='distribution';
+ });
+ await filter.click();
+ expect(new URL((await scoped).url()).searchParams.get('includeDistributed')).toBe('true');
+ const totals=planning.getByRole('table',{name:'Distribuídos da FEC por vencimento'});
+ await expect(totals.getByRole('row').nth(1).getByRole('cell')).toHaveText(['4','41']);
+ await expect(totals.getByRole('row').nth(2).getByRole('cell')).toHaveText(['1','8']);
+ const summary=planning.getByText('Documentos e volumes por vencimento',{exact:true});
+ await summary.click();
+ await expect(totals).toBeHidden();
+ await summary.click();
+ await page.setViewportSize({width:320,height:800});
+ const trip=page.getByRole('article',{name:'Ficha da viagem DIST-FEC-1'});
+ await trip.getByText('Vencimentos da viagem',{exact:true}).click();
+ const tripTotals=trip.getByRole('table',{name:'Distribuídos por vencimento da viagem DIST-FEC-1'});
+ await expect(tripTotals.getByRole('row').nth(1).getByRole('cell')).toHaveText(['2','30']);
+ const documentRequest=page.waitForRequest(request=>request.url().includes('/api/ssa/documents?')&&new URL(request.url()).searchParams.has('sliceDates'));
+ await tripTotals.getByRole('button',{name:/2 documentos com vencimento/}).click();
+ const requestParams=new URL((await documentRequest).url()).searchParams;
+ expect(requestParams.get('status')).toBe('Distribuído');
+ expect(Object.fromEntries(new URLSearchParams(requestParams.get('tripQuery')!))).toMatchObject({trip:'DIST-FEC-1',distributedOrigin:'FEC',statuses:'distribution'});
+ await page.getByRole('dialog').getByRole('button',{name:'Fechar janela'}).click();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await filter.click();
+ await expect(filter).toHaveAttribute('aria-pressed','false');
+ await expect(totals).toHaveCount(0);
 });
 
 test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
