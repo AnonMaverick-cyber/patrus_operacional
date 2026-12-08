@@ -690,9 +690,12 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  });
  await page.route("**/api/ssa/dashboard/trips?**",async route=>{
    const tableItems=Array.from({length:19},(_,i)=>({
-     trip:'2026/4794'+String(i).padStart(2,'0')+'-11',priority:'P2',line:'FEC → SSA',status:'Em transferência',statusKey:'transfer',volumes:9,docs:3,byDate:{[day]:{docs:3}},
+     trip:'2026/4794'+String(i).padStart(2,'0')+'-11',priority:i===0?'P1':'P2',line:i===1?'CPQ → SSA':'FEC → SSA',status:'Em transferência',statusKey:'transfer',volumes:i===0?1219:9,docs:3,byDate:{[day]:{docs:3}},
+     ...(i<2?{trailer1:'TST1A23',distanceScope:'destination',distanceKm:120+i*200}:{}),
+     ...(i===0?{criticalDocs:1,trailer2:'TST2B34'}:i===1?{occurrenceDocs:2,byDate:{[day]:{docs:1},'2026-11-29':{docs:2}}}:{}),
    }));
-   await route.fulfill({json:{tableItems,counts:{all:19,transfer:19}}});
+   const transfer={key:'transfer',label:'Em transferência',color:'#2563EB',count:19};
+   await route.fulfill({json:{tableItems,statusOptions:[transfer],statusSummary:[transfer],counts:{all:19,transfer:19}}});
  });
  await page.setViewportSize({width:1440,height:900});
  await page.goto('/operacional/dashboard');
@@ -712,9 +715,86 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await expect(board.getByRole('status')).toHaveText('19 de 19 viagens');
  await expect(table.locator('tbody .ops-row-sum').first()).toHaveText('3');
  await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['57','57']);
- await expect(table.locator('tfoot .ops-date-column').first()).toHaveText('57');
+ await expect(table.locator('tfoot .ops-date-column')).toHaveText(['55','2','0']);
  await board.getByRole('button',{name:'Modo blocos'}).click();
  await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
+ const blocks=board.getByRole('list',{name:'Blocos de viagens'});
+ await expect(blocks.getByRole('listitem')).toHaveCount(19);
+ const deadline=panel.getByLabel('Status do prazo original');
+ await deadline.selectOption('today');
+ await expect(blocks.getByRole('listitem')).toHaveCount(19);
+ await deadline.selectOption('');
+ await expect(blocks.getByRole('listitem')).toHaveCount(19);
+ const firstBlock=blocks.getByRole('listitem').first();
+ await expect(firstBlock).toHaveCSS('animation-name','none');
+ await expect(firstBlock.getByRole('link',{name:'2026/479400-11',exact:true})).toHaveAttribute('href',/viagens\/2026%2F479400-11$/);
+ await expect(firstBlock.getByText('120 km',{exact:true})).toBeVisible();
+ const priority=firstBlock.getByRole('button',{name:'Prioritários 1',exact:true});
+ await expect(priority).toHaveCount(1);
+ const [priorityRequest]=await Promise.all([
+   page.waitForRequest(request=>new URL(request.url()).searchParams.get('measureFilter')==='critical'),
+   priority.click(),
+ ]);
+ const priorityScope=new URLSearchParams(new URL(priorityRequest.url()).searchParams.get('tripQuery')!);
+ expect(priorityScope.get('trip')).toBe('2026/479400-11');
+ expect(priorityScope.get('importScope')).toBe('latest');
+ const prioritiesDialog=page.getByRole('dialog',{name:/Documentos prioritários/});
+ await prioritiesDialog.getByRole('button',{name:'Fechar janela'}).click();
+ await expect(priority).toBeFocused();
+ await expect(firstBlock.getByRole('button',{name:/Ver \d+ documentos da viagem/})).toHaveCount(1);
+ await firstBlock.getByRole('button',{name:/Ver detalhes/}).click();
+ await expect(firstBlock.getByRole('button',{name:/Recolher detalhes/})).toHaveAttribute('aria-expanded','true');
+ await expect(firstBlock.getByText('TST1A23 / TST2B34',{exact:true})).toBeVisible();
+ await firstBlock.getByRole('button',{name:/Recolher detalhes/}).click();
+ await expect(firstBlock.getByText('TST1A23 / TST2B34',{exact:true})).toHaveCount(0);
+ const documentsRequest=page.waitForRequest(request=>request.url().includes('/api/ssa/documents?')&&request.url().includes('dueDate='+day));
+ await firstBlock.getByRole('button',{name:/Ver 3 documentos da viagem/}).click();
+ expect(new URL((await documentsRequest).url()).searchParams.get('trip')).toBe('2026/479400-11');
+ await expect(page.getByRole('dialog',{name:'Documentos em aberto'})).toBeVisible();
+ await page.getByRole('button',{name:'Fechar janela'}).click();
+ const tripSearch=board.getByRole('searchbox',{name:'Buscar viagem'});
+ await tripSearch.fill('TST1A23');
+ await expect(blocks.getByRole('listitem')).toHaveCount(2);
+ const secondBlock=blocks.getByRole('listitem').nth(1);
+ const desktopFirst=(await firstBlock.boundingBox())!;
+ const desktopSecond=(await secondBlock.boundingBox())!;
+ expect(desktopSecond.x).toBeGreaterThanOrEqual(desktopFirst.x+desktopFirst.width);
+ expect(desktopSecond.y).toBeCloseTo(desktopFirst.y,0);
+ await tripSearch.blur();
+ await panel.screenshot({path:info.outputPath('blocos-desktop.png')});
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await expect(firstBlock).toHaveCSS('animation-name','ops-block-arrive');
+ await firstBlock.hover();
+ await expect(firstBlock).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, -2)');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.setViewportSize({width:390,height:844});
+ await expect(blocks.getByRole('listitem')).toHaveCount(2);
+ await expect(firstBlock.getByText('Segunda-feira',{exact:true})).toBeVisible();
+ const mobileFirst=(await firstBlock.boundingBox())!;
+ const mobileSecond=(await secondBlock.boundingBox())!;
+ expect(mobileSecond.x).toBeCloseTo(mobileFirst.x,0);
+ expect(mobileSecond.y).toBeGreaterThanOrEqual(mobileFirst.y+mobileFirst.height);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ await blocks.screenshot({path:info.outputPath('blocos-mobile.png'),style:'.shell-header, .skip-link { visibility: hidden !important; }'});
+ await secondBlock.getByRole('button',{name:/Ver detalhes/}).click();
+ await expect(secondBlock.getByRole('link',{name:'Abrir viagem completa'})).toBeVisible();
+ await secondBlock.getByRole('button',{name:/Recolher detalhes/}).click();
+ await secondBlock.getByRole('button',{name:/Ver 2 documentos da viagem/}).click();
+ await expect(page.getByRole('dialog',{name:'Documentos em aberto'})).toContainText('29/11/2026');
+ await page.getByRole('button',{name:'Fechar janela'}).click();
+ await page.setViewportSize({width:320,height:760});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ const volumes=firstBlock.getByText('1.219',{exact:true});
+ expect(await volumes.evaluate(value=>{const text=document.createRange();text.selectNodeContents(value);return new Set(Array.from(text.getClientRects()).map(rect=>rect.y)).size;})).toBe(1);
+ const lastDate=firstBlock.locator('.ops-block-date').last();
+ const firstDate=firstBlock.locator('.ops-block-date').first();
+ expect((await lastDate.boundingBox())!.width).toBeGreaterThan((await firstDate.boundingBox())!.width);
+ await board.getByRole('button',{name:'Modo cartões',exact:true}).click();
+ await expect(board.getByRole('list',{name:'Cartões de viagens'}).getByRole('listitem')).toHaveCount(2);
+ await board.getByRole('button',{name:'Modo blocos',exact:true}).click();
+ await expect(blocks.getByRole('listitem')).toHaveCount(2);
+ await page.setViewportSize({width:1440,height:900});
+ await tripSearch.fill('');
  await board.getByRole('button',{name:'Modo tabela'}).click();
  await board.getByRole('searchbox').fill('479418');
  await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['3','3']);
@@ -727,7 +807,6 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await expect(board.locator('.ops-mobile-trip')).toHaveCount(19);
  await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
- const deadline=panel.getByLabel('Status do prazo original');
  const position=()=>deadline.evaluate(el=>{const r=el.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width];});
  for(const width of [390,1440]){
    await page.setViewportSize({width,height:900});

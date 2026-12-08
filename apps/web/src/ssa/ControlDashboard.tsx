@@ -5,7 +5,7 @@ import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
 import {documentType, useDocumentDetails} from './DocumentDetails';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, AlertTriangle, ArrowRight, CalendarDays, ChevronDown, ChevronRight, FileText, ListFilter, FileSpreadsheet, MapPin, Monitor, MoreVertical, Package, RefreshCw, Search, Truck, Warehouse, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, FileText, Flag, LayoutGrid, LayoutList, ListFilter, FileSpreadsheet, MapPin, Monitor, MoreVertical, Package, RefreshCw, Search, Table2, Truck, Warehouse, X } from 'lucide-react';
 import { can, number } from '../api';
 import { useMediaQuery } from '../layout/useMediaQuery';
 import { Imports, ImportProgress } from './Imports';
@@ -17,6 +17,7 @@ import { offsetDay, planningDays, shortDay, weekday } from './tower-dates';
 import { OfflineTrackingMap } from './OfflineTrackingMap';
 import './tower-location.css';
 import './dashboard-planning.css';
+import './dashboard-trip-blocks.css';
 
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
 const colors = ['var(--red)', 'var(--orange)', 'var(--info)', '#0891B2', '#7C3AED', '#15803D', '#BE185D', '#475569', '#A16207', '#0F766E', '#4F46E5', '#9A3412'];
@@ -174,10 +175,96 @@ function TripDetails({ row, scope }: { row: Row; scope: string }) {
   </dl>;
 }
 
-function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:string; rows: Row[]; statuses: Row[]; days: ReturnType<typeof planningDays>; counts: Record<string, number> }) {
+type PlanningDay = ReturnType<typeof planningDays>[number];
+
+function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded, onToggle, onOpenDate, onOpenDocuments, scope }: {
+  row: Row;
+  stage?: Row;
+  distance: number;
+  days: PlanningDay[];
+  periodCount: number;
+  expanded: boolean;
+  onToggle: () => void;
+  onOpenDate: (day: PlanningDay) => void;
+  onOpenDocuments: (title: string, filter: Record<string, string>) => void;
+  scope: string;
+}) {
+  const line = row.line || 'Linha não informada';
+  const stops = String(line).split(/\s*→\s*/);
+  const hasRoute = stops.length === 2 && stops.every(Boolean);
+  const metrics = [
+    { label: 'Documentos', value: row.docs, icon: FileText, tone: 'documents' },
+    { label: 'Volumes', value: row.volumes, icon: Package, tone: 'volumes' },
+    { label: 'Prioritários', value: row.criticalDocs || 0, icon: Flag, tone: 'priority',
+      open: row.criticalDocs > 0 ? () => onOpenDocuments('Documentos prioritários (P0 e P1)', { measureFilter: 'critical' }) : undefined },
+  ];
+
+  return <li className="ops-block-card" style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}>
+    <header className="ops-block-header">
+      <div className="ops-block-status">
+        <span className="ops-trip-state"><i aria-hidden="true"/>{stage?.label || row.status || 'Sem posição'}</span>
+        <Priority value={row.priority}/>
+      </div>
+      <h3><Link to={tripPath(row)}>{row.trip}<ArrowUpRight size={16} aria-hidden="true"/></Link></h3>
+      <div className="ops-block-route">
+        {hasRoute ? <>
+          <span className="sr-only">{line}</span>
+          <span className="ops-block-stops" aria-hidden="true">
+            <span>{stops[0]}</span><span className="ops-block-route-line"><ArrowRight size={16}/></span><span>{stops[1]}</span>
+          </span>
+        </> : <span className="ops-block-line-label">{line}</span>}
+        {row.statusKey === 'transfer' && <span className="ops-block-distance"><MapPin size={14} aria-hidden="true"/>
+          {Number.isFinite(distance) ? number(distance) + ' km' : 'Distância indisponível'}
+        </span>}
+      </div>
+    </header>
+    <div className="ops-block-body">
+      <div className="ops-block-vehicle"><Truck size={17} aria-hidden="true"/><PlateLabels row={row}/></div>
+      <div className="ops-block-kpis" role="group" aria-label="Totais da viagem">{metrics.map(({ label, value, icon: Icon, tone, open }) => {
+        const valueLabel = number(value);
+        const content = <><span className="ops-block-metric-label">{label}</span>
+          <strong className="ops-block-metric-value"><Icon size={16} aria-hidden="true"/><span>{valueLabel}</span>
+            {open && <ArrowUpRight size={14} className="ops-block-metric-arrow" aria-hidden="true"/>}</strong></>;
+        return open ? <button key={tone} className="ops-block-metric" type="button" data-tone={tone}
+          aria-haspopup="dialog" aria-label={label + ' ' + valueLabel} onClick={open}>{content}</button>
+          : <div key={tone} className="ops-block-metric" data-tone={tone}>{content}</div>;
+      })}</div>
+      <div className="ops-block-schedule">
+        <div className="ops-block-schedule-heading"><h4><CalendarDays size={16} aria-hidden="true"/>Vencimentos</h4>
+          <span><b>{number(periodCount)}</b> nos dias exibidos</span>
+        </div>
+        <div className="ops-block-dates">{days.map(day => {
+          const count = Number(row.byDate?.[day.date]?.docs || 0);
+          const content = <>
+            <span className="ops-block-date-label"><b>{day.label}</b><time dateTime={day.date}>{shortDay(day.date)}</time></span>
+            <span className="ops-block-date-count"><strong>{number(count)}</strong> {count === 1 ? 'doc.' : 'docs.'}</span>
+          </>;
+          return count > 0 ? <button key={day.date} className="ops-block-date" data-offset={day.offset} type="button"
+            aria-haspopup="dialog" aria-label={`${day.label}, ${dayLabel(day.date)}. Ver ${number(count)} ${count === 1 ? 'documento' : 'documentos'} da viagem ${row.trip}`}
+            onClick={() => onOpenDate(day)}>{content}<ArrowUpRight size={15} className="ops-block-date-arrow" aria-hidden="true"/></button>
+            : <div key={day.date} className="ops-block-date" data-offset={day.offset}>{content}</div>;
+        })}</div>
+      </div>
+      <TripDocumentSignals row={row} group="activity" open={onOpenDocuments}/>
+      <button className="ops-block-toggle" type="button" aria-expanded={expanded}
+        aria-label={(expanded ? 'Recolher' : 'Ver') + ' detalhes da viagem ' + row.trip} onClick={onToggle}>
+        {expanded ? 'Recolher detalhes' : 'Ver detalhes'}<ChevronDown size={18} aria-hidden="true"/>
+      </button>
+      {expanded && <div className="ops-block-details"><TripDetails row={row} scope={scope}/></div>}
+    </div>
+  </li>;
+}
+
+function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onToggleBlocks }: {
+  scope: string;
+  rows: Row[];
+  statuses: Row[];
+  days: PlanningDay[];
+  counts: Record<string, number>;
+  blocks: boolean;
+  onToggleBlocks: () => void;
+}) {
   const mobile = useMediaQuery('(max-width: 720px)');
-  const [view,setView]=useState<'table'|'blocks'>('table');
-  const blocks=view==='blocks';
   const [search, setSearch] = useState(''), [filter, setFilter] = useState('all'), [showFilters, setShowFilters] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -207,25 +294,31 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   const choose = (value: string) => { setFilter(value); setExpanded(null); };
   const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
-  const signals = (row:Row, group?:SignalGroup) => <TripDocumentSignals row={row} group={group} open={(title,filter)=>{
+  const openTripDocuments = (row: Row, title: string, filter: Record<string, string>) => {
     const source=new URLSearchParams(scope);
     source.set('trip',row.trip);
     const params=new URLSearchParams({tripQuery:source.toString(),filter:'open',...filter});
     setDocuments({label:row.trip+' · '+title,query:params.toString()});
-  }}/>;
-  const dateButton = (row: Row, day: typeof days[number]) => {
-    const count = row.byDate?.[day.date]?.docs || 0;
-    if (!count) return <span>0</span>;
+  };
+  const signals = (row: Row, group?: SignalGroup) => <TripDocumentSignals row={row} group={group}
+    open={(title, filter) => openTripDocuments(row, title, filter)}/>;
+  const openDate = (row: Row, day: PlanningDay) => {
     const label = 'Viagem ' + row.trip + ' · ' + dayLabel(day.date);
     const params = new URLSearchParams(scope);
     params.set('trip', row.trip);
     params.set('filter', 'open');
     params.set('dueDate', day.date);
+    setDocuments({ label, query: params.toString() });
+  };
+  const dateButton = (row: Row, day: PlanningDay) => {
+    const count = row.byDate?.[day.date]?.docs || 0;
+    if (!count) return <span>0</span>;
     return <button type="button" className="has-docs" aria-haspopup="dialog"
-      onClick={() => setDocuments({ label, query: params.toString() })}>{number(count)}<span className="ops-docs-unit"> docs.</span><span className="sr-only"> Ver documentos · {label}</span></button>;
+      onClick={() => openDate(row, day)}>{number(count)}<span className="ops-docs-unit"> docs.</span><span className="sr-only"> Ver documentos · Viagem {row.trip} · {dayLabel(day.date)}</span></button>;
   };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
   const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
+  const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
     <div className="ops-fleet-tools">
@@ -234,7 +327,9 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
         {search && <button type="button" aria-label="Limpar busca" onClick={clearSearch}><X size={16} aria-hidden="true"/></button>}
       </div>
       <div className="ops-fleet-filters">
-        <button type="button" aria-pressed={blocks} onClick={()=>setView(blocks?'table':'blocks')}>{blocks?'Modo tabela':'Modo blocos'}</button>
+        <button type="button" className="ops-blocks-switch" data-active={blocks} onClick={onToggleBlocks}>
+          <ViewIcon size={16} aria-hidden="true"/>{blocks ? (mobile ? 'Modo cartões' : 'Modo tabela') : 'Modo blocos'}
+        </button>
         <button type="button" aria-pressed={filter === 'all'} onClick={() => choose('all')}>Todas <b>{number(counts.all ?? rows.length)}</b></button>
         <button type="button" aria-pressed={filter === 'critical'} onClick={() => choose('critical')}>Críticas <b>{number(counts.critical ?? rows.filter(row => ['P0', 'P1'].includes(row.priority)).length)}</b></button>
         <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><ListFilter size={16}/>Filtros{!['all', 'critical'].includes(filter) && <span className="ops-filter-dot" aria-label="Filtro de etapa ativo"/>}</button>
@@ -245,11 +340,14 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
       {statuses.filter(status => !['all', 'critical'].includes(status.key)).map(status => <option key={status.key} value={status.key}>{status.label}</option>)}
     </select></label><button type="button" className="ops-text-button" onClick={() => choose('all')}>Limpar filtros</button></div>}
     <p className="ops-trip-count" role="status">{number(visible.length)} de {number(rows.length)} viagens</p>
-    {!visible.length ? <div className="ops-empty"><Search size={24} aria-hidden="true"/><span>{rows.length ? 'Nenhuma viagem corresponde à busca e aos filtros.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button type="button" className="ops-text-button" onClick={() => { choose('all'); clearSearch(); }}>Limpar busca e filtros</button>}</div> : mobile||blocks ?
-       <ul className={'ops-mobile-trips'+(blocks?' ops-blocks-grid':'')} aria-label={blocks?'Blocos de viagens':'Cartões de viagens'}>{visible.map(row => <li key={row.trip} className={'ops-mobile-trip'+(blocks?' ops-block-card':'')} style={{ '--trip-color': tripStageColor(statusFor(row)) } as CSSProperties}>
+    {!visible.length ? <div className="ops-empty"><Search size={24} aria-hidden="true"/><span>{rows.length ? 'Nenhuma viagem corresponde à busca e aos filtros.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button type="button" className="ops-text-button" onClick={() => { choose('all'); clearSearch(); }}>Limpar busca e filtros</button>}</div> : blocks ?
+      <ul className="ops-blocks-grid" aria-label="Blocos de viagens">{visible.map(row => <DashboardTripBlock key={row.trip} row={row}
+        stage={statusFor(row)} distance={remainingKm(row)} days={days} periodCount={tripTotal(row)}
+        expanded={expanded === row.trip} onToggle={() => setExpanded(current => current === row.trip ? null : row.trip)}
+        onOpenDate={day => openDate(row, day)} onOpenDocuments={(title, filter) => openTripDocuments(row, title, filter)} scope={scope}/>)}</ul> : mobile ?
+       <ul className="ops-mobile-trips" aria-label="Cartões de viagens">{visible.map(row => <li key={row.trip} className="ops-mobile-trip" style={{ '--trip-color': tripStageColor(statusFor(row)) } as CSSProperties}>
          <div className="ops-mobile-trip-heading"><div><Link to={tripPath(row)}><strong>{row.trip}</strong></Link><small>{tripRoute(row)}</small>{signals(row)}</div><Priority value={row.priority}/></div>
          <div className="ops-block-meta"><PlateLabels row={row}/>{state(row)}</div>
-         {blocks&&<div className="ops-block-kpis"><div><span>Documentos</span><strong>{number(row.docs)}</strong></div><div><span>Volumes</span><strong>{number(row.volumes)}</strong></div><div><span>Prioridades</span><strong>{number(row.criticalDocs||0)}</strong></div></div>}
          <div className="ops-mobile-dates">{days.map(day => <div key={day.date} className={day.offset === 1 ? 'is-tomorrow' : ''}><span><CalendarDays size={15}/>{day.label} <small>{shortDay(day.date)}</small></span>{dateButton(row, day)}</div>)}<div className="ops-row-sum"><span>Nos dias exibidos</span><strong>{number(tripTotal(row))}</strong></div><div className="ops-row-sum"><span>Total da viagem</span><strong>{number(row.docs)}</strong></div></div>
         <button className="ops-details-button" type="button" aria-expanded={expanded === row.trip} aria-label={(expanded === row.trip ? 'Recolher' : 'Ver') + ' detalhes da viagem ' + row.trip} onClick={() => setExpanded(expanded === row.trip ? null : row.trip)}>{expanded === row.trip ? 'Recolher detalhes' : 'Ver detalhes'}<ChevronDown size={16}/></button>
         {expanded === row.trip && <TripDetails row={row} scope={scope}/>}
@@ -268,7 +366,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
           {days.map((day,index) => <td className="ops-date-column" key={day.date}>{number(dailyTotals[index])}</td>)}<td className="ops-row-sum">{number(periodTotal)}</td><td className="ops-row-sum">{number(grandTotal)}</td><td/>
         </tr></tfoot>
       </table></div>}
-    {(mobile || blocks) && visible.length > 0 && <div className="ops-mobile-sum"><strong>Total geral · {number(grandTotal)} documentos</strong><span>Nos dias exibidos · {number(periodTotal)}</span>
+    {(mobile || blocks) && visible.length > 0 && <div className={'ops-mobile-sum' + (blocks ? ' ops-block-total' : '')}><strong>Total geral · {number(grandTotal)} documentos</strong><span>Nos dias exibidos · {number(periodTotal)}</span>
       {days.map((day,index) => <span key={day.date}>{day.label} {shortDay(day.date)} <b>{number(dailyTotals[index])}</b></span>)}
     </div>}
   </div>;
@@ -360,6 +458,7 @@ export function ControlDashboard() {
   const [unit, setUnit] = useState<'documents' | 'volumes'>('documents');
   const [deadlineList,setDeadlineList]=useState<DocumentSelection|null>(null);
   const [reportDeadline,setReportDeadline]=useState('');
+  const [showTripBlocks, setShowTripBlocks] = useState(false);
   const tripParams=new URLSearchParams({importScope:'latest'});
   if(reportDeadline)tripParams.set('reportDeadline',reportDeadline);
   const towerPath=root+'torre?'+tripParams;
@@ -459,7 +558,9 @@ export function ControlDashboard() {
             <div><dt>Descargas iniciadas no portal<small>Em andamento ou pausadas em SSA</small></dt><dd>{number(board.unloadingSources.portalTrips.length)}</dd></div>
           </dl>}
           {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + ('&'+tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
-        <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []} counts={board.counts || {}} days={days} scope={tripParams.toString()}/></>;}}</Result>
+        <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []}
+          counts={board.counts || {}} days={days} scope={tripParams.toString()} blocks={showTripBlocks}
+          onToggleBlocks={() => setShowTripBlocks(current => !current)}/></>;}}</Result>
       </section>;
       return <>
         <div className="ops-freshness">

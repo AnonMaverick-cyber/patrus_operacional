@@ -227,17 +227,8 @@
 .ops-deadline-values li > a { display: flex; justify-content: space-between; gap: 12px; min-height: 32px; align-items: center; font-size: var(--ops-caption); }
 .ops-deadline-values[open] summary > svg { transform: rotate(180deg); }
 .ops-mobile-trips { list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 12px; }
-.ops-blocks-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); gap: 14px; }
 .ops-mobile-trip { padding: 14px; border: 1px solid var(--border); border-left: 3px solid var(--trip-color); border-radius: 9px; display: flex; flex-direction: column; gap: 10px; }
-.ops-block-card { min-width: 0; background: var(--surface); box-shadow: 0 2px 8px color-mix(in srgb,var(--text) 7%,transparent); border-top: 3px solid var(--trip-color); border-left: 1px solid var(--border); padding: 16px; gap: 12px; }
-.ops-block-card:hover { border-color: var(--trip-color); box-shadow: 0 6px 18px color-mix(in srgb,var(--text) 11%,transparent); transform: translateY(-1px); }
 .ops-block-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 24px; }
-.ops-block-kpis { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
-.ops-block-kpis > div { display: grid; min-width: 0; gap: 3px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
-.ops-block-kpis span { color: var(--muted); font-size: 11px; }
-.ops-block-kpis strong { overflow-wrap: anywhere; font-size: 19px; font-variant-numeric: tabular-nums; }
-.ops-block-card .ops-mobile-dates { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.ops-block-card .ops-mobile-dates .ops-row-sum { background: var(--surface); border: 1px solid var(--border); }
 .ops-mobile-trip-heading { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .ops-mobile-trip-heading > div { min-width: 0; }
 .ops-mobile-trip-heading strong { display: block; overflow-wrap: anywhere; font-size: 15px; }
@@ -315,8 +306,6 @@
   .ops-search > button { min-width: 44px; min-height: 44px; }
   .ops-fleet-filters { flex: 1; flex-wrap: wrap; }
   .ops-fleet-filters > button { flex: 1; min-height: 44px; font-size: 12px; padding-inline: 7px; }
-  .ops-blocks-grid { grid-template-columns: 1fr; }
-  .ops-block-card { padding: 13px; }
   .ops-extra-filters select { min-height: 44px; font-size: 16px; }
   .ops-pagination { font-size: 12px; }
   .ops-pagination button { width: 44px; height: 44px; }
