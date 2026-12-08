@@ -901,3 +901,22 @@
 .ops-tracking .tracking-action[aria-pressed=true] {color:var(--success);border-color:currentColor;}
 .ops-tracking .tracking-action:focus-visible {outline:2px solid var(--brand-action);outline-offset:2px;}
 .ops-tracking .tracking-audio-status {flex-basis:100%;margin:0;font-size:.85rem;}
+.ops-unloading-sources {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr));
+  gap:8px;
+  margin:0 0 12px;
+}
+.ops-unloading-sources > div {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  padding:8px 10px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--soft);
+}
+.ops-unloading-sources dt { color:var(--text); font-size:12px; }
+.ops-unloading-sources dt small { display:block; margin-top:2px; color:var(--muted); font-size:11px; }
+.ops-unloading-sources dd { margin:0; color:var(--accent-text); font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }

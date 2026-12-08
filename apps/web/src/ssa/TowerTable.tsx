@@ -34,11 +34,12 @@ const filterLabels:Record<string,string>={
  tripDestination:'Destino da viagem',client:'Cliente',epp:'EPP',priority:'Prioridade',type:'Tipo',
  etaFrom:'Chegada a partir de',etaTo:'Chegada até',kmMin:'Km mínimos',kmMax:'Km máximos',location:'Localização',
  dueFrom:'Vencimento a partir de',dueTo:'Vencimento até',dueDate:'Vencimento',dueBefore:'Vencimento antes de',
- dueAfter:'Vencimento após',dueDates:'Datas de vencimento',documentNumber:'Documento',occurrenceText:'Ocorrência',
+ dueAfter:'Vencimento após',dueDates:'Datas de vencimento',reportDeadline:'Prazo original',documentNumber:'Documento',occurrenceText:'Ocorrência',
  appointment:'Agendamento',hasOverdue:'Com documentos vencidos',emptyOnly:'Veículos vazios',finalizeOnly:'Pendentes de finalização',
  bitrem:'Somente bitrem',includeDistributed:'Inclui distribuídos',distributedOrigin:'Origem dos distribuídos',
 };
 const horizonOptions=[['today','Hoje'],['tomorrow','Amanhã'],['next3','3 dias'],['next7','7 dias'],['next15','15 dias'],['next30','30 dias'],['all','Todos os vencimentos']];
+const reportDeadlineLabels:Record<string,string>={current:'Hoje ou a vencer',today:'Vence hoje',tomorrow:'Vence amanhã',later:'Após amanhã',overdue:'Vencido ou sem previsão'};
 const groupField:Record<string,string>={status:'statusKey',priority:'priority',branch:'current_branch',line:'line',eta:'etaDay'};
 const moduleDefaults=defaultTowerSettings.modules;
 const matrixTabs=[
@@ -393,7 +394,12 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      <Button type="button" variant="secondary" onClick={()=>setAdvanced(true)}><Filter size={14}/>Filtros avançados{advancedCount>0?' ('+advancedCount+')':''}</Button>
     </div>
    </form>
-   <details className="tower-query-options"><summary>Período e contagem</summary>
+   {!transfer&&d&&!settings.hiddenModules.includes('status')&&<section className="tower-filter-stages" aria-label="Situação das viagens">
+    <h3>Situação das viagens</h3>
+    <TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>
+   </section>}
+   <section className="tower-query-options" aria-label="Período e contagem">
+    <h3>Período e contagem</h3>
     <div className="tower-query-fields">
     <Field label="Horizonte de prazos"><select value={period==='range'?'next'+p.get('horizon'):period} onChange={e=>e.target.value==='custom'||e.target.value==='specific'?setDatesOpen(true):setPeriod(e.target.value)}>
      {!['range','custom','specific',...horizonOptions.map(([value])=>value)].includes(period)&&<option value={period}>Período salvo</option>}
@@ -404,12 +410,13 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      <option value="updated">Prazo atualizado</option><option value="original">Prazo original</option><option value="comparison">Original e atualizado</option>
     </select></Field>
     </div>
-   </details>
-   {compact&&d&&<a className="tower-relation-link" href={'#'+relationId}>Ir para a relação de viagens</a>}
+    {(period==='custom'||period==='specific')&&<button type="button" className="text-button tower-edit-dates" onClick={()=>setDatesOpen(true)}>Editar datas</button>}
+   </section>
    <div className="tower-filter-chips">
     {chips.map(([key,label])=>{
      const value=params.get(key);
-     const display=d?.statusOptions.find((status:Row)=>status.key===value)?.label||trackingOptions.find(([id])=>id===value)?.[1]||value;
+     const display=(key==='reportDeadline'&&value?reportDeadlineLabels[value]:undefined)
+      ||d?.statusOptions.find((status:Row)=>status.key===value)?.label||trackingOptions.find(([id])=>id===value)?.[1]||value;
      const text=value==='true'?label:label+': '+display;
      return <button type="button" key={key} aria-label={'Remover '+text}
       onClick={()=>{if(key==='q')setSearch('');update(key==='includeDistributed'?{includeDistributed:'',distributedOrigin:'',statuses:selectedStatuses.filter(id=>id!=='distribution').join(',')}:{[key]:''});}}>
@@ -422,10 +429,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
      setSearch('');update(Object.fromEntries([...Object.keys(filterLabels),'statuses','critical'].map(key=>[key,''])));
     }}>Limpar filtros</button>}
    </div>
-   {d&&!settings.hiddenModules.includes('status')&&<details className="mg-stages" open={selectedStatuses.length>0 || undefined}><summary>Filtrar por situação</summary>{analytical?<div className="tower-stage-controls">
-     <button type="button" className="tower-stage-trigger" aria-expanded={!settings.collapsedModules.includes('status')} onClick={()=>toggleModule('status')}>Situação das viagens</button>
-     {!settings.collapsedModules.includes('status')&&<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}
-   </div>:<TowerStatusFilters data={d} settings={settings} selected={isSelected} toggle={toggleStatus} compact/>}</details>}
+   {compact&&d&&<a className="tower-relation-link" href={'#'+relationId}>Ir para a relação de viagens</a>}
   </section>}
   {d?.unloadingSources&&<section className="tower-unloading-sources" aria-label="Fontes do descarregamento">
    <div>

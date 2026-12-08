@@ -13,7 +13,7 @@ import { integrationOptions } from './integrations';
 import { deadlineHistory, documentTiming } from './deadline-history';
 import { documentOccurrenceSource } from './occurrence-source';
 import { documentChanges } from './history';
-import { addMeasures, compareTransferDistance, compareTripStatuses, deadlineWindow, finalTransferDistance, matrixValues, towerStatuses, tripStatus, tripTotals, resolveLocation } from './tower-domain';
+import { addMeasures, compareTransferDistance, compareTripStatuses, deadlineWindow, finalTransferDistance, hasStartedPortalUnload, matrixValues, towerStatuses, tripStatus, tripTotals, resolveLocation } from './tower-domain';
 const sql=Prisma.sql;
 
 export async function documents(branch:string,q:any,publicationId?:string|null){
@@ -351,7 +351,7 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
    GROUP BY trim(data->>'AE') ORDER BY trim(data->>'AE')`):[];
  const unloadingSources=latest?{
   bennerTrips:list.filter(row=>row.unloading).map(row=>String(row.trip)),
-  portalTrips:physical.filter(row=>row.startedAt&&!row.finishedAt&&['unloading','paused'].includes(row.stage))
+  portalTrips:physical.filter(row=>hasStartedPortalUnload(row.stage,row.startedAt,row.finishedAt))
    .map(row=>({trip:String(row.trip),startedAt:row.startedAt as Date,paused:row.stage==='paused'})),
  }:undefined;
  const bennerPublication=publication?{id:publication.id,referenceAt:publication.reference_at,publishedAt:publication.published_at}:null;

@@ -1,4 +1,5 @@
 import type {Settings} from './settings';
+import {hasStartedPortalUnload} from './tower-domain';
 
 const colors:Record<string,string>={waiting:'#FFB454',unloading:'#FF8500',transfer:'#34D399',distribution:'#818CF8',finished:'#C4B5FD',checking:'#93C5FD'};
 const stageLabels:Record<string,string>={arrived:'Aguardando descarga',assigned:'Doca atribuída',positioned:'Posicionada',unloading:'Em descarga',paused:'Descarga pausada',finished:'Descarga concluída',checking:'Em conferência'};
@@ -35,6 +36,7 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
  });
  const baselines=new Map(input.baselines.map(r=>[r.trip,r]));
  const local=new Map(input.docks.map(r=>[r.trip,r]));
+ const portalUnloads=input.docks.filter(row=>hasStartedPortalUnload(row.status,row.startedAt,row.finishedAt)).length;
  const unloads=fleet.filter((r:any)=>local.has(r.trip)||['transfer','waiting','unloading'].includes(r.statusKey)&&baselines.has(r.trip)).map((r:any)=>{
    const u=local.get(r.trip),p=baselines.get(r.trip),expected=numeric(p?p.initial:u.expected),confirmed=numeric(p?p.conciliated:u.confirmed);
    return {trip:r.trip,trailer1:r.trailer1,dock:u?.dock||null,status:u?stageLabels[u.status]||u.status:r.status,
@@ -66,14 +68,16 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
      {label:'Tempo médio de descarga',value:production.unloadMinutes??durationMissing,unit:production.unloadMinutes==null?'':'min'},
      {label:'Tempo médio no pátio',value:production.yardMinutes??durationMissing,unit:production.yardMinutes==null?'':'min'},
      {label:'Conciliação integral na Benner hoje',value:production.reconciledTrips??'Indisponível',unit:'viagens com todos os volumes conciliados'},
-     {label:'Em descarregamento agora',value:stages.find(stage=>stage.key==='unloading')?.value||0,unit:'viagens na torre'},
+     {label:'Descargas iniciadas no portal',value:portalUnloads,unit:'em andamento ou pausadas'},
    ]},
  ];
  const configured=settings.tvPanels.map(id=>sections.find(s=>s.id===id)!);
  const visible=settings.tvHideEmpty?configured.filter(s=>s.id==='summary'||s.id==='productivity'||s.id==='deadlines'||s.rows.length):configured;
  return {day:d.day,referenceAt:d.referenceAt,updatedAt:d.updatedAt,stale:d.stale,lastSync:d.lastSync,trackingStale:!!d.trackingStale,
    seconds:settings.tvSeconds,panelSeconds:settings.tvPanelSeconds,includeDistributed:settings.tvIncludeDistributed,
-   metrics:[{key:'trips',label:'Total de viagens',value:fleet.length,unit:'viagens'},...selected(['trip_waiting','trip_unloading','trip_transfer','open','overdue','today','tomorrow'])],
+   metrics:[{key:'trips',label:'Total de viagens',value:fleet.length,unit:'viagens'},...selected(['trip_waiting']),
+    {key:'trip_unloading',label:'Descargas iniciadas no portal',value:portalUnloads,unit:'viagens'},
+    ...selected(['trip_transfer','open','overdue','today','tomorrow'])],
    sections:visible.length?visible:[sections[0]],fleet,arrivals,priorities,unloads,
    charts:{stages,deadlines,history,appointments:input.appointments.map(r=>({key:r.label,label:r.label,value:r.value,color:'#FF8500'}))}};
 }

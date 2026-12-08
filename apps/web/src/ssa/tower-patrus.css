@@ -64,14 +64,14 @@
   background: var(--surface);
   box-shadow: none;
 }
-.tower-insights > summary, .tower-query-options > summary {
+.tower-insights > summary {
   padding: 10px 16px;
   font-weight: 650;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
 }
-.tower-insights > summary::marker, .tower-query-options > summary::marker { color: var(--red); }
+.tower-insights > summary::marker { color: var(--red); }
 .tower-insight-content { padding: 0 12px 12px; }
 .tower-insight-content .tower-kpis { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(125px,100%),1fr)); gap: 6px; }
 .tower-insight-content .tower-kpi { min-width: 0; background: var(--soft); box-shadow: none; }
@@ -80,14 +80,28 @@
   grid-template-columns: minmax(0,1fr) auto;
   align-items: end;
   gap: 10px;
-  padding: 14px 16px 2px;
+  padding: 10px 16px 14px;
 }
 .tower-redesign .tower-filterbar .tower-trip-search { grid-column: auto; min-width: 0; }
-.tower-redesign .tower-query-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); gap: 10px; padding: 0 16px 12px; }
+.tower-redesign :is(.tower-query-options,.tower-filter-stages) {
+  border-top:1px solid var(--border);
+  padding:12px 16px;
+}
+.tower-redesign :is(.tower-query-options,.tower-filter-stages) h3 {
+  margin:0 0 8px;
+  font-size:13px;
+  color:var(--text);
+}
+.tower-redesign .tower-query-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); gap:10px; }
 .tower-redesign .tower-query-fields .field { min-width: 0; }
-.tower-redesign .tower-query-options > summary { color: var(--accent-text); }
-.tower-redesign .tower-stage-controls { padding: 8px 14px; }
-.tower-redesign .tower-status-chips { flex-wrap: wrap; }
+.tower-redesign .tower-query-fields select { width:100%; min-height:38px; }
+.tower-redesign .tower-edit-dates { margin-top:8px; }
+.tower-redesign .tower-filter-stages .tower-status-chips { flex-wrap:wrap; overflow:visible; gap:6px; padding:0; }
+.tower-redesign .tower-filter-stages .tower-status-filter { max-width:100%; padding-inline:9px; border-color:var(--border); }
+.tower-redesign .tower-filter-stages .tower-status-filter span { white-space:normal; flex-shrink:1; }
+.tower-redesign .tower-filter-stages .tower-status-filter[aria-pressed=true] { border-color:var(--red); }
+.tower-redesign .tower-filter-panel .tower-filter-chips:not(:empty) { padding-top:8px; border-top:1px solid var(--border); }
+.tower-redesign .tower-filter-panel .tower-relation-link { margin-inline:16px; }
 .tower-redesign .tower-matrix-head { flex-wrap: wrap; padding: 14px 16px; background: var(--surface); }
 .tower-redesign .tower-matrix-tools { flex-wrap: wrap; }
 .tower-redesign .tower-matrix-tabs { padding: 0 10px; background: var(--soft); }

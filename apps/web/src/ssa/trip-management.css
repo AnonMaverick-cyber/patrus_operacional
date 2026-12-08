@@ -64,6 +64,3 @@
 @container(max-width:520px) {
  .tower-filter-actions > button { flex:1 1 auto; min-height:42px; }
 }
-.mg-stages { padding:0 16px 10px; }
-.mg-stages summary { width:fit-content; cursor:pointer; font-size:13px; color:var(--accent-text); font-weight:650; padding:4px 0; }
-.mg-stages .tower-stage-controls { margin-top:6px; }

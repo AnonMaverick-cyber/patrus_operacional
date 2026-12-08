@@ -92,6 +92,7 @@ export async function television(branch:string){
  const [d,docks,baselines,history,appointments,[production],[reconciled],[benner]]=await Promise.all([
     dashboard(branch,settings.tvIncludeDistributed,Promise.resolve(settings)),
    db.$queryRaw<any[]>`SELECT u.trip,u.status,coalesce(d.name,'Pátio') AS dock,u.expected,u.confirmed,
+     u.started_at AS "startedAt",u.finished_at AS "finishedAt",
      (SELECT max(e.created_at) FROM ssa_events e WHERE e.branch_id=u.branch_id AND e.trip=u.trip) AS "updatedAt"
      FROM ssa_unloading u LEFT JOIN ssa_docks d ON u.dock_id=d.id WHERE u.branch_id=${branch}::uuid AND u.status<>'released' ORDER BY u.arrived_at,u.trip`,
    db.$queryRaw<any[]>`SELECT trip,initial::float8,conciliated::float8,remaining::float8,transferred::float8,unknown::float8,reference_at AS "updatedAt" FROM ssa_unload_progress_current WHERE branch_id=${branch}::uuid`,

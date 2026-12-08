@@ -58,7 +58,10 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   }
 
   await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
-  await page.getByText('Período e contagem',{exact:true}).click();
+  await expect(page.getByRole('region',{name:'Situação das viagens',exact:true})).toBeVisible();
+  await expect(page.getByLabel('Horizonte de prazos')).toBeVisible();
+  await expect(page.getByLabel('Contar por')).toBeVisible();
+  await expect(page.getByLabel('Referência dos prazos')).toBeVisible();
   await page.getByLabel('Horizonte de prazos').selectOption('next3');
   await expect(page).toHaveURL(/deadlinePreset=next3/);
   await page.getByLabel('Horizonte de prazos').selectOption('all');

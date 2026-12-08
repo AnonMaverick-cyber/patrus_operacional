@@ -8,6 +8,19 @@ function fixture(n=20){const rows=Array.from({length:n},(_,i)=>trip(i));return {
  input:{docks:[] as any[],baselines:[] as any[],history:[] as any[],appointments:[] as any[],production:{completed:1,volumes:4,activeHours:1,unloadMinutes:60,yardMinutes:20}}
 };}
 describe('Projeção segura e completa da TV',()=>{
+ it('conta descarga na TV só quando o início está registrado e a operação segue aberta',()=>{
+   const {d,input}=fixture(1);
+   d.fleet.tableItems[0].statusKey='unloading';
+   const counter=()=>presentTelevision(d,defaults(),input).metrics.find(m=>m.key==='trip_unloading')?.value;
+   expect(counter()).toBe(0);
+   input.docks=[
+     {trip:'PAUSADA',status:'paused',startedAt:'2026-11-27T12:00:00Z'},
+     {trip:'ATIVA',status:'unloading',startedAt:'2026-11-27T12:10:00Z'},
+     {trip:'SEM-INICIO',status:'unloading'},
+     {trip:'FINALIZADA',status:'finished',startedAt:'2026-11-27T12:00:00Z',finishedAt:'2026-11-27T13:00:00Z'},
+   ];
+   expect(counter()).toBe(2);
+ });
  it('mantém todas as viagens e os totais, sem o limite do painel resumido',()=>{
    const {d,input}=fixture(37),result=presentTelevision(d,defaults(),input);
    expect(result.fleet).toHaveLength(37);expect(result.arrivals).toHaveLength(37);expect(result.priorities).toHaveLength(37);

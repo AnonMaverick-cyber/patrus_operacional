@@ -40,6 +40,10 @@ export function tripStatus(row:any):StatusDefinition{
  const known=towerStatuses.find(s=>s.key===key);
  return known||{key,label:unique.length===1?unique[0]:row.status||'Sem status',color:'#64748B',icon:'FileText',kind:'status',rule:'Descrição original da fonte logística.',...additional[key]};
 }
+
+export function hasStartedPortalUnload(stage:unknown,startedAt:unknown,finishedAt:unknown) {
+ return Boolean(startedAt&&!finishedAt&&(stage==='unloading'||stage==='paused'));
+}
 const statusOrder = ['waiting','unloading','transfer','distribution','finished','checking','scheduling','pendingFinalize','sourceEmpty','released','finalized'];
 type OrderedTrip = { statusKey: string; distanceScope?: string; distanceKm?: number | null };
 

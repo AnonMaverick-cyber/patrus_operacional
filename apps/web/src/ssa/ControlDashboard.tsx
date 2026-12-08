@@ -444,7 +444,12 @@ export function ControlDashboard() {
         </div>
         <Result q={filteredTrips} loadingVariant="table">{board=>{
           const stages:Row[]=(board.statusSummary || []).filter((stage:Row)=>stage.count>0);
-          return <>{!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + ('&'+tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
+          return <>
+          {board.unloadingSources&&<dl className="ops-unloading-sources" aria-label="Fontes do descarregamento">
+            <div><dt>Descarregamento informado pelo Benner<small>No recorte da consulta</small></dt><dd>{board.bennerPublication?number(board.unloadingSources.bennerTrips.length):'—'}</dd></div>
+            <div><dt>Descargas iniciadas no portal<small>Em andamento ou pausadas em SSA</small></dt><dd>{number(board.unloadingSources.portalTrips.length)}</dd></div>
+          </dl>}
+          {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + ('&'+tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
         <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []} counts={board.counts || {}} days={days} scope={tripParams.toString()}/></>;}}</Result>
       </section>;
       return <>
