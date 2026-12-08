@@ -330,8 +330,8 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   });
   await page.route('**/api/ssa/dashboard/trips?**', async route=>{
     const rows=[
-      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',byDate:{[new Date().toISOString().slice(0,10)]:{docs:4}}},
-      {trip:'SSA-456',statusKey:'transfer',priority:'P3',line:'SAO → SSA',trailer1:'GHI7J89',byDate:{}},
+      {trip:'SSA-123',statusKey:'waiting',priority:'P1',line:'FEC → SSA',trailer1:'ABC1D23',trailer2:'DEF4G56',criticalDocs:14,occurrenceDocs:2,byDate:{[new Date().toISOString().slice(0,10)]:{docs:4}}},
+      {trip:'SSA-456',statusKey:'transfer',priority:'P3',line:'SAO → SSA',trailer:'GHI7J89',byDate:{}},
     ];
     const board={statusOptions:stages,statusSummary:stages,counts:{all:2,critical:1,waiting:1,transfer:1},tableItems:rows,items:rows};
     await route.fulfill({json:board});
@@ -345,16 +345,38 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await expect(page.getByRole('img',{name:/Viagens por etapa/})).toBeVisible();
   const board=page.getByRole('region',{name:'Viagens da operação'});
   fs.mkdirSync('.local/responsive',{recursive:true});
-  for(const width of [1440,390]){
+  for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
     await expect(board.getByText('ABC1D23',{exact:true})).toBeVisible();
     await expect(board.getByText('DEF4G56',{exact:true})).toBeVisible();
     const search=board.getByRole('searchbox',{name:'Buscar viagem'});
-    await search.fill('DEF4G56');
+    await search.fill('def-4g56');
     await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toBeVisible();
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
-    await search.fill('');
+    await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
+    if(width===1440){
+      for(const label of ['Prioritários 14','Com ocorrência 2']){
+        const signal=board.getByRole('button',{name:label,exact:true});
+        const text=(await signal.locator('span').boundingBox())!;
+        const count=(await signal.locator('b').boundingBox())!;
+        expect(text.x+text.width).toBeLessThanOrEqual(count.x);
+        expect(count.y).toBeLessThan(text.y+text.height);
+      }
+    }else{
+      await expect(board.getByText('Aguardando descarregamento',{exact:true})).toHaveCount(1);
+      const searchArea=(await search.locator('..').boundingBox())!;
+      const filters=(await board.getByRole('button',{name:'Filtros',exact:true}).boundingBox())!;
+      expect(filters.x+filters.width).toBeLessThanOrEqual(searchArea.x+searchArea.width+1);
+      if(width===320){
+        const columns=await board.locator('.ops-mobile-dates > div').evaluateAll(cells=>new Set(cells.map(cell=>cell.getBoundingClientRect().x)).size);
+        expect(columns).toBe(2);
+      }
+    }
     await board.getByRole('button',{name:/Críticas/}).click();
+    await board.getByRole('button',{name:'Limpar busca',exact:true}).click();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(board.getByRole('button',{name:/Críticas/})).toHaveAttribute('aria-pressed','true');
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
     await board.getByRole('button',{name:/Todas/}).click();
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
@@ -369,9 +391,15 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await board.getByLabel('Filtrar etapa da viagem').selectOption('transfer');
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
   await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
-  await board.getByRole('searchbox',{name:'Buscar viagem'}).fill('INEXISTENTE');
-  await expect(board.getByText('Nenhuma viagem corresponde à busca.')).toBeVisible();
+  const search=board.getByRole('searchbox',{name:'Buscar viagem'});
+  await search.fill('ghi 7j89');
+  await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
+  await board.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(search).toHaveValue('ghi 7j89');
+  await search.fill('INEXISTENTE');
+  await expect(board.getByText('Nenhuma viagem corresponde à busca e aos filtros.')).toBeVisible();
   await board.getByRole('button',{name:'Limpar busca e filtros'}).click();
+  await expect(search).toBeFocused();
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toBeVisible();
   await board.getByRole('button',{name:'Ver detalhes da viagem SSA-123'}).click();
   await expect(board.locator('.ops-trip-details')).toContainText('ABC1D23 / DEF4G56');
@@ -685,6 +713,9 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await expect(table.locator('tbody .ops-row-sum').first()).toHaveText('3');
  await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['57','57']);
  await expect(table.locator('tfoot .ops-date-column').first()).toHaveText('57');
+ await board.getByRole('button',{name:'Modo blocos'}).click();
+ await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
+ await board.getByRole('button',{name:'Modo tabela'}).click();
  await board.getByRole('searchbox').fill('479418');
  await expect(table.locator('tfoot .ops-row-sum')).toHaveText(['3','3']);
  await expect(table.locator('tbody tr')).toHaveCount(1);

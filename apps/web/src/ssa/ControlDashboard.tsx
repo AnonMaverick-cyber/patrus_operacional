@@ -5,7 +5,7 @@ import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
 import {documentType, useDocumentDetails} from './DocumentDetails';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, AlertTriangle, ArrowRight, CalendarDays, ChevronDown, ChevronRight, FileText, ListFilter, FileSpreadsheet, MapPin, Monitor, MoreVertical, Package, RefreshCw, Search, Truck, Warehouse } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CalendarDays, ChevronDown, ChevronRight, FileText, ListFilter, FileSpreadsheet, MapPin, Monitor, MoreVertical, Package, RefreshCw, Search, Truck, Warehouse, X } from 'lucide-react';
 import { can, number } from '../api';
 import { useMediaQuery } from '../layout/useMediaQuery';
 import { Imports, ImportProgress } from './Imports';
@@ -180,7 +180,13 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   const blocks=view==='blocks';
   const [search, setSearch] = useState(''), [filter, setFilter] = useState('all'), [showFilters, setShowFilters] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const term = search.trim().toLocaleLowerCase('pt-BR');
+  const plateTerm = term.replace(/[\s-]/g, '');
+  const matchesSearch = (row: Row) => !term
+    || [row.trip, row.line].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(term))
+    || Boolean(plateTerm && [...plateList(row), row.tractor].some(plate =>
+      String(plate || '').toLocaleLowerCase('pt-BR').replace(/[\s-]/g, '').includes(plateTerm)));
   const remainingKm = (row: Row) => row.statusKey === 'transfer' && row.distanceScope === 'destination' && Number.isFinite(row.distanceKm) && row.distanceKm >= 0 ? row.distanceKm : Infinity;
   const tripRoute = (row: Row) => {
     const line = row.line || 'Linha não informada';
@@ -188,8 +194,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
     const km = remainingKm(row);
     return line + ' · ' + (Number.isFinite(km) ? number(km) + ' km' : 'Distância indisponível');
   };
-  const visible = rows.filter(row => (filter === 'all' || (filter === 'critical' ? ['P0', 'P1'].includes(row.priority) : row.statusKey === filter)) &&
-    [row.trip, row.line, row.trailer1, row.trailer2, row.tractor].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(term))).sort((a,b) => {
+  const visible = rows.filter(row => matchesSearch(row) && (filter === 'all' || (filter === 'critical' ? ['P0', 'P1'].includes(row.priority) : row.statusKey === filter))).sort((a,b) => {
       if ((a.statusKey === 'transfer') !== (b.statusKey === 'transfer')) return a.statusKey === 'transfer' ? -1 : 1;
       if (a.statusKey !== 'transfer') return 0;
       const left = remainingKm(a), right = remainingKm(b);
@@ -200,6 +205,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   const periodTotal = dailyTotals.reduce((sum, count) => sum + count, 0);
   const grandTotal = visible.reduce((sum,row) => sum + Number(row.docs || 0), 0);
   const choose = (value: string) => { setFilter(value); setExpanded(null); };
+  const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
   const signals = (row:Row, group?:SignalGroup) => <TripDocumentSignals row={row} group={group} open={(title,filter)=>{
     const source=new URLSearchParams(scope);
@@ -223,7 +229,10 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
     <div className="ops-fleet-tools">
-      <label className="ops-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa da carreta" value={search} onChange={event => setSearch(event.target.value)}/></label>
+      <div className="ops-search"><Search size={16} aria-hidden="true"/>
+        <input ref={searchInput} type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa" value={search} onChange={event => setSearch(event.target.value)}/>
+        {search && <button type="button" aria-label="Limpar busca" onClick={clearSearch}><X size={16} aria-hidden="true"/></button>}
+      </div>
       <div className="ops-fleet-filters">
         <button type="button" aria-pressed={blocks} onClick={()=>setView(blocks?'table':'blocks')}>{blocks?'Modo tabela':'Modo blocos'}</button>
         <button type="button" aria-pressed={filter === 'all'} onClick={() => choose('all')}>Todas <b>{number(counts.all ?? rows.length)}</b></button>
@@ -234,10 +243,11 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
     {showFilters && <div className="ops-extra-filters"><label>Etapa da viagem<select aria-label="Filtrar etapa da viagem" value={filter} onChange={event => choose(event.target.value)}>
       <option value="all">Todas as etapas</option><option value="critical">Somente críticas</option>
       {statuses.filter(status => !['all', 'critical'].includes(status.key)).map(status => <option key={status.key} value={status.key}>{status.label}</option>)}
-    </select></label><button type="button" className="ops-text-button" onClick={() => { choose('all'); setSearch(''); }}>Limpar filtros</button></div>}
-    {!visible.length ? <div className="ops-empty"><Search size={24}/><span>{rows.length ? 'Nenhuma viagem corresponde à busca.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button className="ops-text-button" onClick={() => { choose('all'); setSearch(''); }}>Limpar busca e filtros</button>}</div> : mobile||blocks ?
+    </select></label><button type="button" className="ops-text-button" onClick={() => choose('all')}>Limpar filtros</button></div>}
+    <p className="ops-trip-count" role="status">{number(visible.length)} de {number(rows.length)} viagens</p>
+    {!visible.length ? <div className="ops-empty"><Search size={24} aria-hidden="true"/><span>{rows.length ? 'Nenhuma viagem corresponde à busca e aos filtros.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button type="button" className="ops-text-button" onClick={() => { choose('all'); clearSearch(); }}>Limpar busca e filtros</button>}</div> : mobile||blocks ?
        <ul className={'ops-mobile-trips'+(blocks?' ops-blocks-grid':'')} aria-label={blocks?'Blocos de viagens':'Cartões de viagens'}>{visible.map(row => <li key={row.trip} className={'ops-mobile-trip'+(blocks?' ops-block-card':'')} style={{ '--trip-color': tripStageColor(statusFor(row)) } as CSSProperties}>
-         <div className="ops-mobile-trip-heading"><div><span className="ops-block-eyebrow">{statusFor(row)?.label||row.status||'Operação'}</span><Link to={tripPath(row)}><strong>{row.trip}</strong></Link><small>{tripRoute(row)}</small>{signals(row)}</div><Priority value={row.priority}/></div>
+         <div className="ops-mobile-trip-heading"><div><Link to={tripPath(row)}><strong>{row.trip}</strong></Link><small>{tripRoute(row)}</small>{signals(row)}</div><Priority value={row.priority}/></div>
          <div className="ops-block-meta"><PlateLabels row={row}/>{state(row)}</div>
          {blocks&&<div className="ops-block-kpis"><div><span>Documentos</span><strong>{number(row.docs)}</strong></div><div><span>Volumes</span><strong>{number(row.volumes)}</strong></div><div><span>Prioridades</span><strong>{number(row.criticalDocs||0)}</strong></div></div>}
          <div className="ops-mobile-dates">{days.map(day => <div key={day.date} className={day.offset === 1 ? 'is-tomorrow' : ''}><span><CalendarDays size={15}/>{day.label} <small>{shortDay(day.date)}</small></span>{dateButton(row, day)}</div>)}<div className="ops-row-sum"><span>Nos dias exibidos</span><strong>{number(tripTotal(row))}</strong></div><div className="ops-row-sum"><span>Total da viagem</span><strong>{number(row.docs)}</strong></div></div>
@@ -258,10 +268,9 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope }: { scope:str
           {days.map((day,index) => <td className="ops-date-column" key={day.date}>{number(dailyTotals[index])}</td>)}<td className="ops-row-sum">{number(periodTotal)}</td><td className="ops-row-sum">{number(grandTotal)}</td><td/>
         </tr></tfoot>
       </table></div>}
-    {(mobile || !visible.length) && <div className="ops-mobile-sum"><strong>Total geral · {number(grandTotal)} documentos</strong><span>Nos dias exibidos · {number(periodTotal)}</span>
+    {(mobile || blocks) && visible.length > 0 && <div className="ops-mobile-sum"><strong>Total geral · {number(grandTotal)} documentos</strong><span>Nos dias exibidos · {number(periodTotal)}</span>
       {days.map((day,index) => <span key={day.date}>{day.label} {shortDay(day.date)} <b>{number(dailyTotals[index])}</b></span>)}
     </div>}
-    <p className="ops-trip-count" role="status">{number(visible.length)} de {number(rows.length)} viagens</p>
   </div>;
 }
 
