@@ -254,7 +254,7 @@ export function UnshippedPanel(){
     </div></header>
 
     {detail&&<DocumentInspection path={detail} close={()=>setDetail('')}/>}
-    {view==='queue'&&query.data?.priorities&&<PriorityCards data={query.data} rule={rule} select={value=>{selectRule(value);setView('queue');}}/>}
+    {query.data?.priorities&&<PriorityCards data={query.data} rule={rule} select={value=>{selectRule(value);setView('queue');}}/>}
     <div className="unshipped-desk ne-desk">
     <div className="unshipped-switch" role="group" aria-label="Visualização da consulta">
       {Object.entries(caseTabs).filter(([k])=>k!=='imports'||can(user,'operational','import')).map(([k,label])=><button key={k} type="button" aria-pressed={view===k} onClick={()=>setView(k as keyof typeof caseTabs)}>{label}</button>)}
