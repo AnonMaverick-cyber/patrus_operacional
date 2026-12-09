@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { once } from 'node:events';
 import { DatabaseSync, backup as backupSqlite } from 'node:sqlite';
 import * as tar from 'tar';
-import { root, key, schema, run, snapshot, safeCleanup, client, rowsPage, storedFileName } from './backup-lib.mjs';
+import { root, key, schema, run, snapshot, safeCleanup, client, rowsPage, primaryKeyColumns, storedFileName } from './backup-lib.mjs';
 async function archiveAppliedMigrations(db,migrations,stage){
   const applied=await db.query(`SELECT migration_name,checksum FROM "${schema}"._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name`);
   for(const item of applied.rows){
@@ -68,21 +68,31 @@ try {
       const migrations = path.join(root, 'apps/api/prisma/migrations');
       await archiveAppliedMigrations(db,migrations,stage);
       const output = fs.createWriteStream(path.join(stage, 'database.ndjson'), { mode: 0o600 });
-      let exportedTables = 0;
+      const snapshotTables = { counts: {}, tableHashes: {} };
+      let exportedCount = 0;
       progress('Exportando banco local', 0);
       for (const table of tables.rows) {
         if (!/^[a-z_]+$/.test(table.tablename))
           throw new Error('Tabela fora do escopo da aplicação.');
+        const tableName = table.tablename;
+        const primaryKey = await primaryKeyColumns(db, tableName);
+        const hash = createHash('sha256');
+        let rowCount = 0;
         for (let offset = 0; ; offset += 1000) {
-          const batch = await rowsPage(db,table.tablename,offset);
+          const batch = await rowsPage(db, tableName, offset, primaryKey);
           for (const entry of batch) {
-            if (!output.write(JSON.stringify({ table: table.tablename, row: entry.row }) + '\n'))
+            const line = JSON.stringify({ table: tableName, row: entry.row }) + '\n';
+            hash.update(JSON.stringify(entry.row) + '\n');
+            rowCount++;
+            if (!output.write(line))
               await once(output, 'drain');
           }
           if (batch.length < 1000) break;
         }
-        exportedTables++;
-        progress(`Exportando tabela ${table.tablename}`, Math.floor(exportedTables * 100 / tables.rows.length));
+        snapshotTables.counts[tableName] = rowCount;
+        snapshotTables.tableHashes[tableName] = hash.digest('hex');
+        exportedCount++;
+        progress(`Exportando tabela ${tableName}`, Math.floor(exportedCount * 100 / tables.rows.length));
       }
       output.end();
       await once(output, 'finish');
@@ -92,7 +102,7 @@ try {
       format,
       createdAt: new Date().toISOString(),
       schema,
-      ...(await snapshot(db, message => console.log(message))),
+      ...(await snapshot(db, message => console.log(message), format === 'logical-local' ? snapshotTables : undefined)),
       attachments: [],
     };
     await fsp.copyFile(path.join(root, '.env'), path.join(stage, 'environment.env'));
@@ -105,7 +115,11 @@ try {
     const pending=tables.rows.some(t=>t.tablename==='data_import_batches')
       ? await db.query(`SELECT id FROM "${schema}".data_import_batches WHERE status='PROCESSING'`) : {rows:[]};
     const localFiles=pending.rows.map(row=>'ssa-imports/'+row.id);
-    if (path.relative(path.join(storage, 'apisul', 'snapshot.sqlite'), path.resolve(root, process.env.APISUL_SOURCE_DB || '.')) === '') {
+    const apisulSnapshot = path.join(storage, 'apisul', 'snapshot.sqlite');
+    if (
+      path.resolve(root, process.env.APISUL_SOURCE_DB || '.') === apisulSnapshot &&
+      await fsp.access(apisulSnapshot).then(() => true, () => false)
+    ) {
       localFiles.push('apisul/snapshot.sqlite');
     }
     await fsp.mkdir(path.join(stage, 'storage'), { recursive: true });
@@ -117,6 +131,10 @@ try {
       if (!storedFileName.test(file)) throw new Error('Identificador de arquivo inválido.');
       const sourceFile = path.join(storage, file);
       const target = path.join(stage, 'storage', file);
+      const sourceInfo = await fsp.stat(sourceFile).catch(() => null);
+      if (!sourceInfo?.isFile()) {
+        throw new Error(`Arquivo referenciado pelo banco nÃ£o encontrado: ${sourceFile}`);
+      }
       await fsp.mkdir(path.dirname(target),{recursive:true,mode:0o700});
       if (file === 'apisul/snapshot.sqlite') {
         const source = new DatabaseSync(sourceFile, { readOnly: true });

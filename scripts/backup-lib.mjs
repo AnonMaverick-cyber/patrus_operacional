@@ -65,11 +65,11 @@ export async function run(name, args, env = environment) {
     );
   });
 }
-export async function snapshot(client, progress = () => {}) {
+export async function snapshot(client, progress = () => {}, exportedTables) {
   await client.query("SET TIME ZONE 'UTC'");
   const tables=(await client.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename',[schema])).rows.map(r=>r.tablename);
-  const counts = {};
-  const tableHashes={};
+  const counts = exportedTables?.counts ?? {};
+  const tableHashes = exportedTables?.tableHashes ?? {};
   const started = Date.now();
   let completed = 0;
   const total = tables.reduce((sum, table) => sum + 1, 0);
@@ -79,8 +79,8 @@ export async function snapshot(client, progress = () => {}) {
     const duration = seconds => seconds < 60 ? `${Math.ceil(seconds)}s` : `${Math.ceil(seconds / 60)}min`;
     progress(`${label}: ${percent}%${remaining === null ? '' : ` · estimativa ${duration(remaining)}`}`);
   };
-  report('Analisando tabelas', 0);
-  for (const table of tables) {
+  if (!exportedTables) report('Analisando tabelas', 0);
+  for (const table of exportedTables ? [] : tables) {
     if(!/^[a-z_]+$/.test(table))throw new Error('Tabela fora do escopo.');
     const r = await client.query(`SELECT count(*)::int AS n FROM "${schema}"."${table}"`);
     counts[table] = r.rows[0].n;
@@ -101,7 +101,19 @@ export async function snapshot(client, progress = () => {}) {
     obligationHash: createHash('sha256').update(JSON.stringify(obligations.rows)).digest('hex'),
   };
 }
-export async function rowsPage(client,table,offset=0){if(!/^[a-z_]+$/.test(table))throw new Error('Tabela inválida.');const pk=await client.query('SELECT a.attname FROM pg_index i JOIN pg_class t ON t.oid=i.indrelid JOIN pg_namespace n ON n.oid=t.relnamespace JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum,ord) ON true JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum WHERE n.nspname=$1 AND t.relname=$2 AND i.indisprimary ORDER BY k.ord',[schema,table]);const columns=pk.rows.map(r=>r.attname);if(!columns.length||!columns.every(c=>/^[a-zA-Z_]+$/.test(c)))throw new Error('Tabela sem chave estável.');return(await client.query(`SELECT row_to_json(t) AS row FROM "${schema}"."${table}" t ORDER BY ${columns.map(c=>'t."'+c+'"').join(',')} LIMIT 1000 OFFSET $1`,[offset])).rows;}
+export async function primaryKeyColumns(client, table) {
+  if (!/^[a-z_]+$/.test(table)) throw new Error('Tabela inválida.');
+  const result = await client.query('SELECT a.attname FROM pg_index i JOIN pg_class t ON t.oid=i.indrelid JOIN pg_namespace n ON n.oid=t.relnamespace JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(attnum,ord) ON true JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum WHERE n.nspname=$1 AND t.relname=$2 AND i.indisprimary ORDER BY k.ord',[schema,table]);
+  const columns = result.rows.map(row => row.attname);
+  if (!columns.length || !columns.every(column => /^[a-zA-Z_]+$/.test(column))) throw new Error('Tabela sem chave estável.');
+  return columns;
+}
+export async function rowsPage(client, table, offset = 0, columns = undefined) {
+  if (!/^[a-z_]+$/.test(table)) throw new Error('Tabela inválida.');
+  const keys = columns ?? await primaryKeyColumns(client, table);
+  if (!keys.length || !keys.every(column => /^[a-zA-Z_]+$/.test(column))) throw new Error('Tabela sem chave estável.');
+  return (await client.query(`SELECT row_to_json(t) AS row FROM "${schema}"."${table}" t ORDER BY ${keys.map(column => `t."${column}"`).join(',')} LIMIT 1000 OFFSET $1`, [offset])).rows;
+}
 export async function safeCleanup(directory) {
   const base = path.resolve(root, '.local');
   const resolved = path.resolve(directory);
