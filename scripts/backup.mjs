@@ -22,6 +22,13 @@ await fsp.mkdir(stage, { recursive: true, mode: 0o700 });
 await fsp.mkdir(directory, { recursive: true, mode: 0o700 });
 const stamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
 const output = path.join(directory, `patrus-${stamp}.pbackup`);
+let stageStarted = Date.now();
+function progress(label, percent) {
+  const elapsed = (Date.now() - stageStarted) / 1000;
+  const remaining = percent > 0 ? elapsed * (100 - percent) / percent : null;
+  const duration = seconds => seconds < 60 ? `${Math.ceil(seconds)}s` : `${Math.ceil(seconds / 60)}min`;
+  console.log(`${label}: ${percent}%${remaining === null ? '' : ` · estimativa ${duration(remaining)}`}`);
+}
 try {
   const db = client();
   await db.connect();
@@ -42,6 +49,7 @@ try {
     );
     let format = 'pg-dump';
     try {
+      progress('Gerando dump do banco', 0);
       await run('pg_dump', [
         '--format=custom',
         '--no-owner',
@@ -52,6 +60,7 @@ try {
     } catch (error) {
       if (error.code !== 'ENOENT' || process.env.APP_ENV === 'production') throw error;
       format = 'logical-local';
+      progress('Exportando banco local', 0);
       console.log(
         'pg_dump indisponível. Utilizando exportação lógica local com migrations versionadas.',
       );
@@ -59,6 +68,8 @@ try {
       const migrations = path.join(root, 'apps/api/prisma/migrations');
       await archiveAppliedMigrations(db,migrations,stage);
       const output = fs.createWriteStream(path.join(stage, 'database.ndjson'), { mode: 0o600 });
+      let exportedTables = 0;
+      progress('Exportando banco local', 0);
       for (const table of tables.rows) {
         if (!/^[a-z_]+$/.test(table.tablename))
           throw new Error('Tabela fora do escopo da aplicação.');
@@ -70,6 +81,8 @@ try {
           }
           if (batch.length < 1000) break;
         }
+        exportedTables++;
+        progress(`Exportando tabela ${table.tablename}`, Math.floor(exportedTables * 100 / tables.rows.length));
       }
       output.end();
       await once(output, 'finish');
@@ -79,7 +92,7 @@ try {
       format,
       createdAt: new Date().toISOString(),
       schema,
-      ...(await snapshot(db)),
+      ...(await snapshot(db, message => console.log(message))),
       attachments: [],
     };
     await fsp.copyFile(path.join(root, '.env'), path.join(stage, 'environment.env'));
@@ -96,7 +109,11 @@ try {
       localFiles.push('apisul/snapshot.sqlite');
     }
     await fsp.mkdir(path.join(stage, 'storage'), { recursive: true });
-    for (const file of [...attachments.rows.map(row => row.path), ...localFiles]) {
+    const files = [...attachments.rows.map(row => row.path), ...localFiles];
+    stageStarted = Date.now();
+    if (files.length) progress('Copiando anexos', 0);
+    let copiedFiles = 0;
+    for (const file of files) {
       if (!storedFileName.test(file)) throw new Error('Identificador de arquivo inválido.');
       const sourceFile = path.join(storage, file);
       const target = path.join(stage, 'storage', file);
@@ -115,6 +132,8 @@ try {
         .update(await fsp.readFile(target))
         .digest('hex');
       manifest.attachments.push({ path: file, sha256: digest });
+      copiedFiles++;
+      progress(`Copiando anexos (${copiedFiles}/${files.length})`, Math.floor(copiedFiles * 100 / files.length));
     }
     await fsp.writeFile(path.join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2), {
       mode: 0o600,
@@ -130,6 +149,8 @@ try {
     cipher = createCipheriv('aes-256-gcm', key, iv);
   const stream = fs.createWriteStream(output, { mode: 0o600, flags: 'wx' });
   stream.write(Buffer.concat([Buffer.from('PATRUSB1'), iv]));
+  stageStarted = Date.now();
+  progress('Compactando e criptografando backup', 0);
   await pipeline(
     tar.c({ cwd: stage, gzip: true, portable: true }, await fsp.readdir(stage)),
     cipher,
