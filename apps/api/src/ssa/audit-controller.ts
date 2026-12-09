@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, Post, Query, Req, UploadedFile,
+  BadRequestException, Controller, Get, Post, Query, Req, UploadedFile,
   UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -70,10 +70,9 @@ export class AuditController {
   async upload(
     @Req() req: Parameters<typeof towerAccess>[0],
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body('referenceAt') referenceAt: unknown,
   ) {
     const actor = towerAccess(req, 'import');
     const workbook = await verifyWorkbook(file);
-    return importAudits(actor, workbook.originalname, workbook.buffer, referenceAt);
+    return importAudits(actor, workbook.originalname, workbook.buffer);
   }
 }
