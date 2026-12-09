@@ -69,8 +69,14 @@ try {
       await archiveAppliedMigrations(db,migrations,stage);
       const output = fs.createWriteStream(path.join(stage, 'database.ndjson'), { mode: 0o600 });
       const snapshotTables = { counts: {}, tableHashes: {} };
-      let exportedCount = 0;
-      progress('Exportando banco local', 0);
+      const tableSizes = await Promise.all(tables.rows.map(async ({ tablename }) => {
+        if (!/^[a-z_]+$/.test(tablename)) throw new Error('Tabela fora do escopo da aplicaÃ§Ã£o.');
+        const result = await db.query(`SELECT count(*)::bigint AS count FROM "${schema}"."${tablename}"`);
+        return { tablename, count: Number(result.rows[0].count) };
+      }));
+      const totalRows = tableSizes.reduce((sum, table) => sum + table.count, 0);
+      let exportedRows = 0;
+      progress(`Exportando banco local (${totalRows.toLocaleString('pt-BR')} registros)`, 0);
       for (const table of tables.rows) {
         if (!/^[a-z_]+$/.test(table.tablename))
           throw new Error('Tabela fora do escopo da aplicação.');
@@ -87,12 +93,13 @@ try {
             if (!output.write(line))
               await once(output, 'drain');
           }
+          exportedRows += batch.length;
+          const percent = totalRows ? Math.floor(exportedRows * 100 / totalRows) : 100;
+          progress(`Exportando ${tableName} (${exportedRows.toLocaleString('pt-BR')}/${totalRows.toLocaleString('pt-BR')} registros)`, percent);
           if (batch.length < 1000) break;
         }
         snapshotTables.counts[tableName] = rowCount;
         snapshotTables.tableHashes[tableName] = hash.digest('hex');
-        exportedCount++;
-        progress(`Exportando tabela ${tableName}`, Math.floor(exportedCount * 100 / tables.rows.length));
       }
       output.end();
       await once(output, 'finish');
