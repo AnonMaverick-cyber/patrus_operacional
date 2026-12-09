@@ -205,7 +205,6 @@ export function Audits() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [imported, setImported] = useState<AuditImport | null>(null);
-  const [inputError, setInputError] = useState('');
   const allowed = can(user, 'operational', 'import');
   const filters = new URLSearchParams();
   for (const key of ['q', 'documentStatus', 'from', 'to']) {
@@ -230,15 +229,7 @@ export function Audits() {
   function submitImport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (upload.isPending) return;
-    const data = new FormData(event.currentTarget);
-    const referenceAt = new Date(String(data.get('referenceAt')) + '-03:00');
-    if (!Number.isFinite(referenceAt.getTime())) {
-      setInputError('Informe a data e a hora da extração.');
-      return;
-    }
-    setInputError('');
-    data.set('referenceAt', referenceAt.toISOString());
-    upload.mutate(data);
+    upload.mutate(new FormData(event.currentTarget));
   }
   function goTo(pageNumber: number) {
     const next = new URLSearchParams(filters);
@@ -257,7 +248,6 @@ export function Audits() {
   }
   function startImport() {
     if (!upload.isPending) upload.reset();
-    setInputError('');
     setImportOpen(true);
   }
 
@@ -302,14 +292,11 @@ export function Audits() {
     {historyOpen ? <AuditHistory onClose={() => setHistoryOpen(false)} /> : null}
     {importOpen && allowed ? <Modal title="Importar auditorias" onClose={() => setImportOpen(false)}>
       <form className="audit-import-form" aria-busy={upload.isPending} onSubmit={submitImport}>
-        <Field label="Planilha de auditorias" hint="Arquivo .xlsx com a aba Consulta.">
+        <Field label="Planilha de auditorias" hint="Arquivo .xlsx com a aba Consulta. Os registros serão carregados na base automaticamente.">
           <input type="file" name="file" accept=".xlsx" required disabled={upload.isPending} />
         </Field>
-        <Field label="Data e hora da extração (Salvador)" hint="Use o horário em que a consulta foi exportada da fonte.">
-          <input type="datetime-local" name="referenceAt" step="1" required disabled={upload.isPending} />
-        </Field>
-        <p className="audit-import-criteria">Uma extração mais recente atualiza os processos presentes no arquivo. Processos ausentes continuam disponíveis.</p>
-        {inputError || upload.error ? <p className="audit-form-error" role="alert">{inputError || upload.error?.message}</p> : null}
+        <p className="audit-import-criteria">A data de recebimento será registrada automaticamente. Processos ausentes continuam disponíveis.</p>
+        {upload.error ? <p className="audit-form-error" role="alert">{upload.error.message}</p> : null}
         <div className="audit-import-actions">
           <Button type="button" variant="secondary" onClick={() => setImportOpen(false)}>Fechar</Button>
           <Button type="submit" busy={upload.isPending}>{upload.isPending ? 'Importando…' : 'Importar planilha'}</Button>

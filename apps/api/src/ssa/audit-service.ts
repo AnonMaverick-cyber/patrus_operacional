@@ -23,10 +23,11 @@ const importColumns = Prisma.sql`id, filename, reference_at AS "referenceAt", re
   row_count AS "rows", applied, row_count - applied AS ignored`;
 const referenceSchema = z.iso.datetime({ offset: true });
 
-async function existingImport(client: Tx, branchId: string, hash: string, referenceAt: Date) {
+async function existingImport(client: Tx, branchId: string, hash: string) {
   const [batch] = await client.$queryRaw<ImportBatch[]>`
     SELECT ${importColumns} FROM ssa_audit_imports
-    WHERE branch_id = ${branchId}::uuid AND file_hash = ${hash} AND reference_at = ${referenceAt}
+    WHERE branch_id = ${branchId}::uuid AND file_hash = ${hash}
+    ORDER BY reference_at DESC LIMIT 1
   `;
   return batch;
 }
@@ -53,10 +54,12 @@ async function storeRows(tx: Tx, branchId: string, importId: string, rows: Audit
 }
 
 export async function importAudits(actor: Actor, sourceName: string, buffer: Buffer, reference: unknown) {
-  const referenceAt = new Date(parse(referenceSchema, reference));
+  const referenceAt = reference == null || reference === ''
+    ? new Date()
+    : new Date(parse(referenceSchema, reference));
   const filename = path.basename(sourceName).replace(/[\x00-\x1F\x7F]/g, '').slice(0, 200);
   const hash = createHash('sha256').update(buffer).digest('hex');
-  const previous = await existingImport(db, actor.branchId, hash, referenceAt);
+  const previous = await existingImport(db, actor.branchId, hash);
   if (previous) return { ...previous, reused: true };
   const { rows, sourceRows } = await readAuditWorkbook(buffer);
   const processKeys = [...new Set(rows.map(row => row.processKey))];
@@ -68,7 +71,7 @@ export async function importAudits(actor: Actor, sourceName: string, buffer: Buf
       ON CONFLICT (branch_id, file_hash, reference_at) DO NOTHING
       RETURNING ${importColumns}
     `;
-    if (!batch) return { ...await existingImport(tx, actor.branchId, hash, referenceAt), reused: true };
+    if (!batch) return { ...await existingImport(tx, actor.branchId, hash), reused: true };
 
     // A whole process is one snapshot. The sheet can repeat a document within
     // that process and those rows represent distinct observations in the source.
