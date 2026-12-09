@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, History, Search, Upload } from 'lucide-react';
+import { ArrowUpRight, Download, History, Search, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usePortal } from '../App';
@@ -30,6 +30,7 @@ type AuditQuery = {
   page: number;
   pageSize: number;
   documentStatuses: string[];
+  statuses: string[];
   latestReferenceAt: string | null;
   summary: { processes: number; rows: number; activeRows: number };
 };
@@ -60,6 +61,13 @@ const fieldGroups = [
   ] },
 ];
 const groupedFields = new Set(fieldGroups.flatMap(group => group.fields));
+const exportChoices = [
+  ['processNumber', 'Processo'], ['documentNumber', 'Documento'], ['documentStatus', 'Status do documento'],
+  ['processStatus', 'Status do processo'], ['openedAt', 'Abertura'], ['closedAt', 'Encerramento'],
+  ['lastScanAt', 'Última leitura'], ['deliveryBranch', 'Filial de entrega'], ['city', 'Cidade'],
+  ['route', 'Rota'], ['recipient', 'Destinatário'], ['sender', 'Remetente'],
+  ['volumes', 'Volumes'], ['auditReference', 'Referência'],
+] as const;
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const openingDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia' });
 
@@ -113,14 +121,15 @@ function AuditHistory({ onClose }: { onClose: () => void }) {
   </Modal>;
 }
 
-function AuditFilters({ params, statuses, onApply }: {
+function AuditFilters({ params, statuses, documentStatuses, onApply }: {
   params: URLSearchParams;
   statuses: string[];
+  documentStatuses: string[];
   onApply: (params: URLSearchParams) => void;
 }) {
   const [error, setError] = useState('');
   const status = params.get('documentStatus') ?? '';
-  const options = status && !statuses.includes(status) ? [status, ...statuses] : statuses;
+  const options = status && !documentStatuses.includes(status) ? [status, ...documentStatuses] : documentStatuses;
   const reset = () => { setError(''); onApply(new URLSearchParams()); };
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -147,6 +156,9 @@ function AuditFilters({ params, statuses, onApply }: {
         {options.map(option => <option key={option}>{option}</option>)}
       </select>
     </Field>
+    <Field label="Status do processo"><select name="status" defaultValue={params.get('status') ?? ''}><option value="">Todos</option>{dataStatusOptions(statuses, params.get('status') ?? '').map(option=><option key={option}>{option}</option>)}</select></Field>
+    <Field label="Cidade"><input name="city" defaultValue={params.get('city') ?? ''} maxLength={100}/></Field>
+    <Field label="Rota"><input name="route" defaultValue={params.get('route') ?? ''} maxLength={100}/></Field>
     <Field label="Abertura a partir de"><input type="date" name="from" defaultValue={params.get('from') ?? ''} /></Field>
     <Field label="Abertura até"><input type="date" name="to" defaultValue={params.get('to') ?? ''} /></Field>
     <div className="audit-filter-actions">
@@ -155,6 +167,10 @@ function AuditFilters({ params, statuses, onApply }: {
     </div>
     {error ? <p role="alert" className="audit-form-error">{error}</p> : null}
   </form>;
+}
+
+function dataStatusOptions(statuses: string[], selected: string) {
+  return selected && !statuses.includes(selected) ? [selected, ...statuses] : statuses;
 }
 
 function AuditTable({ data, page, onPage, onSelect, filtered, active }: {
@@ -205,16 +221,20 @@ export function Audits() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [imported, setImported] = useState<AuditImport | null>(null);
+  const [exportedColumns, setExportedColumns] = useState<string[]>(['processNumber','documentNumber','documentStatus','processStatus','lastScanAt','deliveryBranch','city','route','volumes']);
   const allowed = can(user, 'operational', 'import');
   const filters = new URLSearchParams();
-  for (const key of ['q', 'documentStatus', 'from', 'to']) {
+  for (const key of ['q', 'status', 'documentStatus', 'city', 'route', 'from', 'to']) {
     const value = params.get(key)?.trim();
-    if (value && (key === 'q' || key === 'documentStatus' || validDay(value))) filters.set(key, value);
+    if (value && (['q', 'status', 'documentStatus', 'city', 'route'].includes(key) || validDay(value))) filters.set(key, value);
   }
   const page = positivePage(params.get('page'));
   const active = params.get('view') !== 'all';
   const path = 'audits?' + new URLSearchParams([...filters, ['page', String(page)], ...(active ? [['active', '1']] : [])]);
   const query = useRead<AuditQuery>(path);
+  const exportParams = new URLSearchParams(filters);
+  if (active) exportParams.set('active', '1');
+  exportParams.set('columns', exportedColumns.join(','));
   const upload = useMutation<AuditImport, Error, FormData>({
     mutationFn: body => api('/ssa/audits/imports', { method: 'POST', body }),
     onSuccess: batch => {
@@ -284,7 +304,8 @@ export function Audits() {
         </div>
         {active ? <p>Exclui documentos arquivados e concluídos.</p> : null}
       </div>
-      <AuditFilters key={filters.toString()} params={filters} statuses={query.data?.documentStatuses ?? []} onApply={applyFilters} />
+      <AuditFilters key={filters.toString()} params={filters} statuses={query.data?.statuses ?? []} documentStatuses={query.data?.documentStatuses ?? []} onApply={applyFilters} />
+      {can(user, 'operational', 'export') ? <div className="audit-export-tools"><details><summary>Colunas para exportar</summary><div>{exportChoices.map(([key,label])=><label key={key}><input type="checkbox" checked={exportedColumns.includes(key)} onChange={event=>setExportedColumns(current=>event.target.checked?[...current,key]:current.filter(column=>column!==key))}/>{label}</label>)}</div></details><a className="btn secondary" aria-disabled={!exportedColumns.length} href={exportedColumns.length?'/api/ssa/audits/export?'+exportParams:undefined}><Download size={16} aria-hidden="true"/>Exportar resultados filtrados</a></div> : null}
       <Result q={query} loadingVariant="table">{(data: AuditQuery) => <AuditTable data={data} page={page}
         onPage={goTo} onSelect={setDetail} filtered={filters.size > 0} active={active} />}</Result>
     </section>

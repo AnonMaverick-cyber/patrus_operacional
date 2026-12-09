@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Controller, Get, Post, Query, Req, UploadedFile,
+  BadRequestException, Controller, Get, Post, Query, Req, Res, UploadedFile,
   UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -8,9 +8,10 @@ import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { Response } from 'express';
 import { config } from '../config';
 import { ensure } from '../validation';
-import { importAudits, listAuditImports, listAudits } from './audit-service';
+import { exportAudits, importAudits, listAuditImports, listAudits } from './audit-service';
 import { ImportUploadGuard, towerAccess } from './security';
 
 const limit = 16 * 1024 * 1024;
@@ -55,6 +56,17 @@ export class AuditController {
   @Get()
   list(@Req() req: Parameters<typeof towerAccess>[0], @Query() query: unknown) {
     return listAudits(towerAccess(req).branchId, query);
+  }
+
+  @Get('export')
+  async export(
+    @Req() req: Parameters<typeof towerAccess>[0],
+    @Query() query: Record<string, string>,
+    @Res() res: Response,
+  ) {
+    const columns = String(query.columns || '').split(',');
+    const csv = await exportAudits(towerAccess(req, 'export').branchId, query, columns);
+    return res.type('text/csv; charset=utf-8').attachment('auditorias.csv').send(csv);
   }
 
   @Get('imports')

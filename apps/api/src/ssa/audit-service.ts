@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { Actor } from '../access';
 import { db, type Tx } from '../db';
 import { audit } from '../ledger';
-import { parse } from '../validation';
+import { ensure, parse } from '../validation';
 import { readAuditWorkbook } from './audit-workbook';
 
 type AuditRow = Awaited<ReturnType<typeof readAuditWorkbook>>['rows'][number];
@@ -108,6 +108,8 @@ const filtersSchema = z.object({
   q: z.string().trim().max(180).default(''),
   status: z.string().trim().max(180).default(''),
   documentStatus: z.string().trim().max(180).default(''),
+  city: z.string().trim().max(100).default(''),
+  route: z.string().trim().max(100).default(''),
   from: optionalDay,
   to: optionalDay,
   active: z.enum(['0', '1', '']).default('0'),
@@ -116,6 +118,23 @@ const filtersSchema = z.object({
   path: ['to'], message: 'A data final deve ser igual ou posterior à inicial.',
 });
 const auditPageSize = 30;
+const exportColumns = {
+  processNumber: ['Processo', Prisma.sql`r.process_number`],
+  documentNumber: ['Documento', Prisma.sql`r.document_number`],
+  documentStatus: ['Status do documento', Prisma.sql`r.document_status`],
+  processStatus: ['Status do processo', Prisma.sql`r.process_status`],
+  openedAt: ['Abertura', Prisma.sql`r.opened_at`],
+  closedAt: ['Encerramento', Prisma.sql`r.closed_at`],
+  lastScanAt: ['Última leitura', Prisma.sql`r.last_scan_at`],
+  deliveryBranch: ['Filial de entrega', Prisma.sql`r.fields->>'Filial de Entrega'`],
+  city: ['Cidade', Prisma.sql`r.city`],
+  route: ['Rota', Prisma.sql`r.route`],
+  recipient: ['Destinatário', Prisma.sql`r.fields->>'Destinatário'`],
+  sender: ['Remetente', Prisma.sql`r.fields->>'Remetente'`],
+  volumes: ['Volumes', Prisma.sql`r.volumes`],
+  auditReference: ['Referência', Prisma.sql`p.reference_at`],
+} as const;
+export type AuditExportColumn = keyof typeof exportColumns;
 const activeDocument = Prisma.sql`
   upper(translate(trim(coalesce(r.document_status, '')), 'íÍ', 'iI')) NOT IN ('ARQUIVADO', 'CONCLUIDO')
 `;
@@ -134,6 +153,8 @@ export async function listAudits(branchId: string, query: unknown) {
   ) > 0`);
   if (filters.status) conditions.push(Prisma.sql`r.process_status = ${filters.status}`);
   if (filters.documentStatus) conditions.push(Prisma.sql`r.document_status = ${filters.documentStatus}`);
+  if (filters.city) conditions.push(Prisma.sql`strpos(lower(coalesce(r.city,'')),lower(${filters.city}))>0`);
+  if (filters.route) conditions.push(Prisma.sql`strpos(lower(coalesce(r.route,'')),lower(${filters.route}))>0`);
   if (filters.from) conditions.push(Prisma.sql`r.opened_at >= (${filters.from}::date::timestamp AT TIME ZONE 'America/Bahia')`);
   if (filters.to) conditions.push(Prisma.sql`r.opened_at < ((${filters.to}::date + 1)::timestamp AT TIME ZONE 'America/Bahia')`);
   if (filters.active === '1') conditions.push(activeDocument);
@@ -170,4 +191,35 @@ export async function listAudits(branchId: string, query: unknown) {
     `,
   ], { isolationLevel: 'RepeatableRead' });
   return { items, total: count.total, page: filters.page, pageSize: auditPageSize, ...options };
+}
+
+export async function exportAudits(branchId: string, query: unknown, selected: string[]) {
+  const filters = parse(filtersSchema, query);
+  const columns = selected.filter((key): key is AuditExportColumn => Object.hasOwn(exportColumns, key));
+  ensure(columns.length > 0 && columns.length <= 20, 'Selecione colunas válidas para exportar.');
+  const records = Prisma.sql`
+    FROM ssa_audit_processes p JOIN ssa_audit_rows r
+      ON r.branch_id = p.branch_id AND r.import_id = p.import_id AND r.process_key = p.process_key
+    WHERE p.branch_id = ${branchId}::uuid
+  `;
+  const conditions: Prisma.Sql[] = [];
+  if (filters.q) conditions.push(Prisma.sql`strpos(lower(concat_ws(' ',r.process_number,r.document_number,r.city,r.route,r.fields->>'Destinatário')),lower(${filters.q}))>0`);
+  if (filters.status) conditions.push(Prisma.sql`r.process_status=${filters.status}`);
+  if (filters.documentStatus) conditions.push(Prisma.sql`r.document_status=${filters.documentStatus}`);
+  if (filters.city) conditions.push(Prisma.sql`strpos(lower(coalesce(r.city,'')),lower(${filters.city}))>0`);
+  if (filters.route) conditions.push(Prisma.sql`strpos(lower(coalesce(r.route,'')),lower(${filters.route}))>0`);
+  if (filters.from) conditions.push(Prisma.sql`r.opened_at>=(${filters.from}::date::timestamp AT TIME ZONE 'America/Bahia')`);
+  if (filters.to) conditions.push(Prisma.sql`r.opened_at<(((${filters.to}::date+1)::timestamp) AT TIME ZONE 'America/Bahia')`);
+  if (filters.active === '1') conditions.push(activeDocument);
+  const where = conditions.length ? Prisma.sql`${records} AND ${Prisma.join(conditions, ' AND ')}` : records;
+  const rows = await db.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
+    SELECT ${Prisma.join(columns.map(key => Prisma.sql`${exportColumns[key][1]} AS ${Prisma.raw('"'+key+'"')}`))}
+    ${where} ORDER BY r.opened_at DESC,r.process_number,r.process_key,r.row_key
+  `);
+  const quote = (value: unknown) => {
+    const text = String(value == null ? '' : value instanceof Date ? value.toISOString() : value);
+    const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  return '\uFEFF' + [columns.map(key => quote(exportColumns[key][0])).join(','), ...rows.map(row => columns.map(key => quote(row[key])).join(','))].join('\r\n');
 }

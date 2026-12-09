@@ -255,7 +255,20 @@ export async function unshippedDetail(actor:Actor,id:string,line:number){
   const indicators={emission_age_days:emit?(Date.parse(localDate)-Date.parse(emit))/86400000:null,hours_since_last_movement:movement,hours_since_last_transfer:transfer,hours_until_expected_delivery:until,
     source_delay_days:row.payload.source_delay_days??null,delay_calculated_by_portal:due==null?null:Math.max(0,Math.floor(due/24)),deadline_classification:deadlines,
     data_freshness:movement==null?'Desconhecida':movement<0?'Movimentação futura':movement>72?'Acima de 72 horas':movement>48?'Acima de 48 horas':movement>24?'Acima de 24 horas':'Até 24 horas'};
-  return {fields,evidenceKey:row.evidence_key,signals,sourceFields,differences,complementStatus:older?'Dados complementares desatualizados':null,indicators,rules:row.rules,observations,actions,reconciliation,publication:row.published_at,related:match.id?match:null};
+  const auditMatches = row.payload.document_number ? await db.$queryRaw<any[]>`
+    SELECT r.process_number AS "processNumber",r.document_number AS "documentNumber",
+      r.process_status AS "processStatus",r.document_status AS "documentStatus",
+      r.last_scan_at AS "lastScanAt",r.city,r.route,r.volumes,
+      r.fields->>'Filial de Entrega' AS "deliveryBranch",p.reference_at AS "referenceAt"
+    FROM ssa_audit_processes p JOIN ssa_audit_rows r
+      ON r.branch_id=p.branch_id AND r.import_id=p.import_id AND r.process_key=p.process_key
+    WHERE p.branch_id=${actor.branchId}::uuid
+      AND upper(regexp_replace(coalesce(r.document_number,''),'[^a-zA-Z0-9]','','g'))=
+        upper(regexp_replace(${String(row.payload.document_number)},'[^a-zA-Z0-9]','','g'))
+      AND regexp_replace(${String(row.payload.document_number)},'[^a-zA-Z0-9]','','g')<>''
+    ORDER BY p.reference_at DESC,r.opened_at DESC LIMIT 20
+  ` : [];
+  return {fields,documentNumber:row.payload.document_number,evidenceKey:row.evidence_key,signals,sourceFields,differences,complementStatus:older?'Dados complementares desatualizados':null,indicators,rules:row.rules,observations,actions,auditMatches,reconciliation,publication:row.published_at,related:match.id?match:null};
 }
 export async function recordUnshippedAction(actor:Actor,id:string,line:number,rule:string,state:string,note:string,context:Record<string,unknown>={}){
   return transaction(tx=>appendAction(tx,actor,id,line,rule,state,note,context));

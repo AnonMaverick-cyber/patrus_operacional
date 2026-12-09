@@ -102,7 +102,7 @@
 
 .audit-filters {
   display: grid;
-  grid-template-columns: minmax(190px, 1.8fr) minmax(126px, 1fr) repeat(2, minmax(126px, 1fr)) auto;
+  grid-template-columns: minmax(190px, 1.8fr) repeat(6, minmax(118px, 1fr)) auto;
   gap: 10px;
   align-items: end;
   padding: 13px 16px;
@@ -282,6 +282,20 @@
   color: var(--danger);
 }
 
+.audit-export-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.audit-export-tools details > summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 650; }
+.audit-export-tools details > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; padding: 8px 0; }
+.audit-export-tools label { display: flex; align-items: center; gap: 8px; }
+.audit-export-tools input { width: 18px; height: 18px; }
+
 @container (max-width: 980px) {
   .audit-filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -307,4 +321,6 @@
   .audit-history li {
     grid-template-columns: minmax(0, 1fr);
   }
+  .audit-export-tools { align-items: stretch; flex-direction: column; }
+  .audit-export-tools details > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
