@@ -109,7 +109,7 @@ try {
       format,
       createdAt: new Date().toISOString(),
       schema,
-      ...(await snapshot(db, message => console.log(message), format === 'logical-local' ? snapshotTables : undefined)),
+      ...(await snapshot(db, message => console.log(message), format === 'logical-local' ? snapshotTables : undefined, format === 'pg-dump')),
       attachments: [],
     };
     await fsp.copyFile(path.join(root, '.env'), path.join(stage, 'environment.env'));

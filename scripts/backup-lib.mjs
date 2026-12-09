@@ -65,7 +65,7 @@ export async function run(name, args, env = environment) {
     );
   });
 }
-export async function snapshot(client, progress = () => {}, exportedTables) {
+export async function snapshot(client, progress = () => {}, exportedTables, countsOnly = false) {
   await client.query("SET TIME ZONE 'UTC'");
   const tables=(await client.query('SELECT tablename FROM pg_tables WHERE schemaname=$1 ORDER BY tablename',[schema])).rows.map(r=>r.tablename);
   const counts = exportedTables?.counts ?? {};
@@ -79,14 +79,16 @@ export async function snapshot(client, progress = () => {}, exportedTables) {
     const duration = seconds => seconds < 60 ? `${Math.ceil(seconds)}s` : `${Math.ceil(seconds / 60)}min`;
     progress(`${label}: ${percent}%${remaining === null ? '' : ` · estimativa ${duration(remaining)}`}`);
   };
-  if (!exportedTables) report('Analisando tabelas', 0);
+  if (!exportedTables) report(countsOnly ? 'Contando registros para validar o backup' : 'Analisando tabelas', 0);
   for (const table of exportedTables ? [] : tables) {
     if(!/^[a-z_]+$/.test(table))throw new Error('Tabela fora do escopo.');
     const r = await client.query(`SELECT count(*)::int AS n FROM "${schema}"."${table}"`);
     counts[table] = r.rows[0].n;
-    const hash=createHash('sha256');for(let offset=0;;offset+=1000){const rows=await rowsPage(client,table,offset);for(const row of rows)hash.update(JSON.stringify(row.row)+'\n');if(rows.length<1000)break;}tableHashes[table]=hash.digest('hex');
+    if (!countsOnly) {
+      const hash=createHash('sha256');for(let offset=0;;offset+=1000){const rows=await rowsPage(client,table,offset);for(const row of rows)hash.update(JSON.stringify(row.row)+'\n');if(rows.length<1000)break;}tableHashes[table]=hash.digest('hex');
+    }
     completed++;
-    report(`Validando dados (${table})`, Math.floor(completed * 100 / total));
+    report(`${countsOnly ? 'Contando registros' : 'Validando dados'} (${table})`, Math.floor(completed * 100 / total));
   }
   const stocks = await client.query(
     `SELECT "branchId","palletTypeId",location,quantity FROM "${schema}".pallet_stock_locations ORDER BY "branchId","palletTypeId",location`,
