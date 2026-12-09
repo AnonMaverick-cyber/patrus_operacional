@@ -34,15 +34,18 @@ async function startTunnel(host, port) {
   });
   children.push(child);
   const lines = createInterface({ input: child.stderr });
+  const errors = [];
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Cloudflare não forneceu o endereço em 60 segundos.')), 60000);
     child.once('error', error => { clearTimeout(timer); reject(error); });
     child.once('exit', code => {
       clearTimeout(timer);
       if (!stopping) console.error('Túnel Cloudflare encerrado (código ' + code + ').');
-      reject(new Error('Falha ao abrir o túnel Cloudflare.'));
+      reject(new Error(`Falha ao abrir o túnel Cloudflare.${errors.length ? ` ${errors.join(' | ')}` : ''}`));
     });
     lines.on('line', line => {
+      errors.push(line);
+      if (errors.length > 8) errors.shift();
       const match = line.match(/(?:^|\s)(https:\/\/[a-z0-9-]+\.trycloudflare\.com)(?=\s|$)/);
       if (match) { clearTimeout(timer); resolve(match[1]); }
       else if (/\bERR\b/.test(line)) console.error(line);
@@ -110,7 +113,7 @@ async function shutdown(){
   if(stopping)return;
   stopping=true;
   await stop();
-  process.exit(0);
+  process.exitCode = 0;
 }
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,shutdown);
 process.on('message',message=>{if(message==='stop')void shutdown();});
@@ -183,9 +186,13 @@ async function start() {
   if (!users.rows[0].populated || process.argv.includes('--admin'))
     await finish(launch(['apps/api/dist/admin.js']));
   if (process.env.CLOUDFLARE_QUICK_TUNNEL === 'true') {
-    const publicOrigin = await startTunnel(host, port);
-    allowedOrigins.push(publicOrigin);
-    console.log('Endereço público desta execução: ' + publicOrigin);
+    try {
+      const publicOrigin = await startTunnel(host, port);
+      allowedOrigins.push(publicOrigin);
+      console.log('Endereço público desta execução: ' + publicOrigin);
+    } catch (error) {
+      console.error(`Túnel indisponível; o portal continuará acessível localmente. ${error.message}`);
+    }
   }
   const env = {
     ...process.env,
