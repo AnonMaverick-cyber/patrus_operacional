@@ -104,10 +104,24 @@
 .ops-fleet-filters { display: flex; flex: 0 1 auto; gap: 6px; }
 .ops-fleet-filters > button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 7px; font-size: 11px; cursor: pointer; }
 .ops-fleet-filters button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--border); }
-.ops-filter-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
-.ops-extra-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 0 16px 12px; }
-.ops-extra-filters label { display: grid; gap: 5px; font-size: 12px; flex: 1 1 210px; }
-.ops-extra-filters select { width: 100%; min-height: 40px; font: inherit; }
+.ops-trip-status-filter {
+  display: flex;
+  flex: 0 1 245px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ops-trip-status-filter select {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-color: var(--control-border, var(--border));
+  font: inherit;
+  font-weight: 400;
+}
 .ops-ledger-wrap { overflow-x: auto; max-width: 100%; margin: 0 12px; border-radius: 6px; }
 .ops-dashboard .ops-ledger { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: auto; font-size: 12px; color: var(--text); }
 .ops-dashboard .ops-ledger :is(th,td) { border: 0; border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: middle; white-space: normal; line-height: 1.35; font-variant-numeric: tabular-nums; }
@@ -304,7 +318,8 @@
   .ops-search > button { min-width: 44px; min-height: 44px; }
   .ops-fleet-filters { flex: 1; flex-wrap: wrap; }
   .ops-fleet-filters > button { flex: 1; min-height: 44px; font-size: 12px; padding-inline: 7px; }
-  .ops-extra-filters select { min-height: 44px; font-size: 16px; }
+  .ops-trip-status-filter { flex-basis: 100%; }
+  .ops-trip-status-filter select { min-height: 44px; font-size: 16px; }
   .ops-pagination { font-size: 12px; }
   .ops-pagination button { width: 44px; height: 44px; }
   .ops-tracked-route > strong { font-size: 14px; }
@@ -337,7 +352,7 @@
   .ops-bar-track > i { transform-origin: left; animation: ops-bar-in .65s cubic-bezier(.2,.7,.2,1) both; transition: width .6s cubic-bezier(.2,.7,.2,1); }
   .ops-revealed .ops-deadline-track > i { animation: ops-column-in .65s cubic-bezier(.2,.7,.2,1) var(--bar-delay,0ms) both; transition: height .6s ease-out; }
   .ops-stage-bar > span { animation: ops-bar-in .65s ease-out both; transform-origin: left; transition: flex-grow .5s; }
-  .ops-trip-details, .ops-tracked-fields, .ops-extra-filters, .ops-deadline-values[open] ul { animation: ops-enter .2s ease-out; }
+  .ops-trip-details, .ops-tracked-fields, .ops-deadline-values[open] ul { animation: ops-enter .2s ease-out; }
   .ops-metric, .ops-priority-list a, .ops-tracked-trip, .ops-row-toggle, .ops-fleet-filters button { transition: background-color .18s,border-color .18s,box-shadow .18s; }
   .ops-metric-icon, .ops-metric-arrow, .ops-details-button svg, .ops-tracked-chevron, .ops-row-toggle svg { transition: transform .2s,opacity .2s; }
   .ops-metric:hover .ops-metric-icon { transform: translateY(-2px); }
@@ -383,7 +398,7 @@
 }
 @media (max-width: 380px) {
   .ops-status-overview { grid-template-columns: minmax(0,1fr); gap: 10px; }
-  .ops-fleet-filters, .ops-mobile-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ops-mobile-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ops-donut-segment { animation: ops-ring-fill .7s cubic-bezier(.2,.7,.2,1) var(--slice-delay,0ms) both; }
@@ -440,9 +455,6 @@
 }
 
 .ops-trip-count { margin: 0 12px 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ops-trips > .ops-extra-filters { align-items: center; justify-content: space-between; }
-.ops-trips > .ops-extra-filters > span { color: var(--muted); font-size: 12px; }
-.ops-trips > .ops-extra-filters label { max-width: 28rem; }
 .ops-dashboard .ops-metric { flex-direction: column; justify-content: center; align-items: center; gap: 5px; text-align: center; background: linear-gradient(160deg,var(--metric-soft),var(--surface) 70%); }
 .ops-metric-copy { justify-items: center; }
 .ops-metric-copy > span { min-height: 0; }
@@ -673,7 +685,7 @@
 .ops-trips .ops-ledger tbody th > small { margin-top: 1px; }
 .ops-trips .ops-mobile-trip { gap: 6px; padding: 10px 12px; }
 .ops-trips .ops-mobile-trips { gap: 8px; }
-.ops-trips .ops-fleet-tools, .ops-trips > .ops-extra-filters { padding-bottom: 10px; }
+.ops-trips .ops-fleet-tools { padding-bottom: 10px; }
 .ops-trips .ops-ledger tfoot, .ops-mobile-sum { background: var(--soft); font-weight: 700; border-top: 2px solid var(--border); }
 .ops-mobile-sum { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 12px 0; padding: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ops-mobile-sum strong { flex-basis: 100%; }
@@ -748,7 +760,7 @@
 .ops-dashboard :is(.ops-heading p,.ops-source-note,.ops-tracking-count,.ops-tracked-meta,.ops-trip-count,.ops-tracked-fields dt) {
   color: var(--ops-secondary-ink); font-size: var(--ops-caption); line-height: 1.45;
 }
-.ops-dashboard :is(.ops-freshness,.ops-secondary-totals a,.ops-extra-filters label,.ops-segment button,.ops-fleet-filters button,.ops-panel-footer,.ops-deadline-values summary) {
+.ops-dashboard :is(.ops-freshness,.ops-secondary-totals a,.ops-segment button,.ops-fleet-filters button,.ops-panel-footer,.ops-deadline-values summary) {
   font-size: var(--ops-caption); font-weight: 650;
 }
 .ops-dashboard .benner-summary a:last-child {
@@ -819,8 +831,7 @@
 .ops-priority-list .priority-trip-card { border-inline-start: 4px solid var(--priority-edge); }
 .priority-deadlines { grid-column: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--ops-caption); }
 .priority-deadlines b { font-variant-numeric: tabular-nums; }
-.ops-dashboard .ops-panel-title > :is(a, .ops-text-button),
-.ops-dashboard .ops-extra-filters > span { font-size: var(--ops-caption); }
+.ops-dashboard .ops-panel-title > :is(a, .ops-text-button) { font-size: var(--ops-caption); }
 @media (max-width: 720px) {
   .ops-dashboard .ops-mobile-dates > div > span,
   .ops-dashboard .ops-mobile-dates small,
@@ -892,6 +903,7 @@
   .ops-dashboard .ops-trips .ops-search { gap: 6px; }
   .ops-dashboard .ops-trips .ops-search input { min-height: 30px; padding-block: 3px; }
   .ops-dashboard .ops-trips .ops-search > button { min-width: 30px; min-height: 30px; }
+  .ops-dashboard .ops-trips .ops-trip-status-filter select { min-height: 30px; padding-block: 3px; }
   .ops-dashboard .ops-trips .ops-fleet-filters { gap: 4px; }
   .ops-dashboard .ops-trips .ops-fleet-filters > button { min-height: 30px; padding: 4px 7px; }
   .ops-dashboard .ops-trips .ops-trip-count { margin: 0 10px 4px; font-size: 11px; }
@@ -944,4 +956,44 @@
 .ops-plates > span[data-unloading="true"] {
   border-color: var(--success);
   background: var(--success-soft);
+}
+
+.ops-dashboard .ops-trips .ops-ledger tfoot tr {
+  border-top: 2px solid var(--accent-text);
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot .ops-total-label {
+  padding: 7px 12px;
+  border-inline-start: 4px solid var(--accent-text);
+  background: color-mix(in srgb, var(--accent-text) 12%, var(--surface));
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot .ops-total-day {
+  background: color-mix(in srgb, var(--info) 16%, var(--surface));
+  color: var(--info);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot .ops-total-day.is-tomorrow {
+  background: color-mix(in srgb, var(--accent-text) 15%, var(--surface));
+  color: var(--accent-text);
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot .ops-total-period {
+  background: color-mix(in srgb, var(--success) 18%, var(--surface));
+  color: var(--success);
+  font-size: 14px;
+  font-weight: 850;
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot .ops-total-trip {
+  background: var(--text);
+  color: var(--surface);
+  font-size: 15px;
+  font-weight: 850;
+}
+.ops-dashboard .ops-trips .ops-ledger tfoot :is(.ops-total-period, .ops-total-trip) {
+  border-inline-start: 2px solid var(--surface);
+  text-align: center;
 }

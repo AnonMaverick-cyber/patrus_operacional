@@ -345,6 +345,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await expect(status.locator('.benner-share').first()).toContainText('Distribuído');
   await expect(page.getByRole('img',{name:/Viagens por etapa/})).toBeVisible();
   const board=page.getByRole('region',{name:'Viagens da operação'});
+  const situation=board.getByRole('combobox',{name:'Situação',exact:true});
   fs.mkdirSync('.local/responsive',{recursive:true});
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
@@ -364,10 +365,10 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
         expect(count.y).toBeLessThan(text.y+text.height);
       }
     }else{
-      await expect(board.getByText('Aguardando descarregamento',{exact:true})).toHaveCount(1);
+      await expect(board.locator('.ops-trip-state')).toHaveText('Aguardando descarregamento');
       const searchArea=(await search.locator('..').boundingBox())!;
-      const filters=(await board.getByRole('button',{name:'Filtros',exact:true}).boundingBox())!;
-      expect(filters.x+filters.width).toBeLessThanOrEqual(searchArea.x+searchArea.width+1);
+      const situationBox=(await situation.boundingBox())!;
+      expect(situationBox.x+situationBox.width).toBeLessThanOrEqual(searchArea.x+searchArea.width+1);
       if(width===320){
         const columns=await board.locator('.ops-mobile-dates > div').evaluateAll(cells=>new Set(cells.map(cell=>cell.getBoundingClientRect().x)).size);
         expect(columns).toBe(2);
@@ -379,8 +380,12 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
     await expect(search).toHaveValue('');
     await expect(board.getByRole('button',{name:/Críticas/})).toHaveAttribute('aria-pressed','true');
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
-    await board.getByRole('button',{name:/Todas/}).click();
+    await situation.selectOption('transfer');
+    await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
+    await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
+    await situation.selectOption('all');
+    await expect(board.getByRole('status')).toHaveText('2 de 2 viagens');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
     await page.screenshot({path:'.local/responsive/dashboard-redesign-validation-'+width+'.png',fullPage:true});
@@ -388,14 +393,13 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   const priorities=(await page.getByRole('region',{name:'Prioridades de hoje'}).boundingBox())!;
   const trips=(await page.locator('.ops-trips').boundingBox())!;
   expect(priorities.y).toBeGreaterThanOrEqual(trips.y+trips.height);
-  await board.getByRole('button',{name:'Filtros',exact:true}).click();
-  await board.getByLabel('Filtrar etapa da viagem').selectOption('transfer');
+  await situation.selectOption('transfer');
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
   await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
   const search=board.getByRole('searchbox',{name:'Buscar viagem'});
   await search.fill('ghi 7j89');
   await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
-  await board.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await situation.selectOption('all');
   await expect(search).toHaveValue('ghi 7j89');
   await search.fill('INEXISTENTE');
   await expect(board.getByText('Nenhuma viagem corresponde à busca e aos filtros.')).toBeVisible();
@@ -442,15 +446,13 @@ test('dashboard mantém os filtros por etapa e as cores dos blocos sem os resumo
    await expect(headers.nth(index)).toHaveCSS('background-color',background);
  }
  await page.setViewportSize({width:320,height:780});
- const filters=board.getByRole('button',{name:/^Filtros/});
- const stage=board.getByLabel('Filtrar etapa da viagem');
- await filters.click();
- await stage.selectOption('distribution');
+ const situation=board.getByRole('combobox',{name:'Situação',exact:true});
+ await situation.selectOption('distribution');
  await expect(headers).toHaveCount(1);
  await expect(headers.first()).toContainText('Aguardando início da transferência');
  await expect(list.getByRole('button',{name:/Ver 25 documentos da viagem.*950 volumes/})).toBeVisible();
- await page.getByLabel('Status do prazo original').selectOption('today');
- await expect(headers).toHaveCount(1);
+ await expect(page.getByLabel('Status do prazo original')).toHaveCount(0);
+ await expect(page.getByText('Base Benner · Última importação',{exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  const [request]=await Promise.all([
    page.waitForRequest(req=>new URL(req.url()).searchParams.get('status')==='Distribuído'),
@@ -459,7 +461,7 @@ test('dashboard mantém os filtros por etapa e as cores dos blocos sem os resumo
  const params=new URL(request.url()).searchParams;
  expect(params.get('dueDate')).toBe(day);
  expect(Object.fromEntries(new URLSearchParams(params.get('tripQuery')!))).toMatchObject({
-   trip:'DIST-FEC',statuses:'distribution',distributedOrigin:'FEC',includeDistributed:'true',reportDeadline:'today',
+   trip:'DIST-FEC',statuses:'distribution',distributedOrigin:'FEC',includeDistributed:'true',importScope:'latest',
  });
  await page.getByRole('dialog',{name:'Documentos em aberto'}).getByRole('button',{name:'Fechar janela'}).click();
  await board.getByRole('button',{name:/^Todas/}).click();
@@ -821,11 +823,6 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
  const blocks=board.getByRole('list',{name:'Blocos de viagens'});
  await expect(blocks.getByRole('listitem')).toHaveCount(19);
- const deadline=panel.getByLabel('Status do prazo original');
- await deadline.selectOption('today');
- await expect(blocks.getByRole('listitem')).toHaveCount(19);
- await deadline.selectOption('');
- await expect(blocks.getByRole('listitem')).toHaveCount(19);
  const firstBlock=blocks.getByRole('listitem').first();
  await expect(firstBlock).toHaveCSS('animation-name','none');
  await expect(firstBlock.getByRole('link',{name:'2026/479400-11',exact:true})).toHaveAttribute('href',/viagens\/2026%2F479400-11$/);
@@ -927,7 +924,7 @@ test('importação do Resumo de Entregas confirma a publicação da planilha',as
  const identifier='AVISO-'+stamp;
  const cells=Array(65).fill('');
  Object.assign(cells,{2:'Feira de Santana - FEC',4:identifier,5:'01',6:'RPS',20:'Salvador - SSA',
-   29:'Em Transferência',30:'Feira de Santana - FEC',34:7,53:identifier,57:'FEC - SSA'});
+   29:'Em Transferência',30:'Feira de Santana - FEC',34:7,53:'VIAGEM-'+identifier,57:'FEC - SSA'});
  const csv=[logisticsHeaders,cells].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(';')).join('\r\n');
  await page.goto('/operacional/importacoes');
  await page.getByLabel('Selecione a planilha').setInputFiles({
@@ -976,7 +973,10 @@ test('importação avisa após publicar e recarregar os dados em outra tela',asy
    name:'consulta.csv',mimeType:'text/csv',buffer:Buffer.from('Documento,Volumes\n123,4'),
  });
  await expect(page.getByRole('button',{name:/Ver detalhes da importação/})).toContainText('Validando arquivo');
- await page.locator('.ops-heading').getByRole('link',{name:'Abrir torre'}).click();
+ await Promise.all([
+   page.waitForResponse(response=>new URL(response.url()).pathname==='/api/ssa/trips'&&response.ok()),
+   page.locator('.ops-heading').getByRole('link',{name:'Abrir torre'}).click(),
+ ]);
  await expect(page).toHaveURL(/\/operacional\/torre/);
  let releaseRefresh!: () => void;
  let refreshRequested = false;
