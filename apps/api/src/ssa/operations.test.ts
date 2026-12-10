@@ -11,7 +11,7 @@ process.env.DATABASE_URL=url.toString();
 const {db,transaction}=await import('../db');
 const {publishPositions,trackingView}=await import('../tracking');
 const {changeDock,unloading,yard}=await import('./yard');
-const {appointments,saveAppointment,treatments,treat,overridePriority}=await import('./care');
+const {appointmentHistory,appointments,saveAppointment,treatments,treat,overridePriority}=await import('./care');
 const {positions,tracking,matchTracking,manualMatch}=await import('./tracking-service');
 const {SsaOperationsController}=await import('./operations-controller');
 let actor:any,ids:string[]=[];
@@ -92,6 +92,12 @@ describe('Agendamentos, responsabilidade e prioridade',()=>{
    const {rows}=await appointments(actor) as any;
    expect(rows).toHaveLength(1);expect(rows[0].documents).toHaveLength(2);
    expect(rows[0].confirmed_at).toBeTruthy();
+   const later={windowEnd:'2026-11-24T10:00:00-03:00'};
+   await expect(saveAppointment(actor,later,id)).rejects.toThrow('motivo');
+   await saveAppointment(actor,{...later,rescheduleReason:'Cliente estendeu a janela'},id);
+   expect((await appointmentHistory(actor,id)).rows).toEqual(expect.arrayContaining([
+     expect.objectContaining({previous_end:'2026-11-24T12:00:00.000Z',window_end:'2026-11-24T13:00:00.000Z',reason:'Cliente estendeu a janela'}),
+   ]));
    await saveAppointment(actor,{status:'reschedule'},id);await saveAppointment(actor,{status:'cancelled'},id);
    expect((await appointments(actor) as any).rows[0].status).toBe('cancelled');
    await treat(actor,{documents,status:'analysis',note:'Priorizar no turno atual'});

@@ -33,6 +33,8 @@ export async function appointments(a:Actor,query:any={}){
   const pageSize=parse(z.coerce.number().int().min(1).max(100),query.pageSize||100);
   const status=query.status?parse(fields.shape.status,query.status):null;
   const documentId=query.documentId?parse(z.uuid(),query.documentId):null;
+  const recipient = parse(z.string().trim().max(150),query.recipient ?? '');
+  const unit = parse(z.string().trim().max(150),query.unit ?? '');
   const riskOnly=query.riskOnly==='true',today=bahiaDay(),calendar=query.calendar==='true';
   if (calendar) ensure(from && to && !riskOnly && +to - +from <= 31 * 86400000,
     'Informe um intervalo de até 31 dias para o calendário.');
@@ -41,7 +43,11 @@ export async function appointments(a:Actor,query:any={}){
     AND (${to}::timestamptz IS NULL OR p.window_start<${to})
     AND (${status}::text IS NULL OR p.status=${status})
     AND (${!riskOnly} OR p.status='confirmed')
-    AND EXISTS(SELECT 1 FROM ssa_appointment_documents joined WHERE joined.appointment_id=p.id AND (${documentId}::uuid IS NULL OR joined.document_id=${documentId}::uuid))`;
+    AND EXISTS(SELECT 1 FROM ssa_appointment_documents joined
+      JOIN logistics_documents doc ON doc.id=joined.document_id AND doc.branch_id=p.branch_id
+      WHERE joined.appointment_id=p.id AND (${documentId}::uuid IS NULL OR joined.document_id=${documentId}::uuid)
+      AND (${recipient}='' OR strpos(lower(doc.data->>'N'),lower(${recipient}))>0)
+      AND (${unit}='' OR strpos(lower(doc.data->>'AE'),lower(${unit}))>0))`;
   const [summary]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int total,
     count(*) FILTER(WHERE p.status IN ('identified','needed'))::int needed,
     count(*) FILTER(WHERE p.status IN ('requested','pending'))::int pending,
@@ -90,7 +96,8 @@ export async function appointments(a:Actor,query:any={}){
   return {rows,page,pageSize,total,summary:{...summary,risk:riskOnly?total:null},riskPopulation:riskOnly?'Janelas confirmadas com previsão operacional suficiente e risco calculado.':null};
 }
 export async function saveAppointment(a:Actor,input:unknown,id?:string,keyInput?:string){
-  const p=parse(fields.partial().extend({documents:docIds.optional(), version:z.number().int().positive().optional()}),input);
+  const p=parse(fields.partial().extend({documents:docIds.optional(), version:z.number().int().positive().optional(),
+    rescheduleReason:noteField.optional()}),input);
   if(id)parse(z.uuid(),id);
   const key=keyInput?parse(z.uuid(),keyInput):null;
   return transaction(async tx=>{
@@ -108,6 +115,9 @@ export async function saveAppointment(a:Actor,input:unknown,id?:string,keyInput?
     const begin=p.windowStart===undefined?saved.window_start||null:p.windowStart, end=p.windowEnd===undefined?saved.window_end||null:p.windowEnd;
     ensure(!end||(begin&&+end>=+begin),'Janela de agendamento inválida.');
     ensure(status!=='confirmed'||(begin&&end),'Para confirmar, informe o início e o fim da janela.');
+    const rescheduled = Boolean(id && saved.window_start &&
+      (Number(saved.window_start)!==Number(begin) || Number(saved.window_end)!==Number(end)));
+    if(rescheduled) ensure(p.rescheduleReason?.trim(),'Informe o motivo da mudança da janela.');
     const protocol=p.protocol??saved.protocol??'',note=p.note??saved.note??'',details=JSON.stringify({...saved.details,...p.details});
     const confirmed=status==='confirmed'?(saved.status==='confirmed' && +saved.window_start===+begin && +saved.window_end===+end?saved.confirmed_at:new Date()):null;
     let appointmentId=id;
@@ -124,9 +134,23 @@ export async function saveAppointment(a:Actor,input:unknown,id?:string,keyInput?
       await tx.$executeRaw`DELETE FROM ssa_appointment_documents WHERE appointment_id=${appointmentId}::uuid`;
       await tx.$executeRaw`INSERT INTO ssa_appointment_documents(appointment_id,document_id) SELECT ${appointmentId}::uuid,id FROM logistics_documents WHERE branch_id=${a.branchId}::uuid AND id::text IN (${Prisma.join(p.documents)})`;
     }
-    await recordEvent(tx,a,id?'appointment_changed':'appointment_created',{id:appointmentId,status,windowStart:begin,windowEnd:end,command:JSON.stringify([id||null,p])},null,key);
+    await recordEvent(tx,a,id?'appointment_changed':'appointment_created',{id:appointmentId,status,windowStart:begin,windowEnd:end,
+      ...(rescheduled ? {previousStart:saved.window_start,previousEnd:saved.window_end,reason:p.rescheduleReason} : {}),
+      command:JSON.stringify([id||null,p])},null,key);
     return {id:appointmentId};
   });
+}
+export async function appointmentHistory(actor:Actor,id:string) {
+  parse(z.uuid(),id);
+  return {rows:await db.$queryRaw`SELECT e.seq::text AS id, e.created_at, u.name AS author,
+    e.detail->>'status' AS status, e.detail->>'previousStart' AS previous_start,
+    e.detail->>'previousEnd' AS previous_end, e.detail->>'windowStart' AS window_start,
+    e.detail->>'windowEnd' AS window_end,
+    CASE WHEN ${actor.role}<>'VIEWER' THEN e.detail->>'reason' END AS reason
+    FROM ssa_events e JOIN users u ON u.id=e.user_id
+    WHERE e.branch_id=${actor.branchId}::uuid AND e.detail->>'id'=${id}
+      AND e.kind IN ('appointment_created','appointment_changed')
+    ORDER BY e.seq DESC LIMIT 100`};
 }
 export async function treatments(a:Actor,id?:string){
   if(id)parse(z.uuid(),id);

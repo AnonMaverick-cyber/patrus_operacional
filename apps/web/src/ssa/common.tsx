@@ -24,7 +24,7 @@ export function useLive(enabled=true){
       operations:/^(dashboard|trips|yard|documents|tracking|appointments|appointment-suggestions|treatments|occurrences|evidence|productivity|distribution|customers)([/?]|$)/,
       tracking:/^(tracking|integrations|dashboard|trips|appointments)([/?]|$)/,
       imports:/^(imports|integrations)([/?]|$)/,
-      publication:/^(dashboard|trips|transfers|documents|yard|tracking|appointments|appointment-suggestions|occurrences|history|warehouse|distribution|customers|integrations|imports)([/?]|$)/,
+      publication:/^(scheduling-queue|scheduling-rules|scheduling-imports|dashboard|trips|transfers|documents|yard|tracking|appointments|appointment-suggestions|occurrences|history|warehouse|distribution|customers|integrations|imports)([/?]|$)/,
     };
     const update=(event:MessageEvent)=>{
      setDegraded(false);

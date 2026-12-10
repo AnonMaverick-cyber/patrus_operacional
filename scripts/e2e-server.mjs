@@ -50,7 +50,7 @@ fs.writeFileSync(accountFile, JSON.stringify({ username: 'e2e.local', password }
 await db.$disconnect();
 // Serve a stable build while other workspace sessions may rebuild dist.
 const webSnapshot = path.join(process.env.PATRUS_TEST_ROOT, 'web');
-fs.cpSync(path.resolve('apps/web/dist'), webSnapshot, { recursive: true });
+fs.cpSync(path.resolve(process.env.E2E_WEB_DIST_PATH || 'apps/web/dist'), webSnapshot, { recursive: true });
 const env = {
   ...process.env,
   APP_ENV: 'e2e',

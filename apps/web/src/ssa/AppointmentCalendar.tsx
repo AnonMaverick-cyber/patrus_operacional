@@ -22,6 +22,19 @@ function interval(day:string,mode:string){
 }
 const timeOf=(value?:string)=>value?new Date(value).toLocaleTimeString('pt-BR',{timeZone:'America/Bahia',hour:'2-digit',minute:'2-digit'}):'Sem horário';
 
+function WindowHistory({id}:{id:string}) {
+  const [open,setOpen]=useState(false);
+  const history=useRead('appointments/'+id+'/history',open);
+  return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>Histórico do agendamento</summary>
+    {open&&<Result q={history}>{data=>data.rows.length?<ol>{data.rows.map((event:Row)=><li key={event.id}>
+      <strong>{statuses[event.status]||event.status}</strong> · {stamp(event.created_at)} · {event.author}
+      {event.previous_start&&<div>Janela anterior: {stamp(event.previous_start)} – {stamp(event.previous_end)}</div>}
+      {event.window_start&&<div>Janela registrada: {stamp(event.window_start)} – {stamp(event.window_end)}</div>}
+      {event.reason&&<div>Motivo: {event.reason}</div>}
+    </li>)}</ol>:<p>Nenhuma alteração registrada.</p>}</Result>}
+  </details>;
+}
+
 export function AppointmentCalendar(){
   const compact=useMediaQuery('(max-width: 720px)');
   const {user}=usePortal(),{params,set,page}=useFilters();
@@ -55,6 +68,7 @@ export function AppointmentCalendar(){
     {row.details?.address&&<small>{row.details.address}</small>}
     <p className={'appointment-risk '+(row.risk===true?'warning':'')} title={row.riskReason}>{row.risk===true?'Em risco':row.risk===false?'Viável nas premissas atuais':'Risco não determinado'}</p>
     <details><summary>Premissas e localização da carga</summary><p>{row.riskReason}</p>{row.estimatedReady&&<p>Disponibilidade estimada: {stamp(row.estimatedReady)}</p>}<p>{(row.branches||[]).join(' · ')}</p><p>{(row.statuses||[]).join(' · ')}</p><p>{row.document_numbers.join(' · ')}</p></details>
+    <WindowHistory id={row.id}/>
     <div className="ssa-actions">{writable&&<Button variant="ghost" onClick={()=>setEditing(row)}>Atualizar agendamento</Button>}{row.documents.length===1&&<Link to={root+'documentos/'+row.documents[0]}>Documento</Link>}</div>
   </article>;}
   return <><Head title="Central de agendamentos" sub="Janelas confirmadas, solicitações e riscos com origem e premissas explícitas.">{writable&&<Button onClick={()=>setEditing({documents:params.get('documentId')?[params.get('documentId')]:[]})}><Plus size={16}/>Novo agendamento</Button>}</Head>
@@ -62,7 +76,20 @@ export function AppointmentCalendar(){
       {!['list','risk'].includes(mode)&&<><Button variant="ghost" aria-label="Período anterior" onClick={()=>move(-1)}><ChevronLeft size={18}/></Button><Field label="Data de referência"><input type="date" value={date} onChange={e=>{if(validDay(e.target.value))set('day',e.target.value);}}/></Field><Button variant="ghost" aria-label="Próximo período" onClick={()=>move(1)}><ChevronRight size={18}/></Button></>}
       {['list','risk'].includes(mode)&&<p role="status">Consulta de todos os períodos, incluindo agendamentos sem janela definida.</p>}
       <Field label="Situação do agendamento"><select value={params.get('status')||''} onChange={e=>set('status',e.target.value)}><option value="">Todas</option>{Object.entries(statuses).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field><Link to={root+'documentos?filter=scheduling'}>Documentos que precisam de conferência do agendamento</Link>
-    </div></section>
+    </div>
+    <form className="ssa-toolbar" key={JSON.stringify([params.get('recipient'),params.get('unit')])} onSubmit={event=>{
+      event.preventDefault();
+      const fields=new FormData(event.currentTarget),next=new URLSearchParams(params);
+      for(const key of ['recipient','unit']){
+        const value=String(fields.get(key)||'').trim();
+        if(value)next.set(key,value);else next.delete(key);
+      }
+      next.delete('page');setParams(next,{replace:true});
+    }}>
+      <Field label="Destinatário"><input name="recipient" maxLength={150} defaultValue={params.get('recipient')||''}/></Field>
+      <Field label="Filial atual"><input name="unit" maxLength={150} defaultValue={params.get('unit')||''}/></Field>
+      <Button variant="secondary" type="submit">Filtrar agendamentos</Button>
+    </form></section>
     <Result q={q}>{d=>{
       const days=Array.from({length:Math.round((Date.parse(range.end)-Date.parse(range.start))/86400000)},(_,index)=>shiftDay(range.start,index));
       const offset=(new Date(range.start+'T12:00:00Z').getUTCDay()+6)%7;

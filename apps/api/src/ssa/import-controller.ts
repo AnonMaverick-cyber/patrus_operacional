@@ -40,7 +40,7 @@ import {
   uploadDirectory,
 } from './import-service';
 
-const upload = FileInterceptor('file', {
+export const importUpload = FileInterceptor('file', {
   storage: diskStorage({
     destination: (_req, _file, cb) =>
       mkdir(uploadDirectory, { recursive: true, mode: 0o700 }, (e) => cb(e, uploadDirectory)),
@@ -154,7 +154,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
     const page=parse(z.coerce.number().int().min(1).max(1000000),req.query.page||1);
     return await readUnshipped(towerAccess(req),String(req.query.q||'').slice(0,150),page,String(req.query.rule||'').slice(0,12),req.query) ?? {id:null};
   }
-  @Post('unshipped/preview') @UseGuards(ImportUploadGuard) @UseInterceptors(upload)
+  @Post('unshipped/preview') @UseGuards(ImportUploadGuard) @UseInterceptors(importUpload)
   async unshippedPreview(@Req() req:any,@UploadedFile() file:Express.Multer.File){
     ensure(file,'Selecione o XLSX de Não Embarcados.');
     try{
@@ -176,7 +176,7 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   }
   @Post('customers')
   @UseGuards(ImportUploadGuard)
-  @UseInterceptors(upload)
+  @UseInterceptors(importUpload)
   async customers(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any){
     towerAccess(req,'import');
     ensure(file,'Selecione a planilha de lojas.');
@@ -206,13 +206,13 @@ export class SsaImportController implements OnModuleInit, OnModuleDestroy {
   }
   @Post('preview')
   @UseGuards(ImportUploadGuard)
-  @UseInterceptors(upload)
+  @UseInterceptors(importUpload)
   async preview(@Req() req: any, @UploadedFile() file: Express.Multer.File, @Body() body: any) {
     return this.receive(req,file,body,false);
   }
   @Post('upload')
   @UseGuards(ImportUploadGuard)
-  @UseInterceptors(upload)
+  @UseInterceptors(importUpload)
   async importAndUpdate(@Req() req:any,@UploadedFile() file:Express.Multer.File,@Body() body:any) {
     return this.receive(req,file,body,true);
   }

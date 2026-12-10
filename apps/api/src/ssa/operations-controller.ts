@@ -3,7 +3,7 @@ import { Response } from 'express';
 import { db } from '../db';
 import { can } from '../access';
 import { towerAccess } from './security';
-import { appointments,assignees,overridePriority,saveAppointment,treat,treatments } from './care';
+import { appointmentHistory,appointments,assignees,overridePriority,saveAppointment,treat,treatments } from './care';
 import { manualMatch,positions,towerSync,tracking } from './tracking-service';
 import {appointmentSuggestions} from './appointment-suggestions';
 
@@ -72,6 +72,7 @@ function subscribe(branch: string, listener: CursorListener) {
 @Controller('ssa')
 export class SsaOperationsController {
   @Get('appointments') calendar(@Req() r:any,@Query() q:any){return appointments(towerAccess(r),q);}
+  @Get('appointments/:id/history') history(@Req() r:any,@Param('id') id:string){return appointmentHistory(towerAccess(r),id);}
   @Get('appointment-suggestions') suggestions(@Req() r:any,@Query() q:any){return appointmentSuggestions(permitted(r,'schedule',schedulers).branchId,q);}
   @Post('appointments') add(@Req() r:any,@Body() p:unknown,@Headers('idempotency-key') key:string){return saveAppointment(permitted(r,'schedule',schedulers),p,undefined,key);}
   @Patch('appointments/:id') update(@Req() r:any,@Param('id') id:string,@Body() p:unknown,@Headers('idempotency-key') key:string){return saveAppointment(permitted(r,'schedule',schedulers),p,id,key);}

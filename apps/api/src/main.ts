@@ -22,6 +22,12 @@ import { TowerController } from './ssa/controller';
 import { AuditController } from './ssa/audit-controller';
 import { SsaImportController } from './ssa/import-controller';
 import { SsaOperationsController } from './ssa/operations-controller';
+import { SchedulingClientsController } from './ssa/scheduling-clients-controller';
+import { SchedulingWorkController } from './ssa/scheduling-work-controller';
+import { SchedulingQueueController } from './ssa/scheduling-queue-controller';
+import { SchedulingImportsController } from './ssa/scheduling-imports-controller';
+import { SchedulingRulesController } from './ssa/scheduling-rules-controller';
+import { SchedulingAuditController } from './ssa/scheduling-audit';
 import { WorkspacesController } from './ssa/workspaces-controller';
 import { NotificationsCenterController } from './notifications-controller';
 import {EvidenceController} from './ssa/attachments';
@@ -75,6 +81,12 @@ class Errors implements ExceptionFilter {
     AuditController,
     SsaImportController,
     SsaOperationsController,
+    SchedulingClientsController,
+    SchedulingWorkController,
+    SchedulingQueueController,
+    SchedulingImportsController,
+    SchedulingRulesController,
+    SchedulingAuditController,
     WorkspacesController,
     NotificationsCenterController,
     EvidenceController,
