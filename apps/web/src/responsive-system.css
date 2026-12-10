@@ -9,14 +9,9 @@
 html,
 body,
 #root {
-  min-width: 320px;
+  min-width: 0;
   min-height: 100%;
   max-width: 100%;
-}
-
-html,
-body {
-  overflow-x: clip;
 }
 
 .app,
@@ -150,9 +145,26 @@ main {
 }
 
 .modal-body {
+  min-height: 0;
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.modal-head > :first-child,
+.app-footer > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-head > button,
+.app-footer i {
+  flex: none;
+}
+
+.app-footer {
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .login-panel,
@@ -431,6 +443,12 @@ main {
 }
 
 @media (max-width: 360px) {
+  .panel > .button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .tower-workspace .tower-indicators,
   .tower-workspace .tower-metrics {
     grid-template-columns: minmax(0, 1fr);

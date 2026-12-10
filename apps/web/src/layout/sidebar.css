@@ -64,12 +64,45 @@
 .app.collapsed #portal-sidebar .shell-navigation {padding-inline:4px;scrollbar-gutter:auto}
 .app.collapsed #portal-sidebar .shell-nav-heading>a {justify-content:center;padding:5px}
 @media(min-width:951px){
-  .app:not(.collapsed) #portal-sidebar {width:280px}
-  .app:not(.collapsed):has(#portal-sidebar) .app-main {margin-left:280px}
+  .app:not(.collapsed) { --rail-width: clamp(220px, 21vw, 280px); }
+  .app:not(.collapsed) #portal-sidebar {width:var(--rail-width)}
+  .app:not(.collapsed):has(#portal-sidebar) .app-main {margin-left:var(--rail-width)}
 }
 @media(max-width:950px){
+  .app, .app.collapsed { --sidebar: 0px; }
+  .app #portal-sidebar {
+    width: min(310px, calc(100% - 32px));
+    z-index: var(--layer-menu);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--time-nav) var(--ease-out), visibility 0s var(--time-nav);
+  }
+  .app #portal-sidebar.mobile-open {
+    transform: translateX(0);
+    visibility: visible;
+    box-shadow: var(--shadow-dialog);
+    transition-delay: 0s;
+  }
+  .app .shell-header .mobile-toggle { display: inline-flex; }
+  #portal-sidebar .sidebar-foot > button { display: none; }
   #portal-sidebar .shell-navigation :is(a,button) {min-height:44px}
   #portal-sidebar .shell-nav-toggle {min-width:44px}
+  .mobile-shade {
+    position: fixed;
+    display: block;
+    inset: 0;
+    z-index: var(--layer-menu-backdrop);
+    background: var(--scrim);
+    border: 0;
+  }
+  #portal-sidebar .shell-mobile-close {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    inset: 8px 8px auto auto;
+  }
+  .shell-mobile-branch { display: block; padding: 0 var(--space-4) var(--space-3); }
+  .shell-mobile-branch :is(.select-wrap, select) { width: 100%; min-width: 0; }
 }
 #portal-sidebar .shell-mobile-close {z-index:2;min-width:44px;min-height:44px}
 @media(max-width:720px){
@@ -79,12 +112,16 @@
 
 /* Portal toolbar */
 .app .header.shell-header {
+  container: portal-header / inline-size;
   background:#b60030;color:white;border-bottom:1px solid #920026;
   box-shadow:0 2px 8px #20202008;display:grid;
   grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'breadcrumb clock actions';
   align-items:center;gap:clamp(.45rem,1vw,1rem);padding:8px clamp(.65rem,1.5vw,1.6rem);
 }
 .app .shell-header .header-right {gap:.45rem;min-width:0}
+.app .shell-header .header-left { overflow: hidden; }
+.app .shell-header .header-left > button { flex: none; }
+.app .shell-header .shell-breadcrumb > a { flex: none; }
 .app .shell-header .header-right>.context-switcher {display:none}
 .app .shell-header .shell-breadcrumb {color:white}
 .app .shell-header .shell-breadcrumb a {color:white}
@@ -119,10 +156,13 @@
 #portal-sidebar .shell-navigation .shell-nav-toggle {display:grid;place-items:center;color:#9a1740}
 #portal-sidebar .shell-nav-toggle svg {box-sizing:content-box;padding:3px;border:1px solid #cdcdcd;border-radius:5px;background:white}
 #portal-sidebar .sidebar-foot>button {display:flex;align-items:center;justify-content:center;gap:.55rem;background:white;color:#981033;border-color:#c9c9c9;border-radius:8px;min-height:38px}
-@media(min-width:721px) and (max-width:1190px){
+@container portal-header (max-width: 850px) {
   .app .shell-header .shell-search-trigger {min-width:42px;width:42px;justify-content:center}
   .app .shell-header .shell-search-trigger :is(span,kbd) {display:none}
   .app .shell-header .profile-name {display:none}
+}
+@container portal-header (max-width: 580px) {
+  .app .shell-header .shell-breadcrumb > :is(a, span[aria-hidden]) { display: none; }
 }
 @media(max-width:720px){
   .app .header.shell-header {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'breadcrumb actions' 'clock clock';gap:4px;padding:5px 8px}
@@ -136,7 +176,11 @@
   .app .shell-header .shell-search-trigger,.app .shell-header :is(.header-right>.icon-button,.ops-shell-tools>summary,.profile-button,.mobile-toggle) {width:44px;min-width:44px;height:44px;min-height:44px;padding:0;justify-content:center}
   .app .shell-header .shell-search-trigger :is(span,kbd),.app .shell-header .profile-name,.app .shell-header .profile-button>svg {display:none}
   .app .shell-header .profile-button {display:grid;place-items:center}
-  .app .shell-header .ops-shell-tools>div {right:-48px}
+  .app .shell-header :is(.ops-shell-tools, .profile-wrap) { position: static; }
+  .app .shell-header :is(.ops-shell-tools > div, .profile-menu) {
+    inset: calc(100% + 4px) 8px auto auto;
+    max-inline-size: calc(100% - 16px);
+  }
 }
 @media(min-width:365px) and (max-width:720px){
   .app .shell-header .ops-mobile-brand {display:flex;align-items:center;justify-content:flex-start;flex:0 0 64px;width:64px;overflow:hidden}
@@ -202,3 +246,37 @@
 .app .shell-header :is(.header-right>.icon-button,.ops-shell-tools>summary) {background:transparent;border-color:transparent;color:white}
 .app .shell-header :is(.header-right>.icon-button,.ops-shell-tools>summary):is(:hover,:focus-visible) {background:#790020;color:white;outline-color:white}
 .app .shell-header .notification-bell i {background:white;outline-color:#b60030}
+
+.app .shell-header :is(.ops-shell-tools > div, .profile-menu) {
+  max-block-size: calc(100dvh - 6rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 319px) {
+  .app .shell-header .shell-clock { flex-wrap: wrap; white-space: normal; }
+  .app .shell-header .shell-clock-caption { flex-wrap: wrap; padding-inline-start: 4px; }
+  .app .shell-header .shell-search-trigger,
+  .app .shell-header :is(.header-right > .icon-button, .ops-shell-tools > summary, .profile-button, .mobile-toggle) {
+    width: 40px;
+    min-width: 40px;
+  }
+}
+
+@media (max-width: 270px) {
+  .app .header.shell-header {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'breadcrumb' 'actions' 'clock';
+  }
+  .app .shell-header .header-right { justify-content: flex-start; flex-wrap: wrap; }
+}
+
+@media (max-height: 420px) {
+  .app .header.shell-header { position: relative; }
+  html:has(.app) { scroll-padding-block-start: var(--space-3); }
+  .app #portal-sidebar { overflow-y: auto; }
+  .app #portal-sidebar .shell-navigation { flex: none; overflow: visible; }
+  .app .shell-header :is(.ops-shell-tools > div, .profile-menu) {
+    max-block-size: max(5rem, calc(100dvh - 6rem));
+  }
+}

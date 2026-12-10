@@ -331,7 +331,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     [sourcesOpen, setSourcesOpen] = useState(false),
     [closedGroups,setClosedGroups] = useState<string[]>(user.preferences?.navigationGroups||[]);
   const location = useLocation();
-  const compact=useMediaQuery('(max-width: 720px)');
+  const compact=useMediaQuery('(max-width: 950px)');
   const reducedMotion=useMediaQuery('(prefers-reduced-motion: reduce)');
   const systemDark=useMediaQuery('(prefers-color-scheme: dark)');
   const online=useOnline();
@@ -344,6 +344,9 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     requestAnimationFrame(()=>menuButton.current?.focus({preventScroll:true}));
   };
   useDialogFocus(sidebarRef,mobileOpen,closeMenu);
+  useEffect(() => {
+    if (!compact) setMobile(false);
+  }, [compact]);
   useEffect(() => {
     if (mobileOpen) {
       const links = sidebarRef.current?.querySelectorAll<HTMLElement>('[aria-current="page"]');

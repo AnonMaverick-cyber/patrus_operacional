@@ -102,7 +102,7 @@
 
 .audit-filters {
   display: grid;
-  grid-template-columns: minmax(190px, 1.8fr) repeat(6, minmax(118px, 1fr)) auto;
+  grid-template-columns: minmax(0, 1.8fr) repeat(6, minmax(0, 1fr)) auto;
   gap: 10px;
   align-items: end;
   padding: 13px 16px;
@@ -296,7 +296,7 @@
 .audit-export-tools label { display: flex; align-items: center; gap: 8px; }
 .audit-export-tools input { width: 18px; height: 18px; }
 
-@container (max-width: 980px) {
+@container (max-width: 1120px) {
   .audit-filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

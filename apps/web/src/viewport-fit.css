@@ -225,3 +225,24 @@
     padding: 12px;
   }
 }
+
+/* Em pouca altura, cabeçalho, corpo e ações rolam juntos dentro do diálogo. */
+@media (max-height: 420px) {
+  .modal-overlay > .modal.modal {
+    max-height: calc(100dvh - 2 * var(--space-2));
+    overflow: auto;
+  }
+
+  .modal-overlay > .modal > :is(.modal-head, .modal-body, .modal-footer) {
+    flex: none;
+  }
+
+  .modal-overlay > .modal > .modal-head {
+    position: static;
+    padding-block: var(--space-2);
+  }
+
+  .modal-overlay > .modal > .modal-body {
+    overflow: visible;
+  }
+}

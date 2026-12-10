@@ -38,13 +38,6 @@ body { background: var(--bg); }
 .app.collapsed .sidebar .nav-group { margin: 0; }
 .app.collapsed .sidebar-foot { margin: 0 10px; }
 .app.collapsed .sidebar-foot > button { justify-content: center; }
-@media (min-width:721px) and (max-width:950px) {
-  .sidebar .shell-brand-caption, .sidebar .shell-nav-toggle, .sidebar .shell-nav-section { display: none; }
-  .sidebar .shell-navigation { padding: 4px 10px 16px; gap: 8px; }
-  .sidebar .nav-group a { justify-content: center; padding: 10px 0; }
-  .sidebar-foot { margin: 0 10px; }
-  .sidebar-foot > button, .sidebar-help { justify-content: center; }
-}
 .header { min-height: 72px; background: var(--surface); border-color: var(--border); box-shadow: 0 2px 4px #15213a05; }
 .header-portal { font-size: 13px; font-weight: 700; }
 .header-current { max-width: 200px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }

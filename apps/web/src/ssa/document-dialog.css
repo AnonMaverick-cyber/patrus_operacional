@@ -169,3 +169,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .document-dialog-extra summary svg { transition: transform var(--time-hover) var(--ease-out); }
 }
+
+@media (max-height: 420px) {
+  .document-dialog-shell > .modal-overlay > .modal { overflow: auto; }
+  .document-dialog-shell > .modal-overlay > .modal > .modal-body { flex: none; overflow: visible; }
+}

@@ -323,12 +323,6 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .shell-breadcrumb > span:last-child { max-width: min(23vw,120px); }
-  .app .sidebar { width: min(310px,calc(100vw - 42px)); box-shadow: var(--shadow-dialog); transition:transform var(--time-nav) var(--ease-out),visibility 0s; }
-  .app .sidebar:not(.mobile-open) { box-shadow: none; visibility: hidden; transition-delay: 0s,var(--time-nav); }
-  .mobile-shade { background: var(--scrim); z-index: var(--layer-menu-backdrop); animation: ui-fade var(--time-popup) var(--ease-out); }
-  .shell-mobile-close { position: absolute; display: grid; place-items: center; right: 8px; top: 8px; width: 42px; height: 42px; color: var(--text); background: var(--soft); border: 0; border-radius: var(--radius); }
-  .shell-mobile-branch { display: block; padding: 0 var(--space-4) var(--space-3); }
-  .shell-mobile-branch .select-wrap, .shell-mobile-branch select { width: 100%; }
   .icon-button { min-width: 36px; min-height: 36px; }
   .table-scroll td { font-size: var(--type-label); }
   .modal-overlay { align-items: end; padding: var(--space-2); }

@@ -894,9 +894,9 @@
 .ops-route-progress.arrived progress {--fill:var(--success)}
 .ops-route-progress progress::-webkit-progress-bar {background:var(--border)}
 
-/* Keep the complete trip ledger in view on common laptop-height displays. */
-@media (min-width: 1100px) and (max-height: 820px) {
-  .ops-dashboard { gap: 9px; }
+/* Compacta as linhas quando há largura disponível para os controles da tabela. */
+@media (max-height: 820px) {
+ @container (min-width: 60rem) {
   .ops-dashboard .ops-trips .ops-panel-title { gap: 6px; padding: 8px 12px 5px; }
   .ops-dashboard .ops-trips .ops-panel-title h2 { font-size: 15px; }
   .ops-dashboard .ops-trips .ops-fleet-tools { gap: 6px; padding: 2px 10px 5px; }
@@ -908,16 +908,10 @@
   .ops-dashboard .ops-trips .ops-fleet-filters > button { min-height: 30px; padding: 4px 7px; }
   .ops-dashboard .ops-trips .ops-trip-count { margin: 0 10px 4px; font-size: 11px; }
   .ops-dashboard .ops-trips .ops-ledger-wrap { margin-inline: 8px; }
-  .ops-dashboard .ops-trips .ops-ledger { min-width: 0; table-layout: fixed; font-size: 12px; }
   .ops-dashboard .ops-trips .ops-ledger :is(th,td) { padding: 2px 4px; line-height: 1.1; }
   .ops-dashboard .ops-trips .ops-ledger thead th { padding-block: 4px; font-size: 10px; }
-  .ops-dashboard .ops-trips .ops-ledger :is(thead th:first-child,tbody th[scope="row"]) { width: 23%; min-width: 0; }
-  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(2),tbody td:nth-child(2)) { width: 9%; }
-  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(3),tbody td:nth-child(3)) { width: 12%; }
-  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(4),tbody td:nth-child(4)) { width: 15%; }
-  .ops-dashboard .ops-trips .ops-ledger .ops-date-column { width: 4.5%; min-width: 42px; }
-  .ops-dashboard .ops-trips .ops-ledger .ops-row-sum { width: 7.5%; padding-inline: 3px; font-size: 11px; }
-  .ops-dashboard .ops-trips .ops-ledger :is(thead th:last-child,tbody td:last-child) { width: 28px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-date-column { min-width: 42px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-row-sum { padding-inline: 3px; font-size: 11px; }
   .ops-dashboard .ops-trips .ops-ledger tbody th > a { display: inline; font-size: 11px; }
   .ops-dashboard .ops-trips .ops-ledger tbody th > small { display: inline; margin: 0 0 0 5px; font-size: 10px; line-height: 1.1; white-space: normal; }
   .ops-dashboard .ops-trips .ops-ledger .ops-plate-cell { min-width: 0; }
@@ -935,6 +929,7 @@
   .ops-dashboard .ops-trips .ops-ledger .ops-distributed-date-counts { gap: 0; line-height: 1.05; }
   .ops-dashboard .ops-trips .ops-ledger .ops-distributed-date-volumes { font-size: 9px; }
   .ops-dashboard .ops-trips .ops-ledger .ops-row-toggle { min-width: 22px; min-height: 20px; }
+ }
 }
 .ops-route-progress progress::-webkit-progress-value {background:var(--fill);border-radius:8px}
 .ops-route-progress progress::-moz-progress-bar {background:var(--fill);border-radius:8px}

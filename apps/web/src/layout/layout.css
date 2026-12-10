@@ -113,11 +113,6 @@
 .app.collapsed .portal-brand { padding: 0; justify-content: center; background: white; }
 .app.collapsed .portal-brand-wordmark { display: none; }
 .app.collapsed .portal-brand-symbol { display: block; }
-@media (min-width: 721px) and (max-width: 950px) {
-  .portal-brand { padding: 0; justify-content: center; background: white; }
-  .portal-brand-wordmark { display: none; }
-  .portal-brand-symbol { display: block; }
-}
 
 /* Compact shell for the operational dashboard; other workspaces keep their tools. */
 .ops-mobile-brand { display: none; }

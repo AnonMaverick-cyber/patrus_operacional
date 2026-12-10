@@ -905,14 +905,14 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await expect(board.locator('.ops-mobile-trip')).toHaveCount(19);
  await expect(board.locator('.ops-mobile-sum')).toContainText('57 documentos');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
- const position=()=>deadline.evaluate(el=>{const r=el.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width];});
+ const position=()=>tripSearch.evaluate(el=>{const r=el.getBoundingClientRect();return [r.left+scrollX,r.top+scrollY,r.width];});
  for(const width of [390,1440]){
    await page.setViewportSize({width,height:900});
-   await deadline.scrollIntoViewIfNeeded();
+   await tripSearch.scrollIntoViewIfNeeded();
    const initial=await position();
-   for(const value of ['today','overdue','']){
-     await deadline.selectOption(value);
-     await expect(board.getByRole('status')).toHaveText('19 de 19 viagens');
+   for(const [name,total] of [[/^Críticas \d/,1],[/^Todas \d/,19]] as const){
+     await board.getByRole('button',{name}).click();
+     await expect(board.getByRole('status')).toHaveText(total+' de 19 viagens');
      expect(await position()).toEqual(initial);
    }
  }

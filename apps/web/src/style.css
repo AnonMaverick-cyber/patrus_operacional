@@ -2830,54 +2830,6 @@ main {
   }
 }
 @media (max-width: 950px) {
-  .app {
-    --sidebar: 78px;
-  }
-  .brand {
-    padding: 15px;
-    justify-content: center;
-  }
-  .brand img {
-    width: 48px;
-    height: 48px;
-    object-fit: cover;
-    object-position: left;
-  }
-  .brand:before {
-    content: '';
-    width: 48px;
-    height: 48px;
-    background: #fff url('/patrus-symbol.png') center/42px no-repeat;
-    position: absolute;
-  }
-  .workspace {
-    margin: 0 12px 12px;
-    padding: 9px;
-  }
-  .workspace > div:not(.workspace-icon),
-  .workspace-dot,
-  .nav-group > p,
-  .nav-group a > span,
-  .nav-group a > em,
-  .sidebar-foot span {
-    display: none !important;
-  }
-  .sidebar nav {
-    padding: 0 15px;
-  }
-  .nav-group a {
-    justify-content: center;
-    padding: 10px 0;
-  }
-  .nav-group {
-    margin-bottom: 15px;
-  }
-  .sidebar-foot {
-    margin: 0 25px;
-  }
-  .sidebar-help {
-    margin-bottom: 10px;
-  }
   .header-portal {
     font-size: 10px;
   }
@@ -2972,18 +2924,6 @@ main {
   }
 }
 @media (max-width: 720px) {
-  .app,
-  .app.collapsed {
-    --sidebar: 0px;
-  }
-  .sidebar {
-    width: 240px;
-    transform: translateX(-100%);
-    transition: transform 0.2s;
-  }
-  .sidebar.mobile-open {
-    transform: translateX(0);
-  }
   .brand {
     padding: 10px 28px;
     justify-content: flex-start;
@@ -2999,14 +2939,6 @@ main {
   .workspace {
     margin: 0 17px 15px;
     padding: 11px;
-  }
-  .workspace > div:not(.workspace-icon),
-  .workspace-dot,
-  .nav-group > p,
-  .nav-group a > span,
-  .nav-group a > em,
-  .sidebar-foot span {
-    display: revert !important;
   }
   .sidebar nav {
     padding: 0 13px;
@@ -3026,9 +2958,6 @@ main {
   }
   .header-left {
     gap: 10px;
-  }
-  .mobile-toggle {
-    display: inline-flex;
   }
   .header-portal {
     display: none;
@@ -3061,17 +2990,6 @@ main {
     width: 28px;
     height: 28px;
     font-size: 9px;
-  }
-  .mobile-shade {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: #0c13236b;
-    border: 0;
-    z-index: 33;
-  }
-  .sidebar-foot > button {
-    display: none;
   }
   main {
     padding: 25px 17px;
