@@ -77,49 +77,8 @@
 .ops-stage-legend a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; }
 .ops-stage-legend i { height: 8px; width: 8px; border-radius: 50%; flex: none; }
 .ops-stage-legend b { margin-left: 2px; font-variant-numeric: tabular-nums; }
-.ops-distributed-planning {
-  display: grid;
-  gap: 10px;
-  margin: 0 12px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--trip-color);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--trip-color) 6%, var(--surface));
-}
-.ops-distributed-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
-.ops-distributed-heading h3 { margin: 0; color: var(--text); font-size: 15px; }
-.ops-distributed-heading h3 span { display: inline-block; margin-inline-start: 4px; color: var(--muted); font-weight: 550; }
-.ops-distributed-heading p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-.ops-distributed-heading button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font: 600 12px/1.35 Inter, system-ui, sans-serif;
-  cursor: pointer;
-}
-.ops-distributed-heading button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-soft); border-color: currentColor; }
-.ops-distributed-heading button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ops-distributed-planning dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 0; }
-.ops-distributed-planning dl > div { padding: 4px 8px; border-inline-start: 1px solid var(--border); }
-.ops-distributed-planning dt { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.ops-distributed-planning dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ops-distributed-tower { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; color: var(--accent-text); font-size: 13px; font-weight: 650; }
 .ops-distributed-date-counts { display: grid; justify-items: center; gap: 3px; }
 .ops-distributed-date-volumes { color: var(--muted); font-size: .75rem; white-space: nowrap; }
-@media (max-width: 720px) {
-  .ops-distributed-heading button, .ops-distributed-tower { min-height: 44px; }
-}
-@media (max-width: 380px) {
-  .ops-distributed-planning dl { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr) minmax(0,1fr); }
-}
 .ops-fleet-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 12px 12px; }
 .ops-search { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; padding: 0 10px; min-width: 0; border: 1px solid var(--control-border,var(--border)); border-radius: 7px; background: var(--soft); color: var(--muted); }
 .ops-search input { background: transparent; padding: 8px 0; min-height: 36px; width: 100%; min-width: 0; font: inherit; font-size: 12px; color: var(--text); border: 0; border-radius: 0; box-shadow: none; }
@@ -923,6 +882,48 @@
 .ops-route-progress progress {--fill:var(--info);display:block;appearance:none;width:100%;height:8px;border:0;border-radius:8px;overflow:hidden;background:var(--border);color:var(--fill)}
 .ops-route-progress.arrived progress {--fill:var(--success)}
 .ops-route-progress progress::-webkit-progress-bar {background:var(--border)}
+
+/* Keep the complete trip ledger in view on common laptop-height displays. */
+@media (min-width: 1100px) and (max-height: 820px) {
+  .ops-dashboard { gap: 9px; }
+  .ops-dashboard .ops-trips .ops-panel-title { gap: 6px; padding: 8px 12px 5px; }
+  .ops-dashboard .ops-trips .ops-panel-title h2 { font-size: 15px; }
+  .ops-dashboard .ops-trips .ops-fleet-tools { gap: 6px; padding: 2px 10px 5px; }
+  .ops-dashboard .ops-trips .ops-search { gap: 6px; }
+  .ops-dashboard .ops-trips .ops-search input { min-height: 30px; padding-block: 3px; }
+  .ops-dashboard .ops-trips .ops-search > button { min-width: 30px; min-height: 30px; }
+  .ops-dashboard .ops-trips .ops-fleet-filters { gap: 4px; }
+  .ops-dashboard .ops-trips .ops-fleet-filters > button { min-height: 30px; padding: 4px 7px; }
+  .ops-dashboard .ops-trips .ops-trip-count { margin: 0 10px 4px; font-size: 11px; }
+  .ops-dashboard .ops-trips .ops-ledger-wrap { margin-inline: 8px; }
+  .ops-dashboard .ops-trips .ops-ledger { min-width: 0; table-layout: fixed; font-size: 12px; }
+  .ops-dashboard .ops-trips .ops-ledger :is(th,td) { padding: 2px 4px; line-height: 1.1; }
+  .ops-dashboard .ops-trips .ops-ledger thead th { padding-block: 4px; font-size: 10px; }
+  .ops-dashboard .ops-trips .ops-ledger :is(thead th:first-child,tbody th[scope="row"]) { width: 23%; min-width: 0; }
+  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(2),tbody td:nth-child(2)) { width: 9%; }
+  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(3),tbody td:nth-child(3)) { width: 12%; }
+  .ops-dashboard .ops-trips .ops-ledger :is(thead th:nth-child(4),tbody td:nth-child(4)) { width: 15%; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-date-column { width: 4.5%; min-width: 42px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-row-sum { width: 7.5%; padding-inline: 3px; font-size: 11px; }
+  .ops-dashboard .ops-trips .ops-ledger :is(thead th:last-child,tbody td:last-child) { width: 28px; }
+  .ops-dashboard .ops-trips .ops-ledger tbody th > a { display: inline; font-size: 11px; }
+  .ops-dashboard .ops-trips .ops-ledger tbody th > small { display: inline; margin: 0 0 0 5px; font-size: 10px; line-height: 1.1; white-space: normal; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-plate-cell { min-width: 0; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-plate-cell > span { display: inline-flex; flex-wrap: wrap; gap: 2px 5px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-plate-cell b { font-size: 11px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-plate-cell small { font-size: 10px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-trip-state { gap: 3px; font-size: 11px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-priority { padding: 1px 4px; font-size: 10px; line-height: 1.1; }
+  .ops-dashboard .ops-trips .ops-ledger .trip-document-signals { display: inline-flex; vertical-align: middle; gap: 2px; margin: 0 0 0 3px; }
+  .ops-dashboard .ops-trips .ops-ledger .trip-document-signals button { display: inline-flex; gap: 2px; min-height: 20px; padding: 1px 3px; font-size: 10px; line-height: 1; }
+  .ops-dashboard .ops-trips .ops-ledger .trip-document-signals svg { display: none; }
+  .ops-dashboard .ops-trips .ops-ledger .trip-document-signals b { padding: 0 2px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-date-column :is(a,button.has-docs) { min-width: 28px; min-height: 20px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-date-column > small { font-size: 10px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-distributed-date-counts { gap: 0; line-height: 1.05; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-distributed-date-volumes { font-size: 9px; }
+  .ops-dashboard .ops-trips .ops-ledger .ops-row-toggle { min-width: 22px; min-height: 20px; }
+}
 .ops-route-progress progress::-webkit-progress-value {background:var(--fill);border-radius:8px}
 .ops-route-progress progress::-moz-progress-bar {background:var(--fill);border-radius:8px}
 
@@ -932,42 +933,15 @@
 .ops-tracking .tracking-action[aria-pressed=true] {color:var(--success);border-color:currentColor;}
 .ops-tracking .tracking-action:focus-visible {outline:2px solid var(--brand-action);outline-offset:2px;}
 .ops-tracking .tracking-audio-status {flex-basis:100%;margin:0;font-size:.85rem;}
-.ops-unloading-sources {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr));
-  gap:8px;
-  margin:0 12px 12px;
+:where(.ops-plate-cell) .ops-plates > span:not(.ops-muted),
+.ops-plates > span[data-unloading="true"] {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
 }
-.ops-unloading-sources > div {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:8px;
-  padding:8px 10px;
-  border:1px solid var(--border);
-  border-radius:8px;
-  background:var(--soft);
-}
-.ops-unloading-sources dt { color:var(--text); font-size:12px; }
-.ops-unloading-sources dt small { display:block; margin-top:2px; color:var(--muted); font-size:11px; }
-.ops-unloading-sources dd { margin:0; color:var(--accent-text); font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
 
-/* Keep each trailer's unloading state attached to its own plate. */
-.ops-plates--unloading { display:grid; justify-items:start; gap:4px; }
-.ops-plates--unloading > span {
-  display:grid;
-  grid-template-columns:auto auto;
-  align-items:baseline;
-  gap:1px 7px;
-  max-width:100%;
-  padding:3px 6px;
-  border:1px solid var(--border);
-  border-radius:6px;
-  background:var(--surface);
+.ops-plates > span[data-unloading="true"] {
+  border-color: var(--success);
+  background: var(--success-soft);
 }
-.ops-plates--unloading > span[data-unloading=true] { border-color:var(--success); background:var(--success-soft); }
-.ops-plates--unloading > span > small { grid-column:1/-1; font-size:10px; line-height:1.25; }
-.ops-plates--unloading > span > small.is-unloading { color:var(--success); font-weight:700; }
-.ops-plates--unloading > span > small.is-idle { color:var(--muted); }
-.ops-plates--unloading > span > small.is-unconfirmed { color:var(--warning); }
-.ops-plate-cell .ops-plates--unloading { min-width:120px; }

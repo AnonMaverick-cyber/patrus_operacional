@@ -32,6 +32,7 @@ import {
 import { api, save, setCsrf, can, roleNames, type User } from './api';
 import { Button, Field, useFeedback, Skeleton, Modal } from './ui';
 import { IntegrationHeader } from './ssa/IntegrationHeader';
+import { ImportPublicationProvider } from './ssa/import-feedback';
 import { ContextSwitcher } from './ContextSwitcher';
 import { GlobalSearch } from './layout/GlobalSearch';
 import { ShellNavigation } from './layout/ShellNavigation';
@@ -556,6 +557,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
             {!online&&<div className="offline-banner" role="status"><WifiOff size={17} aria-hidden="true"/>Sem conexão. As informações exibidas podem estar desatualizadas.</div>}
             {!dashboardMode&&<ModuleNav user={user}/>}
             <div className="route-content" ref={routeRef}>
+            <ImportPublicationProvider key={user.id + ':' + user.branchId}>
             <RouteErrorBoundary><Suspense fallback={<div className="route-loading" role="status"><Skeleton/></div>}>
             <Routes>
               <Route path="/" element={user.branch.code==='SSA'&&can(user,'operational')?<ControlDashboard/>:<PortalHome user={user}/>} />
@@ -576,6 +578,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
               />
             </Routes>
             </Suspense></RouteErrorBoundary>
+            </ImportPublicationProvider>
             </div>
           </main>
           <footer className="app-footer">

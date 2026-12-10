@@ -3,6 +3,7 @@ import { test, expect } from './dialog-review';
 import type {Page} from '@playwright/test';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import * as XLS from '@e965/xlsx';
 import { headers as logisticsHeaders } from '../apps/api/src/ssa/import-reader';
 const stamp = Date.now().toString(36).toUpperCase();
 
@@ -410,7 +411,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await expect(page.locator('.ops-ranking .benner-ring').first()).toHaveCSS('animation-name','none');
 });
 
-test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',async({page})=>{
+test('dashboard mantém os filtros por etapa e as cores dos blocos sem os resumos',async({page})=>{
  const day='2026-12-08';
  const states=[
    {key:'transfer',label:'Em transferência',color:'#2563EB',count:1},
@@ -423,33 +424,32 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
    const response=await route.fetch();
    await route.fulfill({response,json:{...await response.json(),day}});
  });
- await page.route('**/api/ssa/dashboard/trips?*',route=>route.fulfill({json:{items:rows,statusSummary:states,statusOptions:states,counts:{all:3}}}));
+ await page.route('**/api/ssa/dashboard/trips?*',route=>route.fulfill({json:{items:rows,statusSummary:states,statusOptions:states,counts:{all:3},
+   unloadingSources:{bennerTrips:['EM-DESCARGA'],portalTrips:[]}}}));
  await page.goto('/operacional/dashboard');
  const board=page.getByRole('region',{name:'Viagens da operação'});
- const planning=board.getByRole('region',{name:'Programação FEC para SSA'});
- await expect(planning.locator('dd')).toHaveText(['1','25','1.200']);
- const dueTable=planning.getByRole('table',{name:'Distribuídos da FEC por vencimento'});
- await expect(dueTable.getByRole('row').filter({hasText:'08/12/2026'}).getByRole('cell')).toHaveText(['25','950']);
- await expect(planning.getByRole('link',{name:'Planejar na Torre'})).toHaveAttribute('href',/torre\?.*distributedOrigin=FEC.*statuses=distribution/);
  const towerLink=page.getByRole('link',{name:'Distribuído 1',exact:true});
+ await expect(towerLink).toBeVisible();
+ await expect(board.getByRole('region',{name:'Programação FEC para SSA'})).toHaveCount(0);
+ await expect(page.getByLabel('Fontes do descarregamento')).toHaveCount(0);
  const towerQuery=new URL((await towerLink.getAttribute('href'))!,'http://localhost').searchParams;
  expect(Object.fromEntries(towerQuery)).toMatchObject({statuses:'distribution',includeDistributed:'true',distributedOrigin:'FEC',importScope:'latest'});
  await board.getByRole('button',{name:'Modo blocos',exact:true}).click();
  const list=board.getByRole('list',{name:'Blocos de viagens'});
  const headers=list.locator('.ops-block-header');
  await expect(headers).toHaveCount(3);
- for(const [index,background] of ['rgb(37, 99, 235)','rgb(0, 134, 75)','rgb(22, 163, 74)'].entries()){
+ for(const [index,background] of ['rgb(37, 99, 235)','rgb(0, 134, 75)','rgb(124, 58, 237)'].entries()){
    await expect(headers.nth(index)).toHaveCSS('background-color',background);
  }
  await page.setViewportSize({width:320,height:780});
- const filter=planning.getByRole('button',{name:'Filtrar distribuídos',exact:true});
- await filter.click();
- await expect(filter).toHaveAttribute('aria-pressed','true');
+ const filters=board.getByRole('button',{name:/^Filtros/});
+ const stage=board.getByLabel('Filtrar etapa da viagem');
+ await filters.click();
+ await stage.selectOption('distribution');
  await expect(headers).toHaveCount(1);
  await expect(headers.first()).toContainText('Aguardando início da transferência');
  await expect(list.getByRole('button',{name:/Ver 25 documentos da viagem.*950 volumes/})).toBeVisible();
  await page.getByLabel('Status do prazo original').selectOption('today');
- await expect(filter).toHaveAttribute('aria-pressed','true');
  await expect(headers).toHaveCount(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
  const [request]=await Promise.all([
@@ -462,7 +462,7 @@ test('dashboard programa distribuídos da FEC e usa a cor da etapa nos blocos',a
    trip:'DIST-FEC',statuses:'distribution',distributedOrigin:'FEC',includeDistributed:'true',reportDeadline:'today',
  });
  await page.getByRole('dialog',{name:'Documentos em aberto'}).getByRole('button',{name:'Fechar janela'}).click();
- await filter.click();
+ await board.getByRole('button',{name:/^Todas/}).click();
  await expect(headers).toHaveCount(3);
 });
 
@@ -923,6 +923,23 @@ test('dashboard compacto exibe todas as posições e mantém acesso a cada viage
  await panel.screenshot({path:info.outputPath('viagens-celular.png')});
 });
 
+test('importação do Resumo de Entregas confirma a publicação da planilha',async({page})=>{
+ const identifier='AVISO-'+stamp;
+ const cells=Array(65).fill('');
+ Object.assign(cells,{2:'Feira de Santana - FEC',4:identifier,5:'01',6:'RPS',20:'Salvador - SSA',
+   29:'Em Transferência',30:'Feira de Santana - FEC',34:7,53:identifier,57:'FEC - SSA'});
+ const csv=[logisticsHeaders,cells].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(';')).join('\r\n');
+ await page.goto('/operacional/importacoes');
+ await page.getByLabel('Selecione a planilha').setInputFiles({
+   name:identifier+'.csv',mimeType:'text/csv',buffer:Buffer.from(csv),
+ });
+ const notice=page.getByRole('status').filter({hasText:'Banco de dados atualizado.'});
+ await expect(notice).toBeVisible({timeout:15000});
+ await expect(page.getByText(/Base atualizada:/)).toBeVisible();
+ await page.goto('/operacional/documentos?q='+identifier);
+ await expect(page.getByRole('link',{name:identifier,exact:true})).toBeVisible();
+});
+
 test('importação do dashboard continua com indicador ao fechar o diálogo',async({page})=>{
  await page.goto('/operacional/dashboard');
  await page.getByRole('button',{name:'Importar planilha',exact:true}).click();
@@ -934,6 +951,8 @@ test('importação do dashboard continua com indicador ao fechar o diálogo',asy
  await expect(dialog).toHaveCount(0);
  const indicator=page.getByRole('button',{name:/Ver detalhes da importação/});
  await expect(indicator).toContainText('Validando arquivo');
+ const notice=page.getByRole('status').filter({hasText:'Banco de dados atualizado.'});
+ await expect(notice).toHaveCount(0);
  await indicator.click();
  await expect(dialog.getByRole('heading',{name:'consulta.csv'})).toBeVisible();
  await expect(dialog.getByLabel('Processamento em andamento')).toBeVisible();
@@ -942,6 +961,77 @@ test('importação do dashboard continua com indicador ao fechar o diálogo',asy
  await expect(dialog).toHaveCount(0);
  batchStatus='PUBLISHED';
  await expect(indicator).toContainText('Base atualizada');
+ await expect(notice).toHaveCount(1);
+});
+
+test('importação avisa após publicar e recarregar os dados em outra tela',async({page})=>{
+ await page.goto('/operacional/dashboard');
+ await page.getByRole('button',{name:'Importar planilha',exact:true}).click();
+ await page.route('**/api/ssa/imports/upload',route=>route.fulfill({json:{id:'teste-apos-navegar'}}));
+ let batchStatus='PROCESSING';
+ await page.route('**/api/ssa/imports/teste-apos-navegar',route=>route.fulfill({
+   json:{id:'teste-apos-navegar',filename:'consulta.csv',status:batchStatus,stats:{}},
+ }));
+ await page.getByRole('dialog',{name:'Importar planilha'}).getByLabel('Selecione a planilha').setInputFiles({
+   name:'consulta.csv',mimeType:'text/csv',buffer:Buffer.from('Documento,Volumes\n123,4'),
+ });
+ await expect(page.getByRole('button',{name:/Ver detalhes da importação/})).toContainText('Validando arquivo');
+ await page.locator('.ops-heading').getByRole('link',{name:'Abrir torre'}).click();
+ await expect(page).toHaveURL(/\/operacional\/torre/);
+ let releaseRefresh!: () => void;
+ let refreshRequested = false;
+ const waitForRefresh = new Promise<void>(resolve=>{releaseRefresh=resolve;});
+ await page.route(/\/api\/ssa\/trips\?/,async route=>{
+   refreshRequested = true;
+   await waitForRefresh;
+   await route.continue();
+ });
+ const notice=page.getByRole('status').filter({hasText:'Banco de dados atualizado.'});
+ try {
+   batchStatus='PUBLISHED';
+   await expect.poll(()=>refreshRequested).toBe(true);
+   await expect(notice).toHaveCount(0);
+ } finally {
+   releaseRefresh();
+ }
+ await expect(notice).toHaveCount(1);
+});
+
+test('importações de Não Embarcados e lojas avisam somente após confirmação',async({page})=>{
+ const upload = (sheet:string, cells:unknown[][]) => {
+   const book=XLS.utils.book_new();
+   XLS.utils.book_append_sheet(book,XLS.utils.aoa_to_sheet(cells),sheet);
+   return {name:'aviso.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+     buffer:XLS.write(book,{type:'buffer',bookType:'xlsx'})};
+ };
+ const notice=page.getByRole('status').filter({hasText:'Banco de dados atualizado.'});
+ await page.goto('/operacional/nao-embarcados');
+ await page.getByRole('button',{name:'Importar planilha',exact:true}).click();
+ await page.getByText('Importar Não Embarcados',{exact:true}).click();
+ const headers='Filial Origem|Filial Atual|Status Documento|Número|Serie|Tipo Documento|Data Emissão|Volumes|Peso|Valor Frete|Valor Total|Filial Destino|Municipio Destino|UF Destino|Remetente|Destinatário|Previsão Entrega|Dias Atraso|TPD|Última Ocorrência|Data Baixa Ocorrência|Ultima Transferencia|Rota|Rota Etiqueta|Notas Fiscais|Data de Movimentação|Tomador Serviço'.split('|');
+ const document=['ORIG','SSA','Aguardando Transferência','00001','01','RPS',45001,2,0.25,1,10,'DEST',null,null,
+   'Remetente de teste','Destinatário de teste',null,0,1,'Mercadoria Embarcada',null,null,null,null,null,45003,'Cliente de teste'];
+ const footer:unknown[]=[];
+ footer[2]='1';footer[7]=2;footer[8]=0.25;footer[9]=1;footer[10]=10;footer[17]=0;
+ await page.getByLabel('Arquivo Benner de Não Embarcados').setInputFiles(upload('Consulta',[headers,document,footer]));
+ const publish=page.getByRole('button',{name:'Publicar e substituir'});
+ await expect(publish).toBeEnabled();
+ await expect(notice).toHaveCount(0);
+ await publish.click();
+ await expect(notice).toBeVisible();
+
+ await page.goto('/operacional/calamo');
+ await page.getByLabel('Cadastro de lojas (XLSX) ou Cli Agendados (XLSM)').setInputFiles(upload('CNPJ BOTICA',[
+   ['CNPJ','OCC','Código SAP','Código da loja','Nome da loja'],
+   ['12345678000195','Agendado','123','1','Loja Teste do Aviso'],
+ ]));
+ await page.getByRole('button',{name:'Conferir arquivo'}).click();
+ const confirm=page.getByRole('button',{name:'Confirmar importação'});
+ await expect(confirm).toBeEnabled();
+ await expect(notice).toHaveCount(0);
+ await confirm.click();
+ await expect(notice).toBeVisible();
+ await expect(page.getByRole('row').filter({hasText:'Loja Teste do Aviso'})).toBeVisible();
 });
 
 test('consultas operacionais filtram por vencimento e o quadro permite focar uma etapa',async({page})=>{

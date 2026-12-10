@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { ArrowUpRight, Download, History, Search, Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { api, can, number, today } from '../api';
 import { Button, DataTable, Empty, Field, Modal, dataColumn } from '../ui';
 import { Head, Result, dayLabel, display, stamp, useRead } from './common';
 import { positivePage, validDay } from './route-values';
+import { useImportFeedback } from './import-feedback';
 import './audits.css';
 
 type AuditRow = {
@@ -215,7 +216,7 @@ function AuditTable({ data, page, onPage, onSelect, filtered, active }: {
 
 export function Audits() {
   const { user } = usePortal();
-  const client = useQueryClient();
+  const notifyImport = useImportFeedback();
   const [params, setParams] = useSearchParams();
   const [detail, setDetail] = useState<AuditRow | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -237,13 +238,10 @@ export function Audits() {
   exportParams.set('columns', exportedColumns.join(','));
   const upload = useMutation<AuditImport, Error, FormData>({
     mutationFn: body => api('/ssa/audits/imports', { method: 'POST', body }),
-    onSuccess: batch => {
+    onSuccess: async batch => {
       setImported(batch);
       setImportOpen(false);
-      void client.invalidateQueries({
-        queryKey: ['ssa', user.id, user.branchId],
-        predicate: result => /^(audits\?|audits\/imports$)/.test(String(result.queryKey[3])),
-      });
+      if (!batch.reused) await notifyImport(path => /^(audits\?|audits\/imports$)/.test(path));
     },
   });
   function submitImport(event: FormEvent<HTMLFormElement>) {

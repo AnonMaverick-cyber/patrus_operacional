@@ -5,6 +5,7 @@ import {api, can, number, save, type User} from '../api';
 import {usePortal} from '../App';
 import {Button, Empty, Skeleton, useFeedback} from '../ui';
 import {positivePage} from './route-values';
+import {useImportFeedback} from './import-feedback';
 
 export const root='/operacional/';
 export type Row = Record<string, any>;
@@ -74,8 +75,31 @@ export function Bucket({v}:{v:string}){return <span className={'ssa-tag '+v}>{fm
 export function fields(form:HTMLFormElement){return Object.fromEntries(Array.from(new FormData(form)).filter(([,v])=>v!==''));}
 export function useWrite(){
  const [busy,setBusy]=useState(false);const inFlight=useRef(false);const {toast}=useFeedback();const qc=useQueryClient();
- async function run(fn:()=>Promise<any>,success?:string){if(inFlight.current)return;inFlight.current=true;setBusy(true);try{await fn();await qc.invalidateQueries({queryKey:['ssa']});if(success)toast(success);}catch(e){toast(e instanceof Error?e.message:'Falha ao registrar a operação.',true);}finally{inFlight.current=false;setBusy(false);}}
- return {busy,run};
+ const notifyImport = useImportFeedback();
+ async function write(fn: () => Promise<unknown>, onComplete: () => Promise<void>) {
+   if (inFlight.current) return;
+   inFlight.current = true;
+   setBusy(true);
+   try {
+     await fn();
+     await onComplete();
+   } catch (error) {
+     toast(error instanceof Error ? error.message : 'Falha ao registrar a operação.', true);
+   } finally {
+     inFlight.current = false;
+     setBusy(false);
+   }
+ }
+ function run(fn: () => Promise<unknown>, success?: string) {
+   return write(fn, async () => {
+     await qc.invalidateQueries({queryKey:['ssa']});
+     if (success) toast(success);
+   });
+ }
+ function runImport(fn: () => Promise<unknown>) {
+   return write(fn, notifyImport);
+ }
+ return {busy,run,runImport};
 }
 export function WriteForm({path,method='POST',prepare,after,children,label='Salvar',message='Registro salvo.',className='ssa-form'}:{path:string,method?:string,prepare?:(values:Row)=>Row,after?:(data:any)=>void,children:ReactNode,label?:string,message?:string,className?:string}){
  const {busy,run}=useWrite();

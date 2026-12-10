@@ -100,12 +100,12 @@ export function UnshippedUpload({onPublished}:{onPublished:()=>void}){
   const [history,setHistory]=useState(false);
   const [filename,setFilename]=useState('');
   const [published,setPublished]=useState(false);
-  const {busy,run}=useWrite();
-  const publish=()=>void run(async()=>{
+  const {busy,run,runImport}=useWrite();
+  const publish=()=>void runImport(async()=>{
     await api('/ssa/imports/unshipped/'+preview?.id+'/publish',{method:'POST'});
     setPublished(true);setPreview(null);setFilename('');
     onPublished();
-  },'Consulta de Não Embarcados publicada e substituída.');
+  });
   return <details className="panel ssa-block unshipped-upload">
     <summary className="unshipped-launch">
       <span className="unshipped-launch-icon"><FileSpreadsheet size={23} aria-hidden="true"/></span>

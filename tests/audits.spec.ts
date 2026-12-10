@@ -29,6 +29,32 @@ async function workbook(rows: AuditFixture[]) {
   return Buffer.from(await book.xlsx.writeBuffer());
 }
 
+test('importação de Auditorias avisa após atualizar a base', async ({ page }) => {
+  const account = JSON.parse(readFileSync(process.env.PATRUS_TEST_ROOT + '/account.json', 'utf8'));
+  await page.goto('/');
+  await page.getByLabel('Usuário ou e-mail corporativo').fill(account.username);
+  await page.getByLabel('Senha', { exact: true }).fill(account.password);
+  await page.getByRole('button', { name: 'Entrar no portal' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard operacional' })).toBeVisible();
+  await page.goto('/operacional/auditorias');
+  const buffer = await workbook([{ process: 'PROC-AVISO', document: '0001', value: 10 }]);
+  const submit = async () => {
+    await page.getByRole('button', { name: 'Importar auditorias', exact: true }).click();
+    await page.getByLabel('Planilha de auditorias').setInputFiles({
+      name: 'auditoria-aviso.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer,
+    });
+    await page.getByRole('button', { name: 'Importar planilha', exact: true }).click();
+  };
+  const notice = page.getByRole('status').filter({ hasText: 'Banco de dados atualizado.' });
+  await submit();
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Fechar notificação' }).click();
+  await expect(notice).toHaveCount(0);
+  await submit();
+  await expect(page.getByRole('status').filter({ hasText: 'Arquivo já recebido' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test('Auditorias preserva as linhas e a foto mais recente de cada processo', async ({ page }) => {
   const account = JSON.parse(readFileSync(process.env.PATRUS_TEST_ROOT + '/account.json', 'utf8'));
   await page.goto('/');

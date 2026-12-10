@@ -3,7 +3,7 @@ import {documentNoticeKind} from './DocumentNotice';
 import {DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter} from './DocumentDialog';
 import {DocumentDrawer} from './OperationalTable';
 import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
-import {DeadlineLoadTable, deadlineLoad} from './DeadlineLoadTable';
+import {deadlineLoad} from './DeadlineLoadTable';
 import {useDocumentDetails} from './DocumentDetails';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -45,8 +45,6 @@ const trackingScopes: Record<string, string> = { destination: 'Destino final', n
 const tripPath = (row: Row) => root + 'viagens/' + encodeURIComponent(row.trip);
 const plateList = (row: Row) => [...new Set([row.trailer1 || row.trailer, row.trailer2].filter(Boolean))] as string[];
 const plateKey = (value: unknown) => String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-const activeUnloadingPlate = (row: Row, plates = plateList(row)) => row.statusKey !== 'unloading' ? ''
-  : row.activeTrailer || (plates.length === 1 ? plates[0] : '');
 const priorityClass = (priority: string) => priority || 'unknown';
 
 function PanelTitle({ icon: Icon, title, children }: { icon: typeof Activity; title: string; children?: ReactNode }) {
@@ -55,13 +53,10 @@ function PanelTitle({ icon: Icon, title, children }: { icon: typeof Activity; ti
 
 function PlateLabels({ row }: { row: Row }) {
   const plates = plateList(row);
-  const active = activeUnloadingPlate(row, plates);
-  const unloading = row.statusKey === 'unloading';
-  return <span className={'ops-plates' + (unloading ? ' ops-plates--unloading' : '')} aria-label="Placas das carretas">{plates.length ? plates.map(plate => {
-    const isActive = Boolean(active) && plateKey(active) === plateKey(plate);
-    return <span key={plate} data-unloading={isActive || undefined}><b>{plate}</b>
-      {isActive && <small className="is-unloading">Em descarregamento</small>}
-    </span>;
+  const active = row.statusKey === 'unloading' && plates.length > 1 ? plateKey(row.activeTrailer) : '';
+  return <span className="ops-plates">{plates.length ? plates.map(plate => {
+    const isActive = Boolean(active) && active === plateKey(plate);
+    return <span key={plate} data-unloading={isActive || undefined}><b>{plate}</b></span>;
   }) : <span className="ops-muted">—</span>}</span>;
 }
 
@@ -332,27 +327,9 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const tripTotal = (row: Row) => days.reduce((sum, day) => sum + Number(row.byDate?.[day.date]?.docs || 0), 0);
   const periodTotal = dailyTotals.reduce((sum, count) => sum + count, 0);
   const grandTotal = visible.reduce((sum,row) => sum + Number(row.docs || 0), 0);
-  const distributed = rows.filter(row => row.statusKey === 'distribution');
-  const distributedDocs = distributed.reduce((total, row) => total + Number(row.docs || 0), 0);
-  const distributedVolumes = distributed.reduce((total, row) => total + Number(row.volumes || 0), 0);
-  const distributedLoads = days.map(({date}) => {
-    const total = {date, docs: 0, volumes: 0};
-    for (const row of distributed) {
-      const load = deadlineLoad(row, date);
-      total.docs += load.docs;
-      total.volumes += load.volumes;
-    }
-    return total;
-  });
   const choose = (value: string) => { onFilter(value); setExpanded(null); };
   const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
-  const distributionQuery = new URLSearchParams(scope);
-  distributionQuery.set('statuses', 'distribution');
-  const openDistributedDate = (date: string) => {
-    const query = new URLSearchParams({tripQuery: distributionQuery.toString(), filter:'open', status:'Distribuído', dueDate:date});
-    setDocuments({label:'Distribuído · FEC → SSA · '+dayLabel(date), query:query.toString()});
-  };
   const openTripDocuments = (row: Row, title: string, filter: Record<string, string>) => {
     const params=tripDocumentsQuery(row, scope);
     for (const [key, value] of Object.entries(filter)) params.set(key, value);
@@ -380,22 +357,6 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
-    <section className="ops-distributed-planning" aria-label="Programação FEC para SSA"
-      style={{ '--trip-color': tripStageColor(statuses.find(status => status.key === 'distribution'), 'distribution') } as CSSProperties}>
-      <div className="ops-distributed-heading">
-        <div><h3>Distribuído <span>FEC → SSA</span></h3><p>Aguardando início da transferência</p></div>
-        <button type="button" aria-pressed={filter === 'distribution'} onClick={() => choose(filter === 'distribution' ? 'all' : 'distribution')}>
-          <ListFilter size={15} aria-hidden="true"/>Filtrar distribuídos
-        </button>
-      </div>
-      <dl>
-        <div><dt>Viagens</dt><dd>{number(distributed.length)}</dd></div>
-        <div><dt>Documentos</dt><dd>{number(distributedDocs)}</dd></div>
-        <div><dt>Volumes</dt><dd>{number(distributedVolumes)}</dd></div>
-      </dl>
-      {distributed.length > 0 && <DeadlineLoadTable loads={distributedLoads} label="Distribuídos da FEC por vencimento" onOpen={openDistributedDate}/>}
-      <Link className="ops-distributed-tower" to={root+'torre?'+distributionQuery}>Planejar na Torre <ArrowRight size={15} aria-hidden="true"/></Link>
-    </section>
     <div className="ops-fleet-tools">
       <div className="ops-search"><Search size={16} aria-hidden="true"/>
         <input ref={searchInput} type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa" value={search} onChange={event => setSearch(event.target.value)}/>
@@ -635,10 +596,6 @@ export function ControlDashboard() {
         <Result q={filteredTrips} loadingVariant="table">{board=>{
           const stages:Row[]=(board.statusSummary || []).filter((stage:Row)=>stage.count>0);
           return <>
-          {board.unloadingSources&&<dl className="ops-unloading-sources" aria-label="Fontes do descarregamento">
-            <div><dt>Descarregamento informado pelo Benner<small>No recorte da consulta</small></dt><dd>{board.bennerPublication?number(board.unloadingSources.bennerTrips.length):'—'}</dd></div>
-            <div><dt>Descargas iniciadas no portal<small>Em andamento ou pausadas em SSA</small></dt><dd>{number(board.unloadingSources.portalTrips.length)}</dd></div>
-          </dl>}
           {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + '&' + (stage.key === 'distribution' ? planningScope : tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
         <DashboardTripBoard key={tripParams.toString()} rows={board.tableItems || board.items || []} statuses={board.statusOptions || []}
           counts={board.counts || {}} days={days} scope={planningScope.toString()} blocks={showTripBlocks} filter={tripFilter} onFilter={setTripFilter}

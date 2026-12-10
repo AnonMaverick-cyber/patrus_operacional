@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {UploadCloud,FileSpreadsheet,Search,ArrowUpRight,CheckCircle2,Clock3,LoaderCircle,AlertCircle,History} from 'lucide-react';
-import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {usePortal} from '../App';
 import {api,can,save} from '../api';
 import {Button,Field} from '../ui';
 import {Grid,Head,Result,display,stamp,useRead,useWrite,type Row} from './common';
+import {isImportProcessing,useImportBatch,useTrackImport} from './import-feedback';
 import './imports.css';
 import {Link} from 'react-router-dom';
 const stages:Record<string,string>={PROCESSING:'Validando arquivo',PREVIEW:'Aguardando importação',PUBLISHED:'Base atualizada',FAILED:'Não importado',REVERTED:'Restaurado'};
@@ -30,25 +31,17 @@ function Status({batch}:{batch:Row}){
  return <span className={'import-state '+tone}><Icon size={14} aria-hidden="true"/>{batch.status==='PUBLISHED'&&batch.mode==='historical'?'Histórico atualizado':stage(batch)}</span>;
 }
 const stats:Record<string,string>={records:'Linhas de dados',trips:'Viagens identificadas',valid:'Documentos únicos válidos',volumes:'Volumes informados',unknownVolumes:'Documentos sem quantidade informada',invoiceRowsConsolidated:'Linhas de NF consolidadas',documentsWithInvoices:'Documentos com várias NFs',duplicates:'Linhas idênticas ignoradas',invalid:'Inválidos',noDeadline:'Sem prazo',outOfScope:'Outras filiais de entrega',totalRows:'Linhas de totais excluídas',repeatedHeaders:'Cabeçalhos repetidos',conflicts:'Conflitos',inserted:'Novos',changed:'Serão atualizados',unchanged:'Sem alteração',older:'Somente histórico (referência anterior)',periodStart:'Emissão inicial',periodEnd:'Emissão final'};
-function processing(batch:Row){
- return batch.status==='PROCESSING'||(batch.status==='PREVIEW'&&batch.auto_publish&&group(batch)==='pending'&&!batch.stats?.stagingExpired);
-}
 export function ImportProgress({id,onInspect}:{id:string;onInspect:()=>void}){
- const {user}=usePortal(),client=useQueryClient();
- const query=useQuery<Row>({queryKey:['ssa',user.id,user.branchId,'imports/'+id],queryFn:({signal})=>api('/ssa/imports/'+id,{signal}),retry:false,
-   refetchInterval:query=>!query.state.data||processing(query.state.data)?2000:false});
+ const query=useImportBatch(id);
  const published=query.data?.status==='PUBLISHED';
- useEffect(()=>{
-   if(published)void client.invalidateQueries({predicate:q=>q.queryKey[0]==='ssa'&&!String(q.queryKey[3]).startsWith('imports')});
- },[published,client,id]);
- const active=!query.isError&&(!query.data||processing(query.data));
+ const active=!query.isError&&(!query.data||isImportProcessing(query.data));
  const Icon=active?LoaderCircle:published?CheckCircle2:AlertCircle;
  const label=query.isError?'Verificar importação':query.data?stage(query.data):'Processando planilha';
  return <button type="button" className="button secondary import-progress" onClick={onInspect} title={'Ver detalhes da importação'+(query.data?.filename?' · '+query.data.filename:'')}>
    <Icon aria-hidden="true" size={16} className={active?'import-progress-ring':undefined}/><span role="status">{label}</span></button>;
 }
 export function Imports({embedded=false,initialId='',onReceived}:{embedded?:boolean;initialId?:string;onReceived?:(id:string)=>void}={}){
- const {user}=usePortal(),{busy,run}=useWrite();const [id,select]=useState(initialId),[restore,setRestore]=useState(false);const [uploadNotice,setUploadNotice]=useState('');
+ const {user}=usePortal(),{busy,run,runImport}=useWrite(),trackImport=useTrackImport();const [id,select]=useState(initialId),[restore,setRestore]=useState(false);const [uploadNotice,setUploadNotice]=useState('');
  const list=useRead('imports',true,2000),detail=useRead('imports/'+id,!!id,1000);const [uploading,setUploading]=useState('');
  const qc=useQueryClient(),seen=useRef(new Set<string>()),initialized=useRef(false);
  useEffect(()=>{
@@ -56,7 +49,7 @@ export function Imports({embedded=false,initialId='',onReceived}:{embedded?:bool
    const published=(list.data as Row[]).filter(d=>d.status==='PUBLISHED');
    const changed=initialized.current&&published.some(d=>!seen.current.has(d.id));
    published.forEach(d=>seen.current.add(d.id));initialized.current=true;
-   if(changed)void qc.invalidateQueries({predicate:q=>q.queryKey[0]!=='ssa'||!String(q.queryKey[3]||'').startsWith('imports')});
+   if(changed)void qc.invalidateQueries({predicate:q=>q.queryKey[0]!=='ssa'||!String(q.queryKey[3]||'').startsWith('imports')},{cancelRefetch:false});
  },[list.data,qc]);
  const allowed=can(user,'operational','import');
  const [query,setQuery]=useState(''),[filter,setFilter]=useState(''),[dragging,setDragging]=useState(false);
@@ -69,6 +62,7 @@ export function Imports({embedded=false,initialId='',onReceived}:{embedded?:bool
  }
  async function upload(file:File){
    setUploadNotice('');
+   let batchToTrack:string|undefined;
    await run(async()=>{
      setUploading(file.name);
      try {
@@ -76,12 +70,14 @@ export function Imports({embedded=false,initialId='',onReceived}:{embedded?:bool
        data.append('file',file);
        if(file.lastModified>0)data.append('fileModified',new Date(file.lastModified).toISOString());
        const batch=await api('/ssa/imports/upload',{method:'POST',body:data});
+       if(!batch.duplicate)batchToTrack=batch.id;
        if(onReceived){onReceived(batch.id);return;}
        openBatch(batch.id);
        if(batch.duplicate)setUploadNotice('Este conteúdo já está registrado. Consulte o estado do lote abaixo.');
        await list.refetch();
      } finally {setUploading('');}
-   },'Arquivo recebido para validação.');
+   });
+   if(batchToTrack)trackImport(batchToTrack);
  }
  return <div className="ssa-imports">{!embedded&&<Head title="Importações" sub="Atualize a base de entregas e acompanhe o resultado de cada arquivo."/>}{can(user,'operational','import')&&<Link to="/operacional/nao-embarcados">Gerenciar Não Embarcados</Link>}
  <div className={embedded ? "import-dialog-entry" : "import-overview"}>
@@ -111,7 +107,7 @@ export function Imports({embedded=false,initialId='',onReceived}:{embedded?:bool
  {['branches','statuses'].map((k)=><details key={k}><summary>{k==='branches'?'Filiais encontradas':'Status encontrados'}</summary><p>{Object.entries(d.stats?.[k]||{}).map(([key,count])=>key+' ('+count+')').join(' · ')||'—'}</p></details>)}
  {!!d.preview?.length&&<><h3>Pré-visualização</h3><Grid rows={d.preview} cols={[[ 'Linha','row_no'],['Documento','number'],['Tipo','type'],['Volumes','volumes'],['Filial atual','branch'],['Status','status']]}/></>}
  </details>
- {allowed&&d.status==='PREVIEW'&&!d.auto_publish&&<Button busy={busy} disabled={!!(d.stats.invalid||d.stats.conflicts)||!d.stats.valid} onClick={()=>run(()=>save('/ssa/imports/'+id+'/publish',{}),'Base atualizada.')}>Importar e atualizar base</Button>}
+ {allowed&&d.status==='PREVIEW'&&!d.auto_publish&&<Button busy={busy} disabled={!!(d.stats.invalid||d.stats.conflicts)||!d.stats.valid} onClick={()=>runImport(()=>save('/ssa/imports/'+id+'/publish',{}))}>Importar e atualizar base</Button>}
  {!embedded&&can(user,'operational','reverse')&&d.status==='PUBLISHED'&&(!restore?<Button variant="secondary" onClick={()=>setRestore(true)}>Recuperar versão anterior</Button>:<form className="ssa-form" onSubmit={e=>{e.preventDefault();const reason=new FormData(e.currentTarget).get('reason');void run(async()=>{await save('/ssa/imports/'+id+'/restore',{reason});setRestore(false);},'Versão anterior recuperada.');}}><Field label="Justificativa da restauração"><input name="reason" minLength={5} required/></Field><Button busy={busy}>Confirmar restauração</Button></form>)}</>}</Result></section>}
  {!embedded&&<section className="panel import-history"><div className="import-history-heading"><h2>Histórico de importações</h2><div className="import-filters"><label><Search size={16}/><input aria-label="Buscar arquivo ou usuário" placeholder="Buscar arquivo ou usuário" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filtrar por estado" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todos os estados</option><option value="published">Publicados</option><option value="attention">Requer atenção</option><option value="pending">Em andamento ou em prévia</option><option value="reverted">Restaurados</option></select></div></div>
  <Result q={list}>{(data:Row[])=><Grid rows={data.filter(r=>(!filter||group(r)===filter)&&[r.filename,r.username,r.responsible].some(v=>String(v??'').toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR'))))} empty={data.length?'Nenhum lote corresponde à busca.':'Nenhuma planilha recebida.'} cols={[
