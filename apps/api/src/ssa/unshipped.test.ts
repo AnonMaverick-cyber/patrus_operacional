@@ -35,7 +35,7 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   const buffer=fixture(),batch=await stageUnshipped(actor,'sintetico.xlsx',buffer);
   expect((await stageUnshipped(actor,'copia.xlsx',buffer)).id).toBe(batch.id);
   expect(await readUnshipped(actor,'',1,'')).toBeNull();
-  await publishUnshipped(actor,batch.id,'SSA integral');await publishUnshipped(actor,batch.id,'SSA integral');
+  await publishUnshipped(actor,batch.id);await publishUnshipped(actor,batch.id);
   const queue=await readUnshipped(actor,'',1,'',{scope:'outbound'});
   expect(queue).toMatchObject({total:136,priorities:{documents:136}});
   expect(queue?.groups).toContainEqual(expect.objectContaining({dimension:'service_customer',label:'Tomador fictício',documents:136}));
@@ -53,14 +53,13 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   expect(await readUnshipped(actor,'',1,'',{document_type:'RPS',volume_count_from:1,origin_branch:'ORIG'})).toMatchObject({total:9,priorities:{documents:9,volumes:'9',no_destination:0,no_deadline:0,delayed:0,stale:9}});
   expect(await readUnshipped(actor,'00009',1,'AUD004')).toMatchObject({total:0,volumes:null,priorities:{documents:1,no_destination:0,no_deadline:0,delayed:1}});
   const invalid=await stageUnshipped(actor,'invalido.xlsx',fixture(r=>{r.at(-2)![7]=0;}));
-  await expect(publishUnshipped(actor,invalid.id,'SSA integral')).rejects.toThrow();
+  await expect(publishUnshipped(actor,invalid.id)).rejects.toThrow();
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({id:batch.id,total:137,volumes:'161'});
   await recordUnshippedAction(actor,batch.id,3,'AUD003','Em análise','Verificar documento sintético');
   expect(await unshippedDetail(actor,batch.id,3)).toMatchObject({actions:[{state:'Em análise'}],fields:{Número:'00001'}});
   await recordUnshippedAction(actor,batch.id,3,'DOCUMENT','Em análise','Verificar na doca');
   const changed=await stageUnshipped(actor,'revisao.xlsx',fixture(r=>{r[2][22]='Nova rota';}));
-  await expect(publishUnshipped(actor,changed.id,'Recorte parcial')).rejects.toThrow();
-  await publishUnshipped(actor,changed.id,'SSA integral');
+  await publishUnshipped(actor,changed.id);
   expect(await readUnshipped(actor,'',1,'')).toMatchObject({comparison:{changed:1,route_changes:1,current_documents:137,previous_documents:137}});
   expect((await readUnshipped(actor,'00001',1,''))?.items[0].treatment).toMatchObject({state:'Em análise',assignee:actor.name,note:'Verificar na doca'});
   const observations=(await unshippedDetail(actor,changed.id,3)).observations;
@@ -89,7 +88,7 @@ it('concilia a identidade completa, preserva a busca física e acompanha ausênc
   const branch=await db.branch.create({data:{code:'ORIG',name:'Origem Teste',city:'Teste'}});
   const op:Actor={...actor,branchId:branch.id};
   const run=await stageUnshipped(op,'inicial.xlsx',fixture());
-  await publishUnshipped(op,run.id,'Integral');
+  await publishUnshipped(op,run.id);
   const cases=(tab:string,filters:Record<string,string>={})=>unshippedCases(op,tab,1,filters);
   expect((await unshippedDetail(op,run.id,11)).reconciliation).toBe('Aguardando atualização da base operacional');
   const add=async(key:string,origin:string,series:string,historical=false)=>{
@@ -130,11 +129,11 @@ it('concilia a identidade completa, preserva a busca física e acompanha ausênc
   await add('ambígua','ORIG','01');
   expect(await unshippedDetail(op,run.id,11)).toMatchObject({reconciliation:'Correspondência ambígua',related:null});
   const reduced=await stageUnshipped(op,'menos.xlsx',fixture(rows=>{rows.splice(10,1);rows.at(-2)![2]='136';rows.at(-2)![7]=159;rows.at(-2)![17]=1;}));
-  await publishUnshipped(op,reduced.id,'Integral');
+  await publishUnshipped(op,reduced.id);
   expect((await cases('history',{metric:'absent'})).items[0]).toMatchObject({number:'00009',present:false,physical_state:'Localizada parcialmente'});
   await recordUnshippedAction(op,run.id,11,'DOCUMENT','Em investigação','Consulta ausente');
   const next=await stageUnshipped(op,'retorno.xlsx',fixture(rows=>{rows[10][22]='Rota B';}));
-  await publishUnshipped(op,next.id,'Integral');
+  await publishUnshipped(op,next.id);
   expect((await cases('history',{metric:'recurrent'})).items[0]).toMatchObject({number:'00009',present:true,state:'Em investigação',physical_state:'Localizada parcialmente',located:'1'});
   const latest=await unshippedDetail(op,next.id,11);
   expect(latest.actions).toHaveLength(2);expect(latest.rules).not.toContain('AUD001');
@@ -146,7 +145,7 @@ it('prioriza emissão antiga antes da paginação, do remetente e da prioridade 
   const batch=await stageUnshipped(op,'antiguidade.xlsx',fixture(rows=>{
     rows[138][6]=44000; rows[137][6]=44001; rows[136][6]=null; rows[135][6]=80000;
   }));
-  await publishUnshipped(op,batch.id,'Integral');
+  await publishUnshipped(op,batch.id);
   const first=await readUnshipped(op,'',1,'');
   expect(first.items.slice(0,2).map(r=>r.data.document_number)).toEqual(['00137','00136']);
   expect(first.items[0].emission_days).toBeGreaterThan(first.items[1].emission_days);

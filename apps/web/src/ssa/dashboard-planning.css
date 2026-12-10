@@ -56,6 +56,7 @@
 .ops-secondary-totals > a:hover { background: var(--soft); }
 .ops-secondary-totals strong { margin-left: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ops-secondary-totals > .ops-monday { color: var(--accent-text); }
+.ops-main-grid { grid-template-columns: minmax(0, 1fr); }
 .ops-main-grid, .ops-support-grid, .ops-analytics-grid { display: grid; gap: 16px; align-items: start; min-width: 0; }
 .ops-support-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .ops-analytics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -200,7 +201,7 @@
 .ops-other-pending a > span { flex: 1; min-width: 0; }
 .ops-tracking-count { margin: -3px 16px 10px; color: var(--muted); font-size: 11px; }
 .ops-tracking-stale { display: flex; align-items: start; gap: 6px; padding: 8px; margin: 0 16px 12px; font-size: 12px; color: var(--warning); background: var(--warning-soft); border-radius: 6px; overflow-wrap: anywhere; }
-.ops-tracked-list { list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 8px; }
+.ops-tracked-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 8px; }
 .ops-tracked-trip { min-width: 0; border: 1px solid var(--border); border-radius: 8px; }
 .ops-tracked-trip summary { display:grid; grid-template-columns:20px minmax(0,1fr) 17px; gap:5px 8px; align-items:start; list-style:none; padding:12px; }
 .ops-tracked-trip summary > svg:first-child { color:var(--muted); grid-area:1/1; }
@@ -294,16 +295,11 @@
   .ops-trips .ops-ledger thead th:last-child { width: 3rem; }
 }
 @container (min-width: 1000px) {
-  .ops-main-grid { grid-template-columns: minmax(0,1fr) minmax(280px,.42fr); }
   .ops-support-grid { grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); align-items: start; }
   .ops-analytics-grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
   .ops-analytics-grid > .ops-deadlines { grid-column: auto; }
 }
-@container (min-width: 1600px) {
-  .ops-shell:not(.collapsed) .ops-main-grid {
-    grid-template-columns: minmax(0,1fr) clamp(300px,25%,480px);
-  }
-}
+
 @container (max-width: 850px) {
   .ops-metric { gap: 8px; }
   .ops-metric-icon { width: 34px; height: 34px; }

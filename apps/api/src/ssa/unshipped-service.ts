@@ -78,16 +78,17 @@ export async function stageUnshipped(actor:Actor, filename:string, buffer:Buffer
   },{timeout:60000});
 }
 
-export async function publishUnshipped(actor:Actor,id:string,coverage:string){
+export async function publishUnshipped(actor:Actor,id:string){
   return db.$transaction(async tx=>{
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${actor.branchId+'unshipped'}))`;
     const [run]=await tx.$queryRaw<any[]>`SELECT * FROM ssa_unshipped_runs WHERE id=${id}::uuid AND branch_id=${actor.branchId}::uuid FOR UPDATE`;
     ensure(run&&!run.report.errors.length,'Prévia inválida.');
-    if(run.published_at)return {id};
-    const [previous]=await tx.$queryRaw<any[]>`SELECT * FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
-    ensure(!previous||previous.received_at<=run.received_at,'Já existe uma consulta mais recente.');
-    ensure(!previous?.coverage||previous.coverage===coverage,'A cobertura informada difere da consulta ativa. Confira o período e os filtros no Benner.');
+    const [active]=await tx.$queryRaw<any[]>`SELECT id FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL ORDER BY published_at DESC LIMIT 1`;
+    if(active?.id===id)return {id};
+    const [previous]=await tx.$queryRaw<any[]>`SELECT id,coverage FROM ssa_unshipped_runs WHERE branch_id=${actor.branchId}::uuid AND published_at IS NOT NULL AND id<>${id}::uuid ORDER BY published_at DESC LIMIT 1`;
     const prior=previous?.id??null;
+    const coverage=previous?.coverage||'Consulta atual';
+    await tx.$executeRaw`DELETE FROM ssa_unshipped_changes WHERE run_id=${id}::uuid`;
     await tx.$executeRaw`INSERT INTO ssa_unshipped_changes(run_id,document_key,kind,previous_run)
       SELECT ${id}::uuid,coalesce(n.document_key,p.document_key),
         CASE WHEN n.document_key IS NULL THEN 'absent' WHEN p.document_key IS NULL THEN 'new' ELSE 'changed' END,${prior}::uuid

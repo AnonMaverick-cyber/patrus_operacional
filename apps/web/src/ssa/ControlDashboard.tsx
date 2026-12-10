@@ -26,9 +26,10 @@ const colors = ['var(--red)', 'var(--orange)', 'var(--info)', '#0891B2', '#7C3AE
 const priorityLabels: Record<string, string> = { P0: 'Crítica', P1: 'Alta', P2: 'Atenção', P3: 'Normal', P4: 'Baixa' };
 function tripStageColor(stage?: Row, key = stage?.key) {
   if (key === 'unloading') return '#00864B';
+  if (key === 'distribution') return '#7C3AED';
   if (stage?.color) return stage.color;
   if (key === 'transfer') return '#2563EB';
-  return key === 'distribution' ? '#16A34A' : '#64748B';
+  return '#64748B';
 }
 
 function stageTextColor(hex: string) {
@@ -46,11 +47,6 @@ const plateList = (row: Row) => [...new Set([row.trailer1 || row.trailer, row.tr
 const plateKey = (value: unknown) => String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
 const activeUnloadingPlate = (row: Row, plates = plateList(row)) => row.statusKey !== 'unloading' ? ''
   : row.activeTrailer || (plates.length === 1 ? plates[0] : '');
-const tripStatusText = (row: Row, label: string) => {
-  if (row.statusKey !== 'unloading') return label;
-  const active = activeUnloadingPlate(row);
-  return active ? `${label} · ${active}` : `${label} · placa a confirmar`;
-};
 const priorityClass = (priority: string) => priority || 'unknown';
 
 function PanelTitle({ icon: Icon, title, children }: { icon: typeof Activity; title: string; children?: ReactNode }) {
@@ -61,16 +57,12 @@ function PlateLabels({ row }: { row: Row }) {
   const plates = plateList(row);
   const active = activeUnloadingPlate(row, plates);
   const unloading = row.statusKey === 'unloading';
-  return <span className={'ops-plates' + (unloading ? ' ops-plates--unloading' : '')} aria-label={unloading ? 'Placas e situação das carretas' : 'Placas das carretas'}>{plates.length ? plates.map((plate, index) => {
+  return <span className={'ops-plates' + (unloading ? ' ops-plates--unloading' : '')} aria-label="Placas das carretas">{plates.length ? plates.map(plate => {
     const isActive = Boolean(active) && plateKey(active) === plateKey(plate);
-    return <span key={plate} data-unloading={isActive || undefined}>
-      <span>{plates.length > 1 ? 'Carreta ' + (index + 1) : 'Carreta'}</span><b>{plate}</b>
-      {unloading && <small className={isActive ? 'is-unloading' : active ? 'is-idle' : 'is-unconfirmed'}>
-        {isActive ? 'Em descarregamento' : active ? 'Fora da doca' : 'Placa a confirmar'}
-      </small>}
+    return <span key={plate} data-unloading={isActive || undefined}><b>{plate}</b>
+      {isActive && <small className="is-unloading">Em descarregamento</small>}
     </span>;
-  }
-  ) : <span className="ops-muted">Carreta não informada</span>}</span>;
+  }) : <span className="ops-muted">—</span>}</span>;
 }
 
 function Priority({ value }: { value: string }) {
@@ -247,7 +239,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
   return <li className="ops-block-card" style={{ '--trip-color': stageColor, '--block-stage-ink': stageTextColor(stageColor) } as CSSProperties}>
     <header className="ops-block-header">
       <div className="ops-block-status">
-        <span className="ops-trip-state"><i aria-hidden="true"/>{tripStatusText(row, stage?.label || row.status || 'Sem posição')}</span>
+        <span className="ops-trip-state"><i aria-hidden="true"/>{stage?.label || row.status || 'Sem posição'}</span>
         <Priority value={row.priority}/>
       </div>
       <h3><Link to={tripPath(row)}>{row.trip}<ArrowUpRight size={16} aria-hidden="true"/></Link></h3>
@@ -384,7 +376,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
       <small className="ops-distributed-date-volumes">{number(volumes)} vol.</small></div> : documentCount;
   };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
-  const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{tripStatusText(row, statusFor(row)?.label || row.status || 'Sem posição')}</span>;
+  const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
   const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}

@@ -14,7 +14,7 @@ export const towerStatuses:StatusDefinition[]=[
  {key:'unloading',label:'Em descarregamento',color:'#EA580C',icon:'PackageOpen',kind:'status',rule:'Descarga local iniciada/pausada ou status explícito da base.'},
  {key:'finished',label:'Aguardando conferência',color:'#DB2777',icon:'ClipboardCheck',kind:'status',rule:'Descarga concluída; conferência ainda não iniciada.'},
  {key:'checking',label:'Em conferência',color:'#4F46E5',icon:'ClipboardList',kind:'status',rule:'Conferência iniciada no portal ou status explícito da fonte.'},
- {key:'distribution',label:'Distribuído',color:'#16A34A',icon:'PackageCheck',kind:'status',rule:'Carga distribuída em outra filial, com viagem destinada à unidade.'},
+ {key:'distribution',label:'Distribuído',color:'#7C3AED',icon:'PackageCheck',kind:'status',rule:'Carga distribuída em outra filial, com viagem destinada à unidade.'},
  {key:'pendingFinalize',label:'Finalizar viagem',color:'#B45309',icon:'Flag',kind:'status',rule:'Ação pendente explicitamente informada na fonte.'},
  {key:'empty',label:'Truck ou baú vazio',color:'#64748B',icon:'Truck',kind:'facet',rule:'Descarga física confirmada integralmente ou marcação explícita de veículo vazio.'},
  {key:'released',label:'Liberado',color:'#166534',icon:'CircleCheck',kind:'status',rule:'Liberação local registrada ou status explícito da fonte.'},

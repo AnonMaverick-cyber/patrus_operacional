@@ -94,14 +94,18 @@ function CasePolicy(){
   {Object.entries({ageDays:'Permanência na lista (dias)',movementHours:'Tempo sem movimentação (horas)',deadlineHours:'Proximidade do prazo (horas)',valueThreshold:'Valor para investigação prioritária (opcional)'}).map(([k,label])=><Field key={k} label={label}><input type="number" min={k==='valueThreshold'?0.01:1} step={k==='valueThreshold'?0.01:1} name={k} required={k!=='valueThreshold'} defaultValue={d[k]??''}/></Field>)}
   <Button busy={busy}>Salvar critérios da fila</Button></form>}</Result></details>;
 }
-export function UnshippedUpload(){
+export function UnshippedUpload({onPublished}:{onPublished:()=>void}){
   const {user}=usePortal();
   const [preview,setPreview]=useState<Row|null>(null);
   const [history,setHistory]=useState(false);
-  const [coverage,setCoverage]=useState('');
   const [filename,setFilename]=useState('');
-  const [publishedCoverage,setPublishedCoverage]=useState('');
+  const [published,setPublished]=useState(false);
   const {busy,run}=useWrite();
+  const publish=()=>void run(async()=>{
+    await api('/ssa/imports/unshipped/'+preview?.id+'/publish',{method:'POST'});
+    setPublished(true);setPreview(null);setFilename('');
+    onPublished();
+  },'Consulta de Não Embarcados publicada e substituída.');
   return <details className="panel ssa-block unshipped-upload">
     <summary className="unshipped-launch">
       <span className="unshipped-launch-icon"><FileSpreadsheet size={23} aria-hidden="true"/></span>
@@ -111,19 +115,20 @@ export function UnshippedUpload(){
     <div className="unshipped-upload-body"><label className="unshipped-picker"><FileText size={26} aria-hidden="true"/>
     <span><strong>{filename||'Exportação do Benner'}</strong><small>Arquivo .xlsx · Aba Consulta · Mantenha os cabeçalhos e o rodapé.</small></span>
     <b>{filename?'Trocar arquivo':'Escolher arquivo'}</b><input aria-label="Arquivo Benner de Não Embarcados (.xlsx)" type="file" accept=".xlsx" disabled={busy} onChange={e=>{
-      const file=e.target.files?.[0];if(!file)return;e.target.value='';setPreview(null);setFilename(file.name);setCoverage('');setPublishedCoverage('');
+      const file=e.target.files?.[0];if(!file)return;e.target.value='';setPreview(null);setFilename(file.name);setPublished(false);
       if(file)void run(async()=>{const body=new FormData();body.append('file',file);
         setPreview(await api('/ssa/imports/unshipped/preview',{method:'POST',body}));});
     }}/></label>
     {busy&&<p role="status">Processando…</p>}
     {preview&&<><section className="unshipped-review"><h3>Conferência do arquivo</h3><p>Compare estes totais com o rodapé da planilha.</p><dl>{[['Documentos',preview.documents],['Volumes',preview.totals.volume_count],['Linhas de rodapé',preview.footers]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>
       {!!preview.missing?.length&&<p>Campos ausentes: {preview.missing.join(', ')}</p>}{!!preview.schemaChanges?.length&&<details open><summary>Mudanças desde a consulta publicada</summary><ul>{preview.schemaChanges.map((v:string)=><li key={v}>{v}</li>)}</ul></details>}<details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
-      </section><section className="unshipped-publish"><h3>Publicação no painel</h3><p>Informe os filtros usados no Benner. Repita a descrição nas próximas consultas com a mesma cobertura.</p>
-      <Field label="Cobertura da consulta (filial, período e filtros do Benner)"><input aria-describedby="ne-coverage-help" placeholder="Ex.: SSA, todas as emissões, todos os destinos" value={coverage} maxLength={180} onChange={e=>setCoverage(e.target.value)}/></Field><small id="ne-coverage-help">Use pelo menos 3 caracteres para identificar a cobertura.</small>{preview.errors.length?<><strong>Corrija os itens abaixo e envie o arquivo novamente.</strong><ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul></>:<Button busy={busy} disabled={coverage.trim().length<3} onClick={()=>void run(async()=>{
-        await api('/ssa/imports/unshipped/'+preview.id+'/publish',{method:'POST',body:JSON.stringify({coverage})});setPublishedCoverage(coverage.trim());setPreview(null);setFilename('');setCoverage('');
-      },'Consulta de Não Embarcados publicada.')}>Publicar esta consulta</Button>}
+      </section><section className="unshipped-publish"><h3>Publicação no painel</h3><p>Ao publicar, esta planilha substitui a consulta atual.</p>
+      {preview.errors.length ? <>
+        <strong>Corrija os itens abaixo e envie o arquivo novamente.</strong>
+        <ul>{preview.errors.map((e:string,i:number)=><li key={i}>{e}</li>)}</ul>
+      </> : <Button busy={busy} onClick={publish}>Publicar e substituir</Button>}
     </section></>}
-    {publishedCoverage&&<p className="unshipped-receipt" role="status"><strong>Publicação concluída</strong><span>Cobertura: {publishedCoverage}</span></p>}
+    {published&&<p className="unshipped-receipt" role="status"><strong>Planilha publicada</strong><span>A consulta anterior foi substituída.</span></p>}
     <footer className="unshipped-tools"><details onToggle={e=>setHistory(e.currentTarget.open)}><summary>Histórico de importações de Não Embarcados</summary><p>Selecione um arquivo para consultar o resultado da validação.</p>{history&&<ImportHistory/>}</details>{['ADMIN','SUPERADMIN'].includes(user.role)&&<><ColumnMapping/><CasePolicy/></>}</footer></div>
   </details>;
 }
@@ -249,7 +254,7 @@ export function UnshippedPanel(){
   };
   const filtered=!!selectedGroup||!!search||!!rule||Object.keys(filters).length>0;
   return <section className="unshipped-workspace" id="nao-embarcados">
-    <header className="unshipped-heading"><div className="unshipped-title"><span className="unshipped-emblem"><PackageOpen size={27} aria-hidden="true"/></span><div><span className="ne-eyebrow">OPERAÇÃO SSA · ACOMPANHAMENTO</span><h1>Tratamento de Não Embarcados</h1><p className="ne-heading-description">Organize por remetente. Confira os documentos. Registre a próxima ação.</p>{query.data?.publishedAt&&<p>Última publicação em {stamp(query.data.publishedAt)} · {query.data.coverage}</p>}</div></div><div className="ssa-actions">
+    <header className="unshipped-heading"><div className="unshipped-title"><span className="unshipped-emblem"><PackageOpen size={27} aria-hidden="true"/></span><div><span className="ne-eyebrow">OPERAÇÃO SSA · ACOMPANHAMENTO</span><h1>Tratamento de Não Embarcados</h1><p className="ne-heading-description">Organize por remetente. Confira os documentos. Registre a próxima ação.</p>{query.data?.publishedAt&&<p>Última publicação em {stamp(query.data.publishedAt)}</p>}</div></div><div className="ssa-actions">
 
       {can(user,'operational','import')&&<Button type="button" onClick={()=>setView('imports')}><FileSpreadsheet size={16}/>Importar planilha</Button>}<Button type="button" variant="secondary" busy={query.isFetching} onClick={()=>{void query.refetch();if(selectedGroup)void groupedQuery.refetch();}}><RefreshCw size={16} aria-hidden="true"/>Atualizar consulta</Button>
     </div></header>
@@ -260,7 +265,7 @@ export function UnshippedPanel(){
     <div className="unshipped-switch" role="group" aria-label="Visualização da consulta">
       {Object.entries(caseTabs).filter(([k])=>k!=='imports'||can(user,'operational','import')).map(([k,label])=><button key={k} type="button" aria-pressed={view===k} onClick={()=>setView(k as keyof typeof caseTabs)}>{label}</button>)}
     </div>
-    {view==='imports'?<div className="ssa-imports"><UnshippedUpload/></div>:view!=='queue'?<><UnshippedCases key={view} tab={view} open={setDetail} chart={groups=><Breakdown groups={groups}/>}/></>:<>
+    {view==='imports'?<div className="ssa-imports"><UnshippedUpload onPublished={()=>{clearFilters();setView('queue');}}/></div>:view!=='queue'?<><UnshippedCases key={view} tab={view} open={setDetail} chart={groups=><Breakdown groups={groups}/>}/></>:<>
     <div className="ne-queue-intro"><div><span className="ne-eyebrow">FILA DE TRABALHO</span><h2>Documentos para acompanhar</h2></div><span>Selecione um documento para abrir a tratativa</span></div><div className="ssa-toolbar unshipped-search"><Field label="Documentos exibidos"><select value={scope} onChange={e=>{setScope(e.target.value);setPage(1);}}><option value="queue">Fila de tratamento de SSA</option><option value="local">SSA → SSA · conferir destino</option><option value="all">Todos os documentos da exportação</option></select></Field><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>selectRule(e.target.value)}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
       <div className="ne-search-actions"><Button type="button" variant="secondary" aria-pressed={filters.document_type==='RPS'} onClick={()=>{const next={...filters};if(next.document_type==='RPS')delete next.document_type;else next.document_type='RPS';setFilters(next);setFilterReset(value=>value+1);setPage(1);}}>Conferir RPS</Button>
