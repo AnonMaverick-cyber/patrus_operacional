@@ -189,10 +189,38 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
    for(const candidate of match.match==='conflict'?match.candidates:[])trackingConflicts.add(candidate);
    if(match.linkedTrip){if(trackers.has(match.linkedTrip)){trackers.set(match.linkedTrip,null);trackingConflicts.add(match.linkedTrip);}else trackers.set(match.linkedTrip,t);}
  }
+  const plateKey=(value:unknown)=>String(value||'').replace(/[^a-z0-9]/gi,'').toUpperCase();
+  const unloadingCandidates=[...groups.values()].filter(x=>tripStatus(x).key==='unloading'&&!x.vehicleInconsistent)
+    .map(x=>({trip:x.trip,tractors:[x.tractor].filter(Boolean),trailers:[x.trailer1,x.trailer2].filter(Boolean),drivers:[x.driver].filter(Boolean),lines:[x.line].filter(Boolean)}));
+  const activeUnloadingTrailers=new Map<string,string>();
+  const ambiguousUnloadingTrips=new Set<string>();
+  if(apisulSnapshotFresh)for(const t of tracking){
+    if(t.trackingSource!=='APISUL'||!t.observedAt||Date.now()-+t.observedAt>settings.apisulMinutes*3*60000
+      ||+t.observedAt>Date.now()+60000||t.extra?.gpsStatus&&t.extra.gpsStatus!=='ok')continue;
+    const match=matchTracking(t as any,unloadingCandidates);
+    if(match.match==='conflict'){
+      for(const trip of match.candidates){ambiguousUnloadingTrips.add(trip);activeUnloadingTrailers.delete(trip);}
+      continue;
+    }
+    if(!match.linkedTrip)continue;
+    const group=groups.get(match.linkedTrip);
+    if(!group||group.vehicleInconsistent)continue;
+    if(ambiguousUnloadingTrips.has(group.trip))continue;
+    const reportedTrailers=[t.trailer,t.extra?.trailer2].filter((plate):plate is string=>typeof plate==='string'&&plate.trim()!=='');
+    const trailers=reportedTrailers.filter((plate,index)=>reportedTrailers.findIndex(other=>plateKey(other)===plateKey(plate))===index);
+    if(trailers.length!==1){activeUnloadingTrailers.delete(group.trip);ambiguousUnloadingTrips.add(group.trip);continue;}
+    const plate=group.trailer1&&plateKey(group.trailer1)===plateKey(trailers[0])?group.trailer1
+      :group.trailer2&&plateKey(group.trailer2)===plateKey(trailers[0])?group.trailer2:null;
+    if(!plate){activeUnloadingTrailers.delete(group.trip);ambiguousUnloadingTrips.add(group.trip);continue;}
+    const previous=activeUnloadingTrailers.get(group.trip);
+    if(previous&&plateKey(previous)!==plateKey(plate)){activeUnloadingTrailers.delete(group.trip);ambiguousUnloadingTrips.add(group.trip);continue;}
+    activeUnloadingTrailers.set(group.trip,plate);
+  }
  const stageNames:Record<string,string>={arrived:'Aguardando descarregamento',assigned:'Doca atribu\u00edda',positioned:'Em posicionamento',unloading:'Em descarregamento',paused:'Descarga pausada',finished:'Aguardando confer\u00eancia',checking:'Em confer\u00eancia',released:'Carreta liberada'};
  const reconciliationLabels:Record<string,string>={monitored:'Monitorada no Apisul',unconfirmed:'A confirmar no Apisul',stale:'Sincroniza\u00e7\u00e3o Apisul desatualizada',unavailable:'Sem sincroniza\u00e7\u00e3o v\u00e1lida',conflict:'Diverg\u00eancia de rastreamento',manual:'Posi\u00e7\u00e3o manual'};
  for(const g of groups.values()){
    const state=tripStatus(g);g.statusKey=state.key;g.statusColor=state.color;g.statusIcon=state.icon;
+   g.activeTrailer=state.key==='unloading'?activeUnloadingTrailers.get(g.trip)||null:null;
    if(g.stage)g.status=stageNames[g.stage]||g.status;else g.status=state.label;
    const t=state.key==='transfer'?trackers.get(g.trip):null;
    const compatible=!!t&&(!g.vehicleInconsistent||t.manual===g.trip);

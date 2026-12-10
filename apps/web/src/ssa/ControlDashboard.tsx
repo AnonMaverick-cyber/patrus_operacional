@@ -43,6 +43,14 @@ function stageTextColor(hex: string) {
 const trackingScopes: Record<string, string> = { destination: 'Destino final', next_stop: 'Próxima parada', unknown: 'Destino a confirmar' };
 const tripPath = (row: Row) => root + 'viagens/' + encodeURIComponent(row.trip);
 const plateList = (row: Row) => [...new Set([row.trailer1 || row.trailer, row.trailer2].filter(Boolean))] as string[];
+const plateKey = (value: unknown) => String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+const activeUnloadingPlate = (row: Row, plates = plateList(row)) => row.statusKey !== 'unloading' ? ''
+  : row.activeTrailer || (plates.length === 1 ? plates[0] : '');
+const tripStatusText = (row: Row, label: string) => {
+  if (row.statusKey !== 'unloading') return label;
+  const active = activeUnloadingPlate(row);
+  return active ? `${label} · ${active}` : `${label} · placa a confirmar`;
+};
 const priorityClass = (priority: string) => priority || 'unknown';
 
 function PanelTitle({ icon: Icon, title, children }: { icon: typeof Activity; title: string; children?: ReactNode }) {
@@ -51,8 +59,17 @@ function PanelTitle({ icon: Icon, title, children }: { icon: typeof Activity; ti
 
 function PlateLabels({ row }: { row: Row }) {
   const plates = plateList(row);
-  return <span className="ops-plates" aria-label="Placas das carretas">{plates.length ? plates.map((plate, index) =>
-    <span key={plate}><span>{plates.length > 1 ? 'Carreta ' + (index + 1) : 'Carreta'}</span><b>{plate}</b></span>
+  const active = activeUnloadingPlate(row, plates);
+  const unloading = row.statusKey === 'unloading';
+  return <span className={'ops-plates' + (unloading ? ' ops-plates--unloading' : '')} aria-label={unloading ? 'Placas e situação das carretas' : 'Placas das carretas'}>{plates.length ? plates.map((plate, index) => {
+    const isActive = Boolean(active) && plateKey(active) === plateKey(plate);
+    return <span key={plate} data-unloading={isActive || undefined}>
+      <span>{plates.length > 1 ? 'Carreta ' + (index + 1) : 'Carreta'}</span><b>{plate}</b>
+      {unloading && <small className={isActive ? 'is-unloading' : active ? 'is-idle' : 'is-unconfirmed'}>
+        {isActive ? 'Em descarregamento' : active ? 'Fora da doca' : 'Placa a confirmar'}
+      </small>}
+    </span>;
+  }
   ) : <span className="ops-muted">Carreta não informada</span>}</span>;
 }
 
@@ -230,7 +247,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
   return <li className="ops-block-card" style={{ '--trip-color': stageColor, '--block-stage-ink': stageTextColor(stageColor) } as CSSProperties}>
     <header className="ops-block-header">
       <div className="ops-block-status">
-        <span className="ops-trip-state"><i aria-hidden="true"/>{stage?.label || row.status || 'Sem posição'}</span>
+        <span className="ops-trip-state"><i aria-hidden="true"/>{tripStatusText(row, stage?.label || row.status || 'Sem posição')}</span>
         <Priority value={row.priority}/>
       </div>
       <h3><Link to={tripPath(row)}>{row.trip}<ArrowUpRight size={16} aria-hidden="true"/></Link></h3>
@@ -367,7 +384,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
       <small className="ops-distributed-date-volumes">{number(volumes)} vol.</small></div> : documentCount;
   };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
-  const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
+  const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{tripStatusText(row, statusFor(row)?.label || row.status || 'Sem posição')}</span>;
   const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
@@ -422,7 +439,7 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
         <thead><tr><th scope="col">Viagem / rota</th><th scope="col">Carreta</th><th scope="col">Situação</th><th scope="col">Prioridade</th>{days.map(day => <th scope="col" key={day.date} className={'ops-date-column' + (day.offset === 1 ? ' is-tomorrow' : '')}>{day.label}<small>{shortDay(day.date)}</small></th>)}<th scope="col" className="ops-row-sum">Nos dias exibidos</th><th scope="col" className="ops-row-sum">Total da viagem</th><th scope="col"><span className="sr-only">Detalhes</span></th></tr></thead>
         <tbody>{visible.map(row => <Fragment key={row.trip}><tr style={{ '--trip-color': tripStageColor(statusFor(row)) } as CSSProperties}>
           <th scope="row"><Link to={tripPath(row)}>{row.trip}</Link><small>{tripRoute(row)}</small>{signals(row,'activity')}</th>
-          <td className="ops-plate-cell">{plateList(row).length ? plateList(row).map((plate, index) => <span key={plate}><b>{plate}</b>{plateList(row).length > 1 && <small>Carreta {index + 1}</small>}</span>) : <span className="ops-muted">Não informada</span>}</td>
+          <td className="ops-plate-cell"><PlateLabels row={row}/></td>
           <td>{state(row)}</td><td><Priority value={row.priority}/>{signals(row,'priority')}</td>
           {days.map(day => <td className={'ops-date-column' + (day.offset === 1 ? ' is-tomorrow' : '')} key={day.date}>{dateButton(row, day)}</td>)}
           <td className="ops-row-sum">{number(tripTotal(row))}</td><td className="ops-row-sum">{number(row.docs)}</td>

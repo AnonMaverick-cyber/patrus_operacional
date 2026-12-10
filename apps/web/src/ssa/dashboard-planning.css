@@ -955,3 +955,23 @@
 .ops-unloading-sources dt { color:var(--text); font-size:12px; }
 .ops-unloading-sources dt small { display:block; margin-top:2px; color:var(--muted); font-size:11px; }
 .ops-unloading-sources dd { margin:0; color:var(--accent-text); font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+
+/* Keep each trailer's unloading state attached to its own plate. */
+.ops-plates--unloading { display:grid; justify-items:start; gap:4px; }
+.ops-plates--unloading > span {
+  display:grid;
+  grid-template-columns:auto auto;
+  align-items:baseline;
+  gap:1px 7px;
+  max-width:100%;
+  padding:3px 6px;
+  border:1px solid var(--border);
+  border-radius:6px;
+  background:var(--surface);
+}
+.ops-plates--unloading > span[data-unloading=true] { border-color:var(--success); background:var(--success-soft); }
+.ops-plates--unloading > span > small { grid-column:1/-1; font-size:10px; line-height:1.25; }
+.ops-plates--unloading > span > small.is-unloading { color:var(--success); font-weight:700; }
+.ops-plates--unloading > span > small.is-idle { color:var(--muted); }
+.ops-plates--unloading > span > small.is-unconfirmed { color:var(--warning); }
+.ops-plate-cell .ops-plates--unloading { min-width:120px; }
