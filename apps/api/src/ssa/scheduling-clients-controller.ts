@@ -7,7 +7,7 @@ import { db } from '../db';
 import { parse } from '../validation';
 import { towerAccess } from './security';
 import { paging } from './deadlines';
-import { clientDetails, exportClients, listClients, writeClient } from './scheduling-clients';
+import { clientDetails, exportClients, listClients, writeClient, restoreClient } from './scheduling-clients';
 import { applyClients, clientBatch, parseClientRows, previewClients, readClientWorkbook, schedulingUploadLimit } from './scheduling-clients-import';
 
 type Request = Parameters<typeof towerAccess>[0];
@@ -70,6 +70,9 @@ export class SchedulingClientsController {
   }
   @Get(':id') details(@Req() req:Request,@Param('id') id:string,@Query() q:Record<string,unknown>) {
     return clientDetails(towerAccess(req).branchId,id,q);
+  }
+  @Post(':id/restore') restore(@Req() req:Request,@Param('id') id:string,@Body() input:unknown) {
+    return restoreClient(admin(req,'edit'),id,input);
   }
   @Patch(':id') edit(@Req() req:Request,@Param('id') id:string,@Body() input:unknown) {
     return writeClient(admin(req,'edit'),input,id);

@@ -409,7 +409,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   });
   const dashboardMode = location.pathname === '/operacional/dashboard' || (location.pathname === '/' && user.branch.code === 'SSA' && can(user,'operational'));
   const available = accessibleModules(user);
-  const resolvedPath=dashboardMode?'/operacional/dashboard':location.pathname.startsWith('/operacional/documentos/')?'/operacional/documentos':location.pathname.startsWith('/operacional/viagens/')?'/operacional/torre':location.pathname;
+  const resolvedPath=dashboardMode?'/operacional/dashboard':location.pathname.startsWith('/operacional/documentos/')?'/operacional/documentos':location.pathname.startsWith('/operacional/agendamento/')?'/operacional/agendamento':location.pathname.startsWith('/operacional/viagens/')?'/operacional/torre':location.pathname;
   const current = available.find(m=>m.sections.some(s=>s.pages.some(p=>p[0]===resolvedPath)));
   const currentPage=current?.sections.flatMap(s=>s.pages).find(p=>p[0]===resolvedPath)?.[1]||'Operação';
   const open = (type: string, record?: any) => setDialog({ type, record });

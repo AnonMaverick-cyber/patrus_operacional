@@ -27,7 +27,13 @@ import { SchedulingWorkController } from './ssa/scheduling-work-controller';
 import { SchedulingQueueController } from './ssa/scheduling-queue-controller';
 import { SchedulingImportsController } from './ssa/scheduling-imports-controller';
 import { SchedulingRulesController } from './ssa/scheduling-rules-controller';
+import { SchedulingAutomationController } from './ssa/scheduling-automation-controller';
+import { SchedulingBulkController } from './ssa/scheduling-bulk-controller';
+import { SchedulingFiltersController } from './ssa/scheduling-filters-controller';
+import { SchedulingQualityController } from './ssa/scheduling-quality-controller';
+import { SchedulingStatusController } from './ssa/scheduling-status-controller';
 import { SchedulingAuditController } from './ssa/scheduling-audit';
+import { SchedulingReportsController } from './ssa/scheduling-reports';
 import { WorkspacesController } from './ssa/workspaces-controller';
 import { NotificationsCenterController } from './notifications-controller';
 import {EvidenceController} from './ssa/attachments';
@@ -86,7 +92,13 @@ class Errors implements ExceptionFilter {
     SchedulingQueueController,
     SchedulingImportsController,
     SchedulingRulesController,
+    SchedulingAutomationController,
+    SchedulingBulkController,
+    SchedulingFiltersController,
+    SchedulingQualityController,
+    SchedulingStatusController,
     SchedulingAuditController,
+    SchedulingReportsController,
     WorkspacesController,
     NotificationsCenterController,
     EvidenceController,

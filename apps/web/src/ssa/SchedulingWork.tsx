@@ -14,25 +14,26 @@ const events: Record<Action, string> = {
   claim: 'Tratativa assumida', release: 'Tratativa liberada', transfer: 'Tratativa transferida',
   status: 'Status alterado', clear: 'Status limpo', comment: 'Observação',
 };
-type Snapshot = { ownerName: string | null; ownerId: string | null; status: string | null; reason: string | null };
+type Snapshot = { ownerName: string | null; ownerId: string | null; status: string | null; statusLabel?: string; reason: string | null };
 type Event = {
   version: number; createdAt: string; actorName: string; action: Action;
   previous: Snapshot; current: Snapshot; note: string | null;
 };
 type Work = Snapshot & {
   version: number; eligible: boolean; actions: Record<Action, boolean>;
-  statuses: string[]; reasons: string[]; history: Event[]; nextBefore: number | null;
+  statusOptions: {key:string; label:string; justification:boolean}[]; reasons: string[]; history: Event[]; nextBefore: number | null;
 };
 type Props = { documentId: string; onChanged?: () => void };
 
 function statusText(work: Snapshot) {
-  return work.reason ? work.status + ' · ' + work.reason : work.status || 'Sem status';
+  const label = work.statusLabel || work.status || 'Sem status';
+  return work.reason ? label + ' · ' + work.reason : label;
 }
 
 function WorkForm({ action, work, busy, submit, close }: {
   action: Action; work: Work; busy: boolean; submit: (values: Record<string, unknown>) => void; close: () => void;
 }) {
-  const [status, setStatus] = useState(work.status || '');
+  const [status, setStatus] = useState(work.statusOptions.some(s => s.key === work.status) ? work.status! : '');
   const [search, setSearch] = useState('');
   const people = useRead<{rows: {id: string; name: string}[]}>('assignees?q=' + encodeURIComponent(search), action === 'transfer', 0);
   function confirm(event: FormEvent<HTMLFormElement>) {
@@ -43,8 +44,11 @@ function WorkForm({ action, work, busy, submit, close }: {
     {action === 'status' && <>
       <Field label="Novo status"><select name="status" required value={status} onChange={e => setStatus(e.target.value)}>
         <option value="">Selecione o status</option>
-        {work.statuses.map(item => <option key={item}>{item}</option>)}
+        {work.statusOptions.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
       </select></Field>
+      {work.statusOptions.find(s => s.key === status)?.justification && <Field label="Justificativa">
+        <textarea name="note" maxLength={2000} required rows={3}/>
+      </Field>}
       {status === 'Não localizado' && <Field label="Motivo"><select name="reason" defaultValue={work.reason || ''} required>
         <option value="">Selecione o motivo</option>
         {work.reasons.map(item => <option key={item}>{item}</option>)}

@@ -147,4 +147,74 @@ it('confirma apenas os clientes revisados e conserva o histórico e a fila ao ed
   expect((await page({clientId:client})).items.map(d=>d.id)).toEqual([identified]);
   await writeClient(actor,{version:2,status:'INACTIVE'},client);
   expect((await page({clientId:client})).items[0].customerStatus).toBe('INACTIVE');
+  const {restoreClient}=await import('./scheduling-clients');
+  await expect(restoreClient(actor,client,{version:2,sourceVersion:1})).rejects.toThrow(/alterada/);
+  await restoreClient(actor,client,{version:3,sourceVersion:1});
+  const restored=await clientDetails(actor.branchId,client,{});
+  expect(restored.client).toMatchObject({legal_name:'Cliente Matriz',status:'ACTIVE',version:4});
+  expect(restored.history.total).toBe(4);
+});
+
+it('concilia a visão geral com as filas da filial e a emissão',async()=>{
+  const {SchedulingReportsController}=await import('./scheduling-reports');
+  const reports=new SchedulingReportsController();
+  const result=await reports.reports({actor:{...actor,branch:{code:'SSA'}}},{});
+  expect(result.total).toBe((await page({programmed:'all'})).total);
+  expect(result.programmed).toBe((await page({programmed:'only'})).total);
+  expect(result).toMatchObject({customers:1,active_clients:1});
+});
+
+it('revisa ações em lote e recusa repetir uma versão já aplicada',async()=>{
+  const {previewSchedulingBulk,confirmSchedulingBulk}=await import('./scheduling-bulk-service');
+  const row=(await page({clientId:client})).items[0];
+  const preview=await previewSchedulingBulk(actor,{scope:{kind:'selected',items:[{id:row.id,version:row.version}]},command:{action:'priority',priority:'Alta'}});
+  expect(preview.eligible).toBe(1);
+  expect(await confirmSchedulingBulk(actor,{previewId:preview.previewId})).toMatchObject({applied:1});
+  expect(await confirmSchedulingBulk(actor,{previewId:preview.previewId})).toMatchObject({applied:0});
+});
+
+it('preserva versões dos modelos de importação',async()=>{
+  const {saveTemplate,templates}=await import('./scheduling-imports-templates');
+  const template={name:'Conferência SSA',mode:'incremental',aliases:[],previousVersion:0};
+  await saveTemplate(actor,template);
+  await expect(saveTemplate(actor,template)).rejects.toMatchObject({status:409});
+  await saveTemplate(actor,{...template,previousVersion:1});
+  expect((await templates(actor)).map(t=>t.version)).toEqual([2,1]);
+
+});
+
+it('persiste visões por autor e filial e restringe compartilhamento e exclusão', async()=>{
+  const {SchedulingFiltersController}=await import('./scheduling-filters-controller');
+  const filters=new SchedulingFiltersController();
+  const request=(a:Actor)=>({actor:{...a,branch:{code:'SSA'}}});
+  const owner=request(actor), peer=request(colleague);
+  const preset={name:'CT-e em análise',scope:'personal',query:{type:'CTE',sourceUser:['Ana','Bia'],page:'8'},hiddenColumns:['CNPJ']};
+  const personal=await filters.save(owner,preset);
+  const team=await filters.save(owner,{...preset,scope:'team'});
+  expect(await filters.list(peer)).toEqual([expect.objectContaining({id:team.id,mine:false})]);
+  expect(await filters.list(request({...colleague,branchId:foreign}))).toEqual([]);
+  expect(await filters.list(owner)).toContainEqual(expect.objectContaining({
+    id:personal.id,query:{type:'CTE',sourceUser:['Ana','Bia']},hiddenColumns:['CNPJ'],mine:true,
+  }));
+  expect(await filters.save(owner,{...preset,hiddenColumns:[]})).toEqual(personal);
+  await expect(filters.remove(peer,team.id)).rejects.toThrow(/encontrado/);
+  await expect(filters.save(request({...actor,role:'VIEWER'}),{...preset,scope:'team'})).rejects.toThrow();
+  for(const invalid of [{query:{dueFrom:'2026-12-02',dueTo:'2026-12-01'}},{hiddenColumns:['Senha']},
+    {scope:'team',query:{q:accessKey}},{query:{unknown:'1'}}])
+    await expect(filters.save(owner,{...preset,...invalid})).rejects.toThrow();
+  await filters.remove(owner,team.id);
+  expect(await filters.list(peer)).toEqual([]);
+});
+
+it('exporta CSV e Excel com as mesmas colunas visíveis na ordem pedida e com os filtros avançados', async()=>{
+  const {exportSchedulingWorkbook}=await import('./scheduling-queue');
+  const XLS=await import('@e965/xlsx');
+  const query={number:'0001',cnpj:'04252011000110',recipient:'2+2',columns:'dueAt,number',sourceUser:['Ana','Bia']};
+  const csv=await exportSchedulingQueue(actor,query);
+  expect(csv.replace(/^\uFEFF/,'').split('\r\n')).toEqual(['"Previsão","Documento"','"2026-12-10T18:30:00","0001"']);
+  const book=XLS.read(await exportSchedulingWorkbook(actor,query),{type:'buffer'});
+  expect(XLS.utils.sheet_to_json(book.Sheets.Agendamento,{header:1})).toEqual([['Previsão','Documento'],['2026-12-10T18:30:00','0001']]);
+  for(const columns of ['','id','accessKey','number,number'])
+    await expect(exportSchedulingQueue(actor,{columns})).rejects.toThrow();
+  expect((await page({batchId:randomUUID(),note:'Inexistente'})).total).toBe(0);
 });

@@ -55,7 +55,18 @@ export async function clientDetails(branch:string,id:string,query:Record<string,
   return {client,history:{items,page,pageSize,total:client.version}};
 }
 
-export async function writeClient(actor:Actor,input:unknown,id?:string) {
+export async function restoreClient(actor:Actor,id:string,input:unknown) {
+  parse(uuid,id);
+  const request=parse(z.strictObject({version:z.number().int().positive(),sourceVersion:z.number().int().positive()}),input);
+  ensure(request.sourceVersion<request.version,'Selecione uma versão anterior.');
+  const [snapshot]=await db.$queryRaw<{after_data:Client}[]>`SELECT after_data FROM ssa_scheduling_clients_history
+    WHERE branch_id=${actor.branchId}::uuid AND client_id=${id}::uuid AND version=${request.sourceVersion}`;
+  if(!snapshot)throw new NotFoundException('Versão não encontrada.');
+  const changes=Object.fromEntries(Object.keys(fields.shape).map(key=>[key,snapshot.after_data[key as keyof Client]]));
+  return writeClient(actor,{...changes,version:request.version},id,request.sourceVersion);
+}
+
+export async function writeClient(actor:Actor,input:unknown,id?:string,restoredFrom?:number) {
   if (id) parse(uuid,id);
   const payload = id ? parse(edit,input) : parse(create,input);
   try {
@@ -76,6 +87,7 @@ export async function writeClient(actor:Actor,input:unknown,id?:string) {
         updated_by=${actor.id}::uuid,version=version+1,updated_at=clock_timestamp() WHERE id=${id}::uuid AND branch_id=${actor.branchId}::uuid RETURNING *`
       : await tx.$queryRaw<Client[]>`INSERT INTO ssa_scheduling_clients(branch_id,cnpj_normalized,legal_name,trade_name,client_code,economic_group,unit,notes,status,origin,updated_by)
         VALUES(${actor.branchId}::uuid,${cnpj},${value.legal_name},${value.trade_name},${value.client_code},${value.economic_group},${value.unit},${value.notes},${value.status},'MANUAL',${actor.id}::uuid) RETURNING *`;
+      if(restoredFrom) await audit(tx,actor,'RESTORE','scheduling-clients',result.id,{restoredFrom,version:result.version});
       return result;
     });
   } catch (e) {

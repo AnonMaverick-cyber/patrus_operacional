@@ -11,6 +11,8 @@ url.searchParams.set('schema', 'scheduling_work_' + randomUUID().replaceAll('-',
 process.env.DATABASE_URL = url.toString();
 const { db } = await import('../db');
 const { readSchedulingWork: read, changeSchedulingWork: change } = await import('./scheduling-work');
+const { listSchedulingStatus, saveSchedulingStatus, schedulingStatusHistory } = await import('./scheduling-status');
+const { listSchedulingQueue } = await import('./scheduling-queue');
 let operator: Actor, peer: Actor, supervisor: Actor, foreign: Actor, viewer: Actor;
 
 async function document(branchId = operator.branchId) {
@@ -65,7 +67,7 @@ it('transfere com autorização, motivo e notificação única na filial', async
     previous:{ownerId:operator.id}, current:{ownerId:peer.id}, note:transfer.note});
   const notices = await db.notification.findMany({where:{userId:peer.id, key:'scheduling-work:'+peer.branchId+':'+id+':2'}});
   expect(notices).toHaveLength(1);
-  expect(notices[0]).toMatchObject({branchId:peer.branchId, link:'/operacional/agendamentos/documentos'});
+  expect(notices[0]).toMatchObject({branchId:peer.branchId, link:'/operacional/agendamento/documentos'});
 });
 
 it('mantém observações e histórico ao limpar o status e impede assumir uma resolvida', async () => {
@@ -94,6 +96,37 @@ it('restringe mutações e consultas pela filial, permissão e estado do documen
   await db.$executeRaw`UPDATE logistics_documents SET missing=true WHERE id=${id}::uuid`;
   expect((await read(operator, id)).actions.claim).toBe(false);
   await expect(change(operator, id, {action:'claim', version:0})).rejects.toMatchObject({status:403});
+});
+
+it('valida transições, conserva rótulos históricos e classifica terminais inativos na fila', async () => {
+  const admin = {...supervisor, role:'ADMIN'};
+  const config = {revision:0,label:'Conferido',active:true,terminal:true,initial:false,justification:true,
+    position:10,color:'#226622',origins:['Sobra']};
+  await expect(saveSchedulingStatus(operator,config)).rejects.toMatchObject({status:403});
+  const entry = await saveSchedulingStatus(admin, config);
+  expect(await listSchedulingStatus(foreign)).not.toContainEqual(expect.objectContaining({key:entry.key}));
+  const id = await document();
+  const set = (status:string, version:number, note?:string) => change(supervisor,id,{action:'status',status,version,note});
+  await expect(set(entry.key,0,'ok')).rejects.toMatchObject({status:400});
+  await set('Pendente',0);
+  await expect(set(entry.key,1,'ok')).rejects.toMatchObject({status:400});
+  await set('Sobra',1);
+  await expect(set(entry.key,2)).rejects.toMatchObject({status:400});
+  await set(entry.key,2,'Conferência final');
+  await saveSchedulingStatus(admin,{...entry,label:'Encerrado',active:false});
+  await expect(saveSchedulingStatus(admin,entry)).rejects.toMatchObject({status:409});
+  const state = await read(supervisor,id);
+  expect(state.statusLabel).toBe('Encerrado');
+  expect(state.history[0]).toMatchObject({current:{statusLabel:'Conferido'},note:'Conferência final'});
+  expect(state.actions.claim).toBe(false);
+  expect(state.statuses).not.toContain(entry.key);
+  expect((await listSchedulingQueue(admin,{queue:'completed',status:entry.key})).items)
+    .toContainEqual(expect.objectContaining({id,statusLabel:'Encerrado'}));
+  expect((await listSchedulingQueue(admin,{queue:'available',status:entry.key})).total).toBe(0);
+  expect((await schedulingStatusHistory(admin,entry.key)).map(row=>row.after)).toMatchObject([
+    {revision:2,active:false},{revision:1,active:true}]);
+  await set('Sobra',3);
+  await expect(set(entry.key,4,'ok')).rejects.toMatchObject({status:400});
 });
 
 it('pagina o histórico por versão sem duplicá-lo após nova observação', async () => {

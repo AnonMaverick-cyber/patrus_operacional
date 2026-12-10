@@ -9,12 +9,15 @@ test('central usa as consultas reais, preserva o calendário e abre as áreas da
   await page.getByLabel('Senha',{exact:true}).fill(account.password);
   await page.getByRole('button',{name:'Entrar no portal'}).click();
   await expect(page.getByRole('heading',{name:'Dashboard operacional'})).toBeVisible();
+  await page.goto('/operacional/agendamento');
+  await expect(page).toHaveURL(/\/agendamento\/documentos$/);
+  await expect(page.getByRole('heading',{name:'Documentos e tratativas'})).toBeVisible();
   await page.goto('/operacional/agendamentos?view=list');
   const nav=page.getByRole('navigation',{name:'Central de agendamentos',exact:true});
   await expect(nav).toBeVisible();
   await expect(page.getByRole('heading',{name:'Central de agendamentos'})).toBeVisible();
   for (const [label,path] of [
-    ['Documentos e tratativas','scheduling-queue'],['Clientes agendados','scheduling-clients'],
+    ['Visão geral','scheduling-reports'],['Documentos e tratativas','scheduling-queue'],['Clientes agendados','scheduling-clients'],
     ['Usuários da origem','scheduling-rules'],['Histórico','scheduling-audit'],
   ]) {
     const response=page.waitForResponse(r=>r.url().includes('/api/ssa/'+path) && r.request().method()==='GET');

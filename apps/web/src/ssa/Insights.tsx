@@ -108,6 +108,6 @@ export function DocumentDetail(){
  {tab==='Volumes'&&<><p>Volumes previstos do documento: {display(d.document.volumes)}. A conferência física por documento exige identificação individual confiável; registros por quantidade da descarga pertencem à viagem.</p>{d.document.trip&&<Link to={root+'viagens/'+encodeURIComponent(d.document.trip)+'?tab=Descarga'}>Consultar manifesto e descarga da viagem</Link>}</>}
  {tab==='Anexos'&&<OperationalAttachments kind="document" id={id}/>}
  {tab==='Tratamentos'&&<DocTreatment id={id}/>}
- {tab==='Agendamentos'&&<Link to={root+'agendamentos?documentId='+id}>Consultar ou agendar este documento</Link>}
+ {tab==='Agendamentos'&&<Link to={root+'agendamento/calendario?documentId='+id}>Consultar ou agendar este documento</Link>}
  </section></>}</Result>;
 }

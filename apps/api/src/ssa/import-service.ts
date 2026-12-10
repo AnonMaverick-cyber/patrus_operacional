@@ -10,6 +10,8 @@ import { Actor,authorize,can } from '../access';
 import { audit } from '../ledger';
 import { config } from '../config';
 import { ensure } from '../validation';
+import { schedulingImpact } from './scheduling-imports-impact';
+import type { SchedulingProfile } from './scheduling-imports-layout';
 import { columns, readLogistics, StageRow } from './import-reader';
 import {consolidateInvoices} from './import-invoices';
 import {reconcileBennerUnloading} from './unload-reconciliation';
@@ -111,7 +113,7 @@ export async function enqueue(
   sheetName?:string,
   autoPublish = false,
   fullCoverageConfirmed = false,
-  options:{coverageFrom?:string;coverageTo?:string;source?:'FILE'|'BENNER';reprocess?:boolean;referenceSource?:string}={},
+  options:{coverageFrom?:string;coverageTo?:string;reviewRequired?:boolean;template?:SchedulingProfile;source?:'FILE'|'BENNER';reprocess?:boolean;referenceSource?:string}={},
 ) {
   ensure(mode !== 'full' || fullCoverageConfirmed, 'Full operational snapshot requires a coverage confirmation.');
   const id = randomUUID(),
@@ -139,7 +141,7 @@ export async function enqueue(
             const promoted=await tx.$executeRaw`UPDATE data_import_batches b SET auto_publish=true,
               actor_id=${actor.id}::uuid,actor_name=(SELECT name FROM users WHERE id=${actor.id}::uuid),
               actor_username=(SELECT username FROM users WHERE id=${actor.id}::uuid)
-              WHERE b.id=${previous.id}::uuid AND b.mode='incremental' AND NOT b.auto_publish AND b.status='PREVIEW'
+              WHERE b.id=${previous.id}::uuid AND b.mode='incremental' AND NOT b.auto_publish AND NOT (b.stats ? 'reviewRequired') AND b.status='PREVIEW'
               AND (stats->>'valid')::int>0 AND NOT EXISTS (SELECT FROM data_import_errors e WHERE e.batch_id=b.id)`;
             if(promoted)await audit(tx,actor,'SUBMIT','operational',previous.id,{filename:path.basename(file.originalname),previewAuthor:prior[0]});
           }
@@ -158,6 +160,8 @@ export async function enqueue(
         await rename(privatePath,path.join(uploadDirectory,row.id));
         await tx.$executeRaw`UPDATE data_import_batches SET status='PROCESSING',stats='{}',lease=NULL,retained_until=NULL,auto_publish=${autoPublish},actor_id=${actor.id}::uuid,actor_name=(SELECT name FROM users WHERE id=${actor.id}::uuid),actor_username=(SELECT username FROM users WHERE id=${actor.id}::uuid),reference_source=${options.referenceSource||'declared'},file_bytes=${size},updated_at=now() WHERE id=${row.id}::uuid`;
       }
+      if(options.reviewRequired && (row.id===id || row.status==='FAILED'))
+        await tx.$executeRaw`UPDATE data_import_batches SET stats=stats||${JSON.stringify({reviewRequired:true,template:options.template})}::jsonb WHERE id=${row.id}::uuid`;
       if(fullCoverageConfirmed&&(row.id===id||row.status==='FAILED'))await tx.$executeRaw`UPDATE data_import_batches SET stats=jsonb_set(stats,'{fullCoverageConfirmed}','true'::jsonb,true) WHERE id=${row.id}::uuid`;
       return {...row,duplicate:row.id!==id&&row.status!=='FAILED'};
     });
@@ -211,6 +215,8 @@ type Stats = {
   older?:number;
   fullCoverageConfirmed?:boolean;
   trips?:number;
+  reviewRequired?:boolean;
+  template?:SchedulingProfile;
 };
 function emptyStats(): Stats {
   return {
@@ -296,6 +302,10 @@ export async function processImport(id?: string) {
   if (!batch) return false;
   const stats = emptyStats(),
     file = path.join(uploadDirectory, batch.id);
+  if(batch.stats?.reviewRequired) {
+    stats.reviewRequired=true;
+    stats.template=batch.stats.template;
+  }
   if(batch.stats?.fullCoverageConfirmed)stats.fullCoverageConfirmed=true;
   let sourceFields:string[]=[];
   let entries: Omit<StageRow,'source_fields'>[] = [],
@@ -325,7 +335,7 @@ export async function processImport(id?: string) {
       await tx.$executeRaw`DELETE FROM data_import_staging WHERE batch_id=${batch.id}::uuid`;
       await tx.$executeRaw`DELETE FROM data_import_errors WHERE batch_id=${batch.id}::uuid`;
     });
-    for await (const line of readLogistics(file, batch.extension,batch.sheet_name||undefined)) {
+    for await (const line of readLogistics(file, batch.extension,batch.sheet_name||undefined,stats.template?.aliases)) {
       if(line.kind==='schema')stats.layout=line.layout;
       else if (line.kind === 'total') stats.totalRows++;
       else if (line.kind === 'header') stats.repeatedHeaders++;
@@ -369,6 +379,7 @@ export async function processImport(id?: string) {
     min(data->>'V') AS "periodStart",max(data->>'V') AS "periodEnd" FROM data_import_staging WHERE batch_id=${batch.id}::uuid`;
       Object.assign(stats, counts);
       Object.assign(stats,await changeCounts(tx,batch.id,batch.reference_at));
+      if (stats.reviewRequired) Object.assign(stats,await schedulingImpact(tx,batch.id,sourcePatch));
       const branches = await tx.$queryRaw<
         any[]
       >`SELECT COALESCE(data->>'AE','Sem filial') name,count(*)::int n FROM data_import_staging WHERE batch_id=${batch.id}::uuid GROUP BY 1`;

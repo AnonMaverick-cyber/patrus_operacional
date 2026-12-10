@@ -17,7 +17,7 @@ export const portalModules: PortalModule[] = [
     {label:'Não Embarcados',pages:[['/operacional/nao-embarcados','Tratamento de Não Embarcados','operational']]},
     {label:'Auditorias',pages:[['/operacional/auditorias','Auditorias','operational']]},
     {label:'Distribuição',pages:[['/operacional/distribuicao','Entregas por motorista','operational']]},
-    {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamentos','Agendamentos','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational'],['/operacional/calamo','Calamo / Boticário','operational']]},
+    {label:'Documentos e prazos',pages:[['/operacional/documentos','Documentos logísticos','operational'],['/operacional/prioridades','Prazos e prioridades','operational'],['/operacional/tratamentos','Quadro de tratamentos','operational'],['/operacional/agendamento','Agendamento','operational'],['/operacional/ocorrencias','Ocorrências operacionais','operational'],['/operacional/calamo','Calamo / Boticário','operational']]},
   ]},
   {key:'intelligence',label:'Inteligência operacional',group:'INTELIGÊNCIA OPERACIONAL',icon:ChartNoAxesCombined,sections:[
     {label:'Desempenho',pages:[['/operacional/produtividade','Produtividade e indicadores','operational']]},

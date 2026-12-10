@@ -5,10 +5,12 @@ import {bahiaDay} from './deadlines';
 import {alertPolicy,operationalAlerts} from './alerts';
 import {captureSnapshot} from './history';
 import {saveScheduledSummary} from './summaries';
+import {runSchedulingAutomation} from './scheduling-automation';
 
 export async function towerJobs() {
   const branch=await db.branch.findUnique({where:{code:'SSA'}});
   if(!branch?.active)return;
+  await runSchedulingAutomation(branch.id).catch(error => console.error('Falha no job de automações de agendamento.', error?.code));
   const id=branch.id, day=bahiaDay(), settings=await readSettings(id);
   const policy=await alertPolicy(id),alertKey='ssa-last-alert-check:'+id;
   const lastAlert=await db.setting.findUnique({where:{key:alertKey}});

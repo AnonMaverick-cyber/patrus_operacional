@@ -33,6 +33,9 @@ function ClientForm({client,close}:{client:Row|null;close:()=>void}) {
 }
 
 function ClientCard({id,close}:{id:string;close:()=>void}) {
+  const {user}=usePortal();
+  const {run,busy}=useWrite();
+  const [restoring,setRestoring]=useState<number|null>(null);
   const [page,setPage]=useState(1);
   const q=useRead(resource+'/'+id+'?pageSize=10&page='+page);
   return <Modal title="Ficha do cliente" onClose={close} wide><Result q={q}>{({client,history})=>{
@@ -42,9 +45,14 @@ function ClientCard({id,close}:{id:string;close:()=>void}) {
     {p&&<section className="panel ssa-block"><h3>Procedimento do destinatário</h3><p>{p.name} · {p.sourceFile}</p>
       <dl>{Object.entries({'Procedimento':p.procedure,'Agendamento':p.schedulingRequired==null?'A homologar':p.schedulingRequired?'Necessário':'Dispensado','Endereço':p.agenda?.address,'Tipo de agenda':p.agenda?.contact,'Exigência da fonte':p.agenda?.requirement,'Canal':p.agenda?.channel}).filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>
     </section>}
-    <Link to={root+'agendamentos/documentos?programmed=all&clientId='+encodeURIComponent(client.id)}>Ver documentos como destinatário</Link>
+    <Link to={root+'agendamento/documentos?programmed=all&clientId='+encodeURIComponent(client.id)}>Ver documentos como destinatário</Link>
     <h3>Histórico cadastral</h3>{history.items.map((entry:Row)=><article key={entry.version} className="panel ssa-block">
       <strong>{entry.version===1?'Criação':'Alteração'} · {entry.actor}</strong><p>{stamp(entry.changed_at)} · {entry.filename||'Manual'}</p>
+      {['ADMIN','SUPERADMIN'].includes(user.role)&&can(user,'operational','edit')&&entry.version<client.version&&(
+        restoring===entry.version?<div className="ssa-actions"><p>Aplicar os dados da versão {entry.version} ao cadastro atual?</p>
+          <Button busy={busy} onClick={()=>void run(async()=>{await save(base+'/'+id+'/restore',{version:client.version,sourceVersion:entry.version});setRestoring(null);},'Cadastro restaurado.')}>Confirmar restauração</Button>
+          <Button disabled={busy} variant="ghost" onClick={()=>setRestoring(null)}>Cancelar</Button></div>
+        :<Button variant="ghost" onClick={()=>setRestoring(entry.version)}>Restaurar versão {entry.version}</Button>)}
       <dl>{Object.entries(labels).filter(([k])=>entry.before_data?entry.before_data[k]!==entry.after_data[k]:Boolean(entry.after_data[k])).map(([k,l])=><div key={k}><dt>{l}</dt><dd>{entry.before_data&&<>{show(k,entry.before_data[k])} → </>}{show(k,entry.after_data[k])}</dd></div>)}</dl>
     </article>)}<Pager page={history.page} size={history.pageSize} total={history.total} set={setPage}/></>;
   }}</Result></Modal>;

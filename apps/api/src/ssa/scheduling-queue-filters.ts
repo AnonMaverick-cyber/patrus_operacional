@@ -9,6 +9,8 @@ const names = z.union([text, z.array(text).min(1).max(1000)]).transform(v => Arr
 const sorts = ['type', 'number', 'recipient', 'customerName', 'sourceUser', 'unit', 'issuedAt', 'dueAt', 'occurrence'] as const;
 const schema = z.strictObject({
   q: z.string().trim().max(250).optional(),
+  number: text.optional(), recipient: text.optional(), cnpj: text.optional(), customerName: text.optional(),
+  occurrence: text.optional(), note: text.optional(), batchId: z.uuid().optional(),
   clientId: z.uuid().optional(),
   type: z.enum(['CTE', 'RPS', 'OTHER', 'UNKNOWN']).optional(),
   programmed: z.enum(['exclude', 'only', 'all']).default('exclude'),
@@ -40,6 +42,15 @@ export function schedulingFilters(actor: Actor, query: unknown) {
 const sql = Prisma.sql;
 export function queueWhere(actor: Actor, f: SchedulingFilters) {
   const parts: Prisma.Sql[] = [];
+  for (const key of ['recipient','customerName','occurrence'] as const) {
+    if (f[key]) parts.push(sql`strpos(ssa_search_text(${Prisma.raw('"'+key+'"')}),ssa_search_text(${f[key]})) > 0`);
+  }
+  if (f.number) parts.push(sql`number = ${f.number}`);
+  if (f.cnpj) parts.push(sql`upper(translate(cnpj,'./- ','')) = upper(translate(${f.cnpj},'./- ',''))`);
+  if (f.batchId) parts.push(sql`EXISTS (SELECT FROM logistics_document_versions v
+    WHERE v.document_id=documents.id AND v.batch_id=${f.batchId}::uuid)`);
+  if (f.note) parts.push(sql`EXISTS (SELECT FROM ssa_scheduling_work_events e WHERE e.branch_id=${actor.branchId}::uuid
+    AND e.document_id=documents.id AND strpos(ssa_search_text(e.note),ssa_search_text(${f.note})) > 0)`);
   if (f.clientId) parts.push(sql`"customerId" = ${f.clientId}::uuid`);
   if (f.programmed !== 'all') parts.push(sql`programmed = ${f.programmed === 'only'}`);
   if (f.type) parts.push(sql`type = ${f.type}`);
@@ -55,9 +66,9 @@ export function queueWhere(actor: Actor, f: SchedulingFilters) {
   if (f.issuedTo) parts.push(sql`left("issuedAt",10) <= ${f.issuedTo}`);
   if (f.dueFrom) parts.push(sql`left("dueAt",10) >= ${f.dueFrom}`);
   if (f.dueTo) parts.push(sql`left("dueAt",10) <= ${f.dueTo}`);
-  if (f.queue === 'completed') parts.push(sql`status = 'Resolvido'`);
+  if (f.queue === 'completed') parts.push(sql`terminal`);
   else if (f.queue) {
-    parts.push(sql`status IS DISTINCT FROM 'Resolvido'`);
+    parts.push(sql`NOT terminal`);
     const assignment = {
       available: sql`"ownerId" IS NULL`, team: sql`"ownerId" IS NOT NULL`,
       mine: sql`"ownerId" = ${actor.id}::uuid`, others: sql`"ownerId" <> ${actor.id}::uuid`,

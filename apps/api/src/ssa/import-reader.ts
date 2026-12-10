@@ -1,3 +1,4 @@
+import { mapHeaders, type SchedulingAlias } from './scheduling-imports-layout';
 import { readXlsx } from './import-xlsx';
 import * as XLS from '@e965/xlsx';
 import { parse as parseCsv } from '@fast-csv/parse';
@@ -125,7 +126,7 @@ export type ImportLine = {
   reason?: string;
   entry?: StageRow;
 };
-export async function* readLogistics(file: string, extension: string,sheetName?:string): AsyncGenerator<ImportLine> {
+export async function* readLogistics(file: string, extension: string,sheetName?:string,aliases:SchedulingAlias[]=[]): AsyncGenerator<ImportLine> {
   let header = false;
   let layout!:ReturnType<typeof logisticsLayout>;
   let sourceHeader:unknown[]=[];
@@ -137,9 +138,10 @@ export async function* readLogistics(file: string, extension: string,sheetName?:
     if(!sourceCells.some(c=>c!=null&&c!==''))continue;
     if (!header) {
       if(row>30)ensure(false,'Cabeçalho logístico não encontrado nas primeiras 30 linhas.');
-      if(!sourceCells.some(c=>normal(c)==='DOCUMENTO LOGISTICA'))continue;
+      const mapped = aliases.length ? mapHeaders(sourceCells,aliases) : sourceCells;
+      if(!mapped.some(c=>normal(c)==='DOCUMENTO LOGISTICA'))continue;
       sourceHeader=sourceCells;
-      layout=logisticsLayout(sourceCells,headers,columns);
+      layout=logisticsLayout(mapped,headers,columns);
       indices=columns.map(c=>layout.map.get(c)??-1);
       unnamed=Array.from({length:sourceCells.length},(_,i)=>i).filter(i=>!normal(sourceCells[i]));
       extraFields=layout.extra.map(c=>({...c,key:normal(c.label),sourceColumn:XLS.utils.encode_col(c.index)}));
@@ -153,7 +155,7 @@ export async function* readLogistics(file: string, extension: string,sheetName?:
     const cells=indices.map(i=>sourceCells[i]??null);
     ensure(!totalRow,'Foram encontrados dados depois do total da linha '+totalRow+'. Confira os blocos do relatório.');
     if (!['CTE','RPS'].includes(normal(cells[6]).replace(/[- ]/g,'')) &&
-        sourceCells.some(c=>normal(c)==='DOCUMENTO LOGISTICA')){
+        (sourceCells.some(c=>normal(c)==='DOCUMENTO LOGISTICA') || normal(sourceCells[indices[4]])===normal(sourceHeader[indices[4]]))){
       ensure(sourceCells.length===sourceHeader.length&&Array.from(sourceHeader).every((v,i)=>normal(v)===normal(sourceCells[i])),
         'A ordem ou o conteúdo do cabeçalho mudou na linha '+row+'. Uniformize os blocos ou envie cada um separadamente.');
       yield {row,kind:'header'};

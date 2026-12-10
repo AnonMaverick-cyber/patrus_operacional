@@ -5,7 +5,7 @@ import { authorize, can, type Actor } from '../access';
 import { db, type Tx } from '../db';
 import { ensure, parse } from '../validation';
 
-const statuses = ['Pendente', 'Em análise', 'Resolvido', 'Sobra', 'Não localizado'] as const;
+import { allowsStatus, statusCatalog } from './scheduling-status';
 const reasons = ['Volume não localizado', 'Documento não localizado', 'Divergência de identificação', 'Outro'] as const;
 const version = z.number().int().nonnegative().max(2147483646);
 const note = z.string().trim().min(1).max(2000);
@@ -13,7 +13,7 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('claim'), version }),
   z.strictObject({ action: z.literal('release'), version }),
   z.strictObject({ action: z.literal('transfer'), version, targetId: z.uuid(), note }),
-  z.strictObject({ action: z.literal('status'), version, status: z.enum(statuses), reason: z.enum(reasons).optional() }),
+  z.strictObject({ action: z.literal('status'), version, status: z.string().min(1).max(100), note: note.optional(), reason: z.enum(reasons).optional() }),
   z.strictObject({ action: z.literal('clear'), version }),
   z.strictObject({ action: z.literal('comment'), version, note }),
 ]);
@@ -24,12 +24,12 @@ type WorkAction = z.infer<typeof command>['action'];
 type HistoryItem = { version: number; action: WorkAction; actorName: string; createdAt: Date;
   previous: Work; current: Work; note: string | null };
 
-function permittedActions(actor: Actor, work: DocumentWork) {
+function permittedActions(actor: Actor, work: DocumentWork, terminal: boolean) {
   const treat = can(actor, 'operational', 'treat');
   const supervisor = treat && can(actor, 'operational', 'approve');
   const own = work.ownerId === actor.id;
   return {
-    claim: treat && work.eligible && !work.ownerId && work.status !== 'Resolvido',
+    claim: treat && work.eligible && !work.ownerId && !terminal,
     release: treat && own,
     transfer: supervisor && !!work.ownerId && work.eligible,
     status: treat && (own || supervisor) && work.eligible,
@@ -58,12 +58,16 @@ export async function readSchedulingWork(actor: Actor, documentId: string, befor
   const cursor = before === undefined ? null : parse(z.coerce.number().int().positive().max(2147483647), before);
   return db.$transaction(async tx => {
     const work = await loadWork(tx, actor.branchId, id, false);
+    const catalog = await statusCatalog(tx, actor.branchId);
+    const current = catalog.find(s => s.key === work.status);
+    const statusOptions = catalog.filter(s => allowsStatus(s, work.status));
     const history = await tx.$queryRaw<HistoryItem[]>`
       SELECT version, action, actor_name AS "actorName", created_at AS "createdAt", previous, current, note
       FROM ssa_scheduling_work_events WHERE branch_id=${actor.branchId}::uuid AND document_id=${id}::uuid
       AND (${cursor}::int IS NULL OR version < ${cursor}::int) ORDER BY version DESC LIMIT 26`;
     const rows = history.slice(0, 25);
-    return { ...work, actions: permittedActions(actor, work), statuses, reasons, history: rows,
+    return { ...work, statusLabel: current?.label, actions: permittedActions(actor, work, !!current?.terminal),
+      statusOptions, statuses: statusOptions.map(s => s.key), reasons, history: rows,
       nextBefore: history.length > rows.length ? rows[rows.length - 1].version : null };
   }, { isolationLevel: 'RepeatableRead' });
 }
@@ -83,9 +87,11 @@ export async function changeSchedulingWork(actor: Actor, documentId: string, bod
       throw new ConflictException('Este documento já possui responsável. Atualize a tratativa.');
     if (version !== change.version)
       throw new ConflictException('A tratativa mudou. Confira os dados atuais antes de tentar novamente.');
-    if (change.action === 'claim' && previous.status === 'Resolvido')
-      throw new ConflictException('A tratativa está resolvida.');
-    if (!permittedActions(actor, { eligible, version, ...previous })[change.action])
+    const catalog = await statusCatalog(tx, actor.branchId, true);
+    const previousStatus = catalog.find(s => s.key === previous.status);
+    if (change.action === 'claim' && previousStatus?.terminal)
+      throw new ConflictException('A tratativa está em um status terminal.');
+    if (!permittedActions(actor, { eligible, version, ...previous }, !!previousStatus?.terminal)[change.action])
       throw new ForbiddenException('Esta ação está indisponível para o documento ou responsável atual.');
 
     const current = { ...previous };
@@ -110,11 +116,15 @@ export async function changeSchedulingWork(actor: Actor, documentId: string, bod
         current.ownerName = target.name;
         break;
       }
-      case 'status':
+      case 'status': {
+        const target = catalog.find(s => s.key === change.status);
+        ensure(target && allowsStatus(target, previous.status), 'Transição de status indisponível.');
+        ensure(!target.justification || change.note, 'Informe a justificativa da mudança.');
         current.status = change.status;
         current.reason = change.reason ?? null;
         ensure(current.status !== previous.status || current.reason !== previous.reason, 'O status informado já está registrado.');
         break;
+      }
       case 'clear':
         current.status = current.reason = null;
         break;
@@ -128,14 +138,14 @@ export async function changeSchedulingWork(actor: Actor, documentId: string, bod
     await tx.$executeRaw`
       INSERT INTO ssa_scheduling_work_events (branch_id, document_id, version, action, actor_id, actor_name, previous, current, note)
       VALUES (${actor.branchId}::uuid, ${id}::uuid, ${version+1}, ${change.action}, ${actor.id}::uuid, ${actor.name},
-        ${JSON.stringify(previous)}::jsonb, ${JSON.stringify(current)}::jsonb, ${'note' in change ? change.note : null})`;
+        ${JSON.stringify({...previous, statusLabel:previousStatus?.label})}::jsonb, ${JSON.stringify({...current, statusLabel:catalog.find(s => s.key === current.status)?.label})}::jsonb, ${'note' in change ? change.note : null})`;
     if (change.action === 'transfer') {
       await tx.notification.create({ data: {
         userId: change.targetId, branchId: actor.branchId,
         key: `scheduling-work:${actor.branchId}:${id}:${version + 1}`,
         title: 'Tratativa transferida para você',
         message: `${actor.name} transferiu a tratativa para você. Motivo: ${change.note}`,
-        link: '/operacional/agendamentos/documentos',
+        link: '/operacional/agendamento/documentos',
       } });
     }
     return { documentId: id, version: version+1 };

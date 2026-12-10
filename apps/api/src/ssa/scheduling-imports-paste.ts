@@ -6,13 +6,15 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { Actor } from '../access';
 import { ensure } from '../validation';
+import { mapHeaders, type SchedulingAlias, type SchedulingProfile } from './scheduling-imports-layout';
 import { logisticsLayout, normalizeHeader } from './import-layout';
 import { columns, headers } from './import-reader';
 import { enqueue, uploadDirectory } from './import-service';
 
 // Excel's clipboard contains displayed text, including quoted multiline cells.
 // Only translate formatted dates and measures. Identifiers stay text end to end.
-async function* clipboardCsv(rows: AsyncIterable<string[]>) {
+function clipboardCsv(aliases:SchedulingAlias[]) {
+ return async function* convert(rows: AsyncIterable<string[]>) {
   let layout: ReturnType<typeof logisticsLayout> | undefined;
   let header: string[] = [];
   let line = 0;
@@ -21,7 +23,7 @@ async function* clipboardCsv(rows: AsyncIterable<string[]>) {
     if (!cells.some(cell => cell.trim())) continue;
     if (!layout) {
       header = cells.slice();
-      layout = logisticsLayout(header, headers, columns);
+      layout = logisticsLayout(mapHeaders(header,aliases), headers, columns);
     } else if (!header.every((label, i) => normalizeHeader(label) === normalizeHeader(cells[i]))) {
       for (const field of ['V', 'W', 'X', 'Y', 'AK', 'AM', 'AZ', 'BE']) {
         const index = layout.map.get(field);
@@ -52,13 +54,25 @@ async function* clipboardCsv(rows: AsyncIterable<string[]>) {
   ensure(layout, 'Cole o cabeçalho e as linhas do Excel.');
 }
 
-export async function previewSchedulingPaste(actor: Actor, input: string, reference: Date) {
+}
+
+export type SchedulingSubmission = {
+  mode:'incremental'|'full'|'historical'; confirmFullCoverage?:string; coverageFrom?:string; coverageTo?:string;
+};
+export function queueSchedulingFile(actor:Actor,file:{path:string;originalname:string},reference:Date,
+  submission:SchedulingSubmission,template?:SchedulingProfile) {
+  return enqueue(actor,file,reference,submission.mode,/\.xlsx$/i.test(file.originalname) ? 'DADOS' : undefined,
+    false,submission.confirmFullCoverage==='true',{referenceSource:'declared',reviewRequired:true,template,
+      coverageFrom:submission.coverageFrom,coverageTo:submission.coverageTo});
+}
+
+export async function previewSchedulingPaste(actor: Actor, input: string, reference: Date, submission:SchedulingSubmission={mode:'incremental'}, template?:SchedulingProfile) {
   const csv = path.join(uploadDirectory, 'upload-' + randomUUID());
   try {
-    await pipeline(createReadStream(input), parseCsv({ delimiter: '\t' }), clipboardCsv,
+    await pipeline(createReadStream(input), parseCsv({ delimiter: '\t' }), clipboardCsv(template?.aliases ?? []),
       createWriteStream(csv, { flags: 'wx', mode: 0o600 }));
-    return await enqueue(actor, { path: csv, originalname: 'Colagem de agendamentos.csv' },
-      reference, 'incremental', undefined, false, false, { referenceSource: 'declared' });
+    return await queueSchedulingFile(actor, { path: csv, originalname: 'Colagem de agendamentos.csv' },
+      reference, submission, template);
   } finally {
     await rm(csv, { force: true });
   }

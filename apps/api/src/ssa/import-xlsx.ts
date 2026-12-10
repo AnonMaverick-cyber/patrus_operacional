@@ -135,6 +135,7 @@ export async function* readXlsx(file: string | Buffer, sheetName?:string, maxUnc
     format = '',
     value = '',
     reading = false,
+    cached = false,
     formula = false,
     formulaText = '',
     readingFormula = false;
@@ -161,10 +162,12 @@ export async function* readXlsx(file: string | Buffer, sheetName?:string, maxUnc
         value = '';
         type = attrs.t || 'n';
         format = styles[Number(attrs.s)] || '';
+        cached = false;
         formula = false;
         formulaText = '';
       }
       if (name === 'f') {formula = true;readingFormula = true;}
+      if (name === 'v') cached = true;
       if (name === 'v' || (type === 'inlineStr' && name === 't')) reading = true;
     },
     text(v) {
@@ -184,7 +187,7 @@ export async function* readXlsx(file: string | Buffer, sheetName?:string, maxUnc
           return;
         }
         ensure(
-          type !== 'e' && (!formula || value !== ''),
+          type !== 'e' && (!formula || value !== '' || (type === 'str' && cached)),
           'Célula com erro ou fórmula sem resultado na linha ' + row + '.',
         );
         if (value === '' && !formula) cell = null;
