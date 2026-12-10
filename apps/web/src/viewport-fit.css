@@ -1,0 +1,227 @@
+/* Keeps the whole portal comfortable on common laptop viewports such as 1366×768. */
+@media (min-width: 1200px) and (max-width: 1600px) and (max-height: 820px) {
+  .app {
+    --rail-width: 256px;
+    --sidebar: 256px;
+  }
+
+  .app.collapsed {
+    --rail-width: 72px;
+    --sidebar: 72px;
+  }
+
+  .app:not(.collapsed) #portal-sidebar,
+  .app:not(.collapsed) .sidebar {
+    width: var(--rail-width);
+  }
+
+  .app:not(.collapsed):has(#portal-sidebar) .app-main,
+  .app:not(.collapsed) .app-main {
+    margin-left: var(--rail-width);
+  }
+
+  .app .header.shell-header {
+    min-height: 56px;
+    padding-block: 5px;
+    gap: 8px;
+  }
+
+  .app.ops-shell .header.shell-header {
+    min-height: 56px;
+  }
+
+  .app .shell-header .shell-clock {
+    gap: 6px;
+    padding-block: 2px;
+  }
+
+  .app .shell-header .shell-clock time {
+    font-size: 14px;
+  }
+
+  .app .shell-header .shell-clock-caption {
+    font-size: 10px;
+  }
+
+  .app .shell-header .shell-search-trigger {
+    height: 36px;
+  }
+
+  .app.ops-shell .shell-header .shell-search-trigger {
+    min-width: 220px;
+  }
+
+  .app .shell-header :is(.ops-shell-tools > summary, .header-right > .icon-button, .mobile-toggle) {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .app .shell-header .profile-button {
+    min-height: 36px;
+  }
+
+  #portal-sidebar .portal-brand {
+    min-height: 54px;
+  }
+
+  #portal-sidebar .workspace {
+    margin: 8px 10px 4px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  #portal-sidebar .workspace-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  #portal-sidebar .shell-navigation {
+    gap: 4px;
+    padding: 2px 8px 8px;
+  }
+
+  #portal-sidebar .nav-group > p {
+    margin: 4px 8px;
+  }
+
+  #portal-sidebar .shell-navigation .shell-nav-heading > a {
+    min-height: 38px;
+  }
+
+  #portal-sidebar .shell-navigation :is(.ct-nav-links a, .ops-nav-section-heading > a, .shell-section-toggle) {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+
+  #portal-sidebar .sidebar-foot {
+    padding-block: 7px;
+  }
+
+  .app main {
+    padding: 16px 18px 20px;
+  }
+
+  .app main .page-heading {
+    gap: 10px 16px;
+    margin-bottom: 16px;
+  }
+
+  .app main .page-heading h1 {
+    font-size: 24px;
+  }
+
+  .app main .panel {
+    margin-bottom: 12px;
+  }
+
+  .app.ops-shell #portal-main {
+    padding-inline: 16px;
+  }
+
+  .app .ops-dashboard.ct-dashboard {
+    gap: 12px;
+  }
+
+  .app .ops-dashboard .ops-heading h1 {
+    font-size: 26px;
+  }
+
+  .app .ops-dashboard .ops-heading p {
+    margin-top: 3px;
+  }
+
+  .app .ops-dashboard .ops-heading-actions .button,
+  .app .ops-dashboard .ops-more summary {
+    min-height: 36px;
+    height: 36px;
+  }
+
+  .app .ops-dashboard .ops-freshness {
+    gap: 4px 12px;
+    padding: 7px 11px;
+  }
+
+  .app .ops-dashboard .ops-metrics {
+    gap: 9px;
+  }
+
+  .app .ops-dashboard .ops-metric {
+    min-height: 76px;
+    padding: 10px 11px;
+    gap: 9px;
+  }
+
+  .app .ops-dashboard .ops-metric-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .app .ops-dashboard .ops-metric-copy strong {
+    font-size: 28px;
+  }
+
+  .app .ops-dashboard .ops-secondary-totals > a {
+    min-height: 36px;
+    padding-block: 5px;
+  }
+
+  .app .ops-dashboard .ops-main-grid,
+  .app .ops-dashboard .ops-support-grid,
+  .app .ops-dashboard .ops-analytics-grid {
+    gap: 12px;
+  }
+
+  .app .ops-dashboard .ops-panel-title {
+    padding: 11px 13px 7px;
+  }
+
+  .app .ops-dashboard .ops-panel-footer {
+    min-height: 34px;
+    margin-inline: 13px;
+    padding-block: 6px;
+  }
+
+  .app .ct-dashboard-heading {
+    margin-bottom: 8px;
+  }
+
+  .app .ct-dashboard-heading h1 {
+    font-size: 25px;
+  }
+
+  .app .ct-freshness {
+    margin-bottom: 8px;
+  }
+
+  .app .ct-kpis {
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+
+  .app .ct-kpi {
+    padding: 9px 8px;
+  }
+
+  .app .ct-kpi strong {
+    font-size: 25px;
+  }
+
+  .app .ct-main-grid,
+  .app .ct-left,
+  .app .ct-right,
+  .app .ct-chart-grid,
+  .app .ct-bottom-grid {
+    gap: 9px;
+  }
+
+  .app .ct-panel-title {
+    padding: 10px 12px 7px;
+  }
+
+  .app .ct-dashboard .ct-empty {
+    min-height: 80px;
+    padding: 12px;
+  }
+}
