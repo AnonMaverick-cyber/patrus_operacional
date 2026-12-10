@@ -148,7 +148,8 @@ export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:
  const returnToList=()=>{setEditing(null);requestAnimationFrame(()=>trigger.current?.focus());};
  const openTreatment=(row:Row,element:HTMLElement)=>{trigger.current=element;setEditing(row);};
  useEffect(()=>setSelected({}),[page]);
- const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'sender',label:'Remetente'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'cargo',label:'Tipo de carga'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},{id:'treatment',label:'Tratamento'}];
+ const treatmentColumn:OperationalColumn={id:'treatment',label:'Tratativa',cell:r=>treatmentLabels[r.treatment]||'Sem tratativa'};
+ const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'sender',label:'Remetente'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'cargo',label:'Tipo de carga'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},treatmentColumn];
  const notice = documentNoticeKind(query);
  const noticeColumns:OperationalColumn[] = notice ? [
    cols[0], {id:notice,label:notice==='scheduled'?'Agendamento confirmado':'Ocorrência',width:240,cell:r=><DocumentNotice kind={notice} row={r}/>},
@@ -169,7 +170,7 @@ export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:
     {r.cargo||'Tipo não informado'}{r.volumes!=null&&<small>{number(r.volumes)} {Number(r.volumes)===1?'volume':'volumes'}</small>}
     {r.weight!=null&&<small>{number(r.weight)} kg</small>}
    </span>},
-   {id:'treatment',label:'Tratativa',cell:r=>treatmentLabels[r.treatment]||'Sem tratativa'},
+   treatmentColumn,
    {id:'assignee',label:'Responsável',value:r=>r.latestTreatment?.assignee},
    {id:'nextAction',label:'Próxima ação',width:230,value:r=>r.latestTreatment?.nextAction},
    ...(canTreat?[{id:'actions',label:'Ação',cell:(r:Row)=><button type="button" className="text-button" onClick={event=>openTreatment(r,event.currentTarget)}>{r.treatment?'Continuar tratativa':'Abrir tratativa'}</button>}]:[]),

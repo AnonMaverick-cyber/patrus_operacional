@@ -1,9 +1,11 @@
 import {ChartPanel} from './ChartPanel';
-import {UnshippedAge,UnshippedOrderNote} from './UnshippedAge';
+import {UnshippedOrderNote} from './UnshippedAge';
+import {unshippedReportColumns,UnshippedReportTotals,unshippedValue} from './UnshippedReport';
 import {UnshippedDirectory,type DocumentGroup} from './UnshippedDirectory';
 import {OperationalAttachments} from './OperationalAttachments';
 import {caseTabs,UnshippedCases} from './UnshippedCases';
 import {useEffect,useRef,useState} from 'react';
+import {useIsFetching,useQueryClient} from '@tanstack/react-query';
 import './unshipped.css';
 import './unshipped-workspace.css';
 import {Link,useSearchParams} from 'react-router-dom';
@@ -36,22 +38,40 @@ function PriorityCards({data,rule,select}:{data:Row;rule:string;select:(value:st
   </div>;
 }
 
-function DocumentRows({items,open}:{items:Row[];open:(line:number)=>void}){
-  const labels=['Documento',...(items.some(r=>Object.hasOwn(r.data,'sender_name'))?['Remetente / destinatário']:[]),'Tratativa do documento','Localização informada','Status','Volumes','Prazo e movimentação','Última ocorrência','Conferência','Busca física','Viagem atual','Última transferência','Prioridade'];
-  const [hidden,setHidden]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem('unshipped-document-columns-v2')||'["Status","Volumes","Última ocorrência","Conferência","Busca física","Viagem atual","Última transferência","Prioridade"]')}catch{return []}});
+function DocumentRows({items,sensitive,open}:{items:Row[];sensitive:boolean;open:(line:number)=>void}){
+  const reportColumns=unshippedReportColumns(sensitive,row=>open(row.line));
+  const labels=[...reportColumns.map(([label])=>label),'Status','Tratativa do documento','Localização informada','Prazo e movimentação','Última ocorrência','Conferência','Busca física','Viagem atual','Última transferência','Prioridade'];
+  const [hidden,setHidden]=useState<string[]>(()=>{
+    const defaults=['Prazo e movimentação','Última ocorrência','Conferência','Busca física','Viagem atual','Última transferência','Prioridade'];
+    try{
+      const saved=localStorage.getItem('unshipped-document-columns-v3');
+      if(saved)return JSON.parse(saved);
+      const previous=localStorage.getItem('unshipped-document-columns-v2');
+      return previous?(JSON.parse(previous) as string[]).filter(label=>labels.includes(label)&&label!=='Status'):defaults;
+    }catch{return defaults}
+  });
+  const visibleReportColumns=reportColumns.filter(([label])=>!hidden.includes(label));
   if(!items.length)return <p className="unshipped-empty" role="status">Nenhum documento encontrado com os filtros selecionados.</p>;
-  return <><UnshippedOrderNote/><details className="case-columns"><summary>Colunas da tabela</summary>{labels.slice(1).map(label=><label key={label}><input type="checkbox" checked={!hidden.includes(label)} onChange={e=>{const next=e.target.checked?hidden.filter(k=>k!==label):[...hidden,label];setHidden(next);try{localStorage.setItem('unshipped-document-columns-v2',JSON.stringify(next))}catch{}}}/>{label}</label>)}</details><div className="unshipped-documents table-scroll" role="region" aria-label="Documentos de Não Embarcados" tabIndex={0}>
-    <table role="table"><thead><tr role="row">{labels.filter(l=>!hidden.includes(l)).map(label=><th key={label} scope="col" role="columnheader">{label}</th>)}</tr></thead>
+  return <><UnshippedOrderNote/><details className="case-columns"><summary>Colunas da tabela</summary>{labels.filter(label=>label!=='Nº CT-e / RPS').map(label=><label key={label}><input type="checkbox" checked={!hidden.includes(label)} onChange={e=>{const next=e.target.checked?hidden.filter(k=>k!==label):[...hidden,label];setHidden(next);try{localStorage.setItem('unshipped-document-columns-v3',JSON.stringify(next))}catch{}}}/>{label}</label>)}</details><div className="unshipped-documents table-scroll" role="region" aria-label="Documentos de Não Embarcados" tabIndex={0}>
+    <table role="table"><thead><tr role="row">{labels.filter(l=>!hidden.includes(l)).map(label=><th key={label} className={visibleReportColumns.find(([name])=>name===label)?.[2]} scope="col" role="columnheader">{label}</th>)}</tr></thead>
       <tbody>{items.map(row=>{
         const d=row.data;
+        const reportRow:Row={
+          line:row.line, type:d.document_type, number:d.document_number, series:d.document_series,
+          invoice_numbers:d.invoice_numbers, sender_name:d.sender_name, recipient_name:d.recipient_name,
+          destination:d.destination_branch, emission_days:row.emission_days, volumes:d.volume_count,
+          cargo_value:d.total_value,
+        };
         const findings=row.rules.filter((code:string)=>code!=='AUD009');
         return <tr key={row.document_key} role="row">
-          <td data-label="Documento" hidden={hidden.includes('Documento')} role="cell"><button className="text-button unshipped-document-link" type="button" onClick={()=>open(row.line)}>{d.document_number}</button><UnshippedAge days={row.emission_days}/><small>{display(d.document_type)} · Série {display(d.document_series)}</small>{hidden.includes('Volumes')&&<small>{display(d.volume_count)} volumes</small>}{hidden.includes('Status')&&<small className="ne-row-status">{display(d.document_status)}</small>}</td>
-          {Object.hasOwn(d,'sender_name')&&<td data-label="Remetente / destinatário" hidden={hidden.includes('Remetente / destinatário')} role="cell"><strong>{d.sender_name||'Remetente não informado'}</strong><small>Para {d.recipient_name||'destinatário não informado'}</small></td>}
+          {visibleReportColumns.map(([label,cell,className])=>
+            <td key={label} className={className} data-label={label} role="cell">
+              {typeof cell==='string'?display(reportRow[cell]):cell(reportRow)}
+            </td>
+          )}
+          <td data-label="Status" hidden={hidden.includes('Status')} role="cell"><span className="unshipped-status">{display(d.document_status)}</span></td>
           <td data-label="Tratativa do documento" hidden={hidden.includes('Tratativa do documento')} role="cell"><span className="unshipped-treatment-state" data-state={row.treatment?.state}>{row.treatment?.state??'Sem tratativa'}</span>{row.treatment&&<><small>Registrado por {row.treatment.assignee}</small>{row.treatment.context?.delegateName&&<small>Encaminhado para {row.treatment.context.delegateName}</small>}<small>{row.treatment.note}</small></>}</td>
           <td data-label="Localização informada" hidden={hidden.includes('Localização informada')} role="cell"><strong>{display(d.current_branch)} → {display(d.destination_branch)}</strong>{row.local_case&&<strong className="unshipped-local">Destino SSA · conferir</strong>}{!d.destination_branch&&<small>Destino não informado</small>}<small>Origem {display(d.origin_branch)} · {display(d.operational_route)}</small></td>
-          <td data-label="Status" hidden={hidden.includes('Status')} role="cell"><span className="unshipped-status">{display(d.document_status)}</span></td>
-          <td data-label="Volumes" hidden={hidden.includes('Volumes')} role="cell">{display(d.volume_count)}</td>
           <td data-label="Prazo e movimentação" hidden={hidden.includes('Prazo e movimentação')} role="cell"><span>Previsão {bennerStamp(d.expected_delivery_at)}</span><small className={Number(d.source_delay_days)>0?'unshipped-delay':undefined}>Atraso Benner {d.source_delay_days==null?'não informado':d.source_delay_days+' dias'}</small><small>Movimentação {bennerStamp(d.last_movement_at)}</small><small>{row.movement_days==null?'Movimentação não informada':row.movement_days<0?'Movimentação futura · conferir':row.movement_days+' dias desde a movimentação'}</small></td>
           <td data-label="Última ocorrência" hidden={hidden.includes('Última ocorrência')} role="cell">{display(d.latest_occurrence)}</td>
           <td data-label="Conferência" hidden={hidden.includes('Conferência')} role="cell">{findings.length?<details><summary>{findings.length} {findings.length===1?'critério':'critérios'}</summary><ul>{findings.map((code:string)=><li key={code}>{rules[code]||code}</li>)}</ul></details>:<span>Sem critérios operacionais acionados</span>}</td>
@@ -96,6 +116,7 @@ function CasePolicy(){
 }
 export function UnshippedUpload({onPublished}:{onPublished:()=>void}){
   const {user}=usePortal();
+  const showCargoValue=['ADMIN','SUPERADMIN','SUPERVISOR'].includes(user.role);
   const [preview,setPreview]=useState<Row|null>(null);
   const [history,setHistory]=useState(false);
   const [filename,setFilename]=useState('');
@@ -120,7 +141,12 @@ export function UnshippedUpload({onPublished}:{onPublished:()=>void}){
         setPreview(await api('/ssa/imports/unshipped/preview',{method:'POST',body}));});
     }}/></label>
     {busy&&<p role="status">Processando…</p>}
-    {preview&&<><section className="unshipped-review"><h3>Conferência do arquivo</h3><p>Compare estes totais com o rodapé da planilha.</p><dl>{[['Documentos',preview.documents],['Volumes',preview.totals.volume_count],['Linhas de rodapé',preview.footers]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>
+    {preview&&<><section className="unshipped-review"><h3>Conferência do arquivo</h3><p>Compare estes totais com o rodapé da planilha.</p><dl>
+      <div><dt>Documentos</dt><dd>{preview.documents}</dd></div>
+      <div><dt>Volumes</dt><dd>{preview.totals.volume_count??'—'}</dd></div>
+      {showCargoValue&&<div><dt>Valor da mercadoria</dt><dd>{unshippedValue(preview.totals.total_value)}</dd></div>}
+      <div><dt>Linhas de rodapé</dt><dd>{preview.footers}</dd></div>
+    </dl>
       {!!preview.missing?.length&&<p>Campos ausentes: {preview.missing.join(', ')}</p>}{!!preview.schemaChanges?.length&&<details open><summary>Mudanças desde a consulta publicada</summary><ul>{preview.schemaChanges.map((v:string)=><li key={v}>{v}</li>)}</ul></details>}<details><summary>Conferir as {preview.schema.length} colunas</summary><Grid rows={preview.schema} cols={ [['Coluna','original'],['Campo',r=>r.field||'Adicional'],['Preenchidos','filled'],['Vazios','empty'],['Distintos','distinct']] }/></details>
       </section><section className="unshipped-publish"><h3>Publicação no painel</h3><p>Ao publicar, esta planilha substitui a consulta atual.</p>
       {preview.errors.length ? <>
@@ -195,6 +221,12 @@ function Breakdown({groups,initial='document_status',available,onClient}:{groups
 }
 export function UnshippedPanel(){
   const {user}=usePortal();
+  const queryClient=useQueryClient();
+  const unshippedQueries={
+    queryKey:['ssa',user.id,user.branchId],
+    predicate:(query:{queryKey:readonly unknown[]})=>String(query.queryKey[3]).startsWith('imports/unshipped/'),
+  };
+  const refreshing=useIsFetching(unshippedQueries)>0;
   const [url,navigateUrl]=useSearchParams();
   const pendingUrl=useRef(url);
   pendingUrl.current=url;
@@ -256,7 +288,10 @@ export function UnshippedPanel(){
   return <section className="unshipped-workspace" id="nao-embarcados">
     <header className="unshipped-heading"><div className="unshipped-title"><span className="unshipped-emblem"><PackageOpen size={27} aria-hidden="true"/></span><div><span className="ne-eyebrow">OPERAÇÃO SSA · ACOMPANHAMENTO</span><h1>Tratamento de Não Embarcados</h1><p className="ne-heading-description">Organize por remetente. Confira os documentos. Registre a próxima ação.</p>{query.data?.publishedAt&&<p>Última publicação em {stamp(query.data.publishedAt)}</p>}</div></div><div className="ssa-actions">
 
-      {can(user,'operational','import')&&<Button type="button" onClick={()=>setView('imports')}><FileSpreadsheet size={16}/>Importar planilha</Button>}<Button type="button" variant="secondary" busy={query.isFetching} onClick={()=>{void query.refetch();if(selectedGroup)void groupedQuery.refetch();}}><RefreshCw size={16} aria-hidden="true"/>Atualizar consulta</Button>
+      {can(user,'operational','import')&&<Button type="button" onClick={()=>setView('imports')}><FileSpreadsheet size={16}/>Importar planilha</Button>}
+      <Button type="button" variant="secondary" busy={refreshing} onClick={()=>{
+        void queryClient.refetchQueries({...unshippedQueries,type:'active'});
+      }}><RefreshCw size={16} aria-hidden="true"/>Atualizar consulta</Button>
     </div></header>
 
     {detail&&<DocumentInspection path={detail} close={()=>setDetail('')}/>}
@@ -266,7 +301,7 @@ export function UnshippedPanel(){
       {Object.entries(caseTabs).filter(([k])=>k!=='imports'||can(user,'operational','import')).map(([k,label])=><button key={k} type="button" aria-pressed={view===k} onClick={()=>setView(k as keyof typeof caseTabs)}>{label}</button>)}
     </div>
     {view==='imports'?<div className="ssa-imports"><UnshippedUpload onPublished={()=>{clearFilters();setView('queue');}}/></div>:view!=='queue'?<><UnshippedCases key={view} tab={view} open={setDetail} chart={groups=><Breakdown groups={groups}/>}/></>:<>
-    <div className="ne-queue-intro"><div><span className="ne-eyebrow">FILA DE TRABALHO</span><h2>Documentos para acompanhar</h2></div><span>Selecione um documento para abrir a tratativa</span></div><div className="ssa-toolbar unshipped-search"><Field label="Documentos exibidos"><select value={scope} onChange={e=>{setScope(e.target.value);setPage(1);}}><option value="queue">Fila de tratamento de SSA</option><option value="local">SSA → SSA · conferir destino</option><option value="all">Todos os documentos da exportação</option></select></Field><Field label="Documento, série, filial atual, rota ou status"><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
+    <div className="ne-queue-intro"><div><span className="ne-eyebrow">FILA DE TRABALHO</span><h2>Documentos para acompanhar</h2></div><span>Selecione um documento para abrir a tratativa</span></div><div className="ssa-toolbar unshipped-search"><Field label="Documentos exibidos"><select value={scope} onChange={e=>{setScope(e.target.value);setPage(1);}}><option value="queue">Fila de tratamento de SSA</option><option value="local">SSA → SSA · conferir destino</option><option value="all">Todos os documentos da exportação</option></select></Field><Field label={sensitive?'Documento, nota fiscal, série, filial, rota ou status':'Documento, série, filial atual, rota ou status'}><input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
       <Field label="Critério de conferência"><select value={rule} onChange={e=>selectRule(e.target.value)}><option value="">Todos</option>{Object.entries(rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
       <div className="ne-search-actions"><Button type="button" variant="secondary" aria-pressed={filters.document_type==='RPS'} onClick={()=>{const next={...filters};if(next.document_type==='RPS')delete next.document_type;else next.document_type='RPS';setFilters(next);setFilterReset(value=>value+1);setPage(1);}}>Conferir RPS</Button>
       {filtered&&<Button type="button" variant="ghost" onClick={clearFilters}>Limpar filtros</Button>}</div>
@@ -276,11 +311,18 @@ export function UnshippedPanel(){
       {Object.entries({issued_at:'Emissão',last_movement_at:'Movimentação',expected_delivery_at:'Previsão',source_delay_days:'Dias de atraso',volume_count:'Volumes'}).flatMap(([k,label])=>['from','to'].map(bound=><Field key={k+bound} label={label+(bound==='from'?' de':' até')}><input type={k.endsWith('_at')?'date':'number'} name={k+'_'+bound} defaultValue={filters[k+'_'+bound]}/></Field>))}
       <Button>Aplicar filtros</Button><Button type="button" variant="ghost" onClick={clearFilters}>Limpar seleção</Button></form></details>
     <Result q={query}>{d=>!d?.id?<div className="unshipped-blank"><PackageOpen size={32}/><h3>Nenhuma consulta publicada</h3><p>{can(user,'operational','import')?'Use Importar Não Embarcados para conferir e publicar a primeira planilha.':'A fila será exibida após a primeira publicação.'}</p></div>:<>
-      <div className="ne-workbench"><UnshippedDirectory groups={d.groups} sensitive={sensitive} selected={selectedGroup} onSelect={group=>{setSelectedGroup(group);setPage(1);}}/><section className="ne-document-pane" aria-label="Documentos do grupo selecionado">
+      <div className="ne-workbench">
+      <details className="ne-grouping">
+        <summary>Organizar documentos por grupo</summary>
+        <UnshippedDirectory groups={d.groups} sensitive={sensitive} selected={selectedGroup} onSelect={group=>{setSelectedGroup(group);setPage(1);}}/>
+      </details>
+      <section className="ne-document-pane" aria-label="Documentos do grupo selecionado">
       <header className="ne-selection-heading"><div><span className="ne-eyebrow">{selectedGroup?'GRUPO SELECIONADO':'CONSULTA ATUAL'}</span><h2>{selectedGroup?.label||'Todos os documentos'}</h2></div>{selectedGroup&&<Button type="button" variant="ghost" onClick={()=>{setSelectedGroup(null);setPage(1);}}>Remover grupo</Button>}</header>
       <Result q={documentsQuery}>{rows=><>
-      <div className="ne-result-strip"><span><strong>{number(rows.total)}</strong> documentos</span><span><strong>{rows.volumes==null?'—':number(Number(rows.volumes))}</strong> volumes</span>{rule&&<span className="ne-filter-chip">{rules[rule]}</span>}</div>
-      <DocumentRows items={rows.items} open={line=>setDetail('imports/unshipped/'+rows.id+'/rows/'+line)}/>
+      <UnshippedReportTotals total={rows.total} volumes={rows.volumes} cargoValue={rows.cargo_value}>
+        {rule&&<span className="ne-filter-chip">{rules[rule]}</span>}
+      </UnshippedReportTotals>
+      <DocumentRows items={rows.items} sensitive={sensitive} open={line=>setDetail('imports/unshipped/'+rows.id+'/rows/'+line)}/>
       <Pager total={rows.total} size={30} page={page} set={setPage}/>
       </>}</Result></section></div>
     </>}</Result></>}</div></section>;

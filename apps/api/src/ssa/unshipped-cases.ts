@@ -42,7 +42,7 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     occurrence:Prisma.sql`operational->>'AL'`,trip:Prisma.sql`operational->>'AW'`,tripCurrent:Prisma.sql`operational->>'BB'`,
     classification:Prisma.sql`operational->>'AO'`,
     destination:Prisma.sql`payload->>'destination_branch'`,
-    ...(sensitive?{modified:Prisma.sql`operational->>'BL'`,created:Prisma.sql`operational->>'BM'`,owner:Prisma.sql`operational->>'AN'`,branchCurrent:Prisma.sql`operational->>'AE'`}:{}),
+    ...(sensitive?{invoice:Prisma.sql`payload->>'invoice_numbers'`,sender:Prisma.sql`payload->>'sender_name'`,recipient:Prisma.sql`payload->>'recipient_name'`,modified:Prisma.sql`operational->>'BL'`,created:Prisma.sql`operational->>'BM'`,owner:Prisma.sql`operational->>'AN'`,branchCurrent:Prisma.sql`operational->>'AE'`}:{}),
   };
   for(const [key,expression] of Object.entries(fields)){
     const term=String(filters[key]||'').trim().slice(0,150);
@@ -60,7 +60,9 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
   const condition=availableMetrics.some(([k])=>k===filters.metric)?metrics[filters.metric as keyof typeof metrics]:
     tab==='history'?Prisma.sql`(NOT present OR recurrent OR ${closed})`:metrics.current;
   const where=Prisma.sql`${scope} AND (${condition})`;
-  const [count]=await db.$queryRaw<{total:number}[]>(Prisma.sql`SELECT count(*)::int AS total ${where}`);
+  const [selection]=await db.$queryRaw<{total:number;volumes:string|null;cargo_value?:string|null}[]>(Prisma.sql`
+    SELECT count(*)::int AS total,sum((payload->>'volume_count')::numeric)::text AS volumes
+    ${sensitive?Prisma.sql`,sum((payload->>'total_value')::numeric)::text AS cargo_value`:Prisma.empty} ${where}`);
   const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT run_id,line,payload->>'document_number' AS number,payload->>'document_type' AS type,
     payload->>'document_series' AS series,payload->>'volume_count' AS volumes,payload->>'current_branch' AS branch,
     payload->>'issued_at' AS issued_at,
@@ -71,7 +73,7 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     operational->>'AD' AS operational_status,operational->>'AI' AS operational_volumes,
     operational->>'BB' AS trip,operational->>'AW' AS trip_number,operational->>'AL' AS occurrence,
     operational->>'AM' AS occurrence_at,operational->>'AO' AS classification,
-    ${sensitive?Prisma.sql`operational->>'AN' AS owner,operational->>'BL' AS modified,operational->>'BM' AS created,`:Prisma.empty}
+    ${sensitive?Prisma.sql`payload->>'invoice_numbers' AS invoice_numbers,payload->>'sender_name' AS sender_name,payload->>'recipient_name' AS recipient_name,payload->>'total_value' AS cargo_value,operational->>'AN' AS owner,operational->>'BL' AS modified,operational->>'BM' AS created,`:Prisma.empty}
     matches,historical,reference_at,first_seen,last_seen,present,recurrent,state,note,assignee,context->>'priority' AS priority,
     context->>'due' AS due,context->>'delegateName' AS delegate,physical_state,physical->>'location' AS location,physical->>'located' AS located,
     confirmed_by,confirmed_at,recorded_at,(${score}) AS signals ${where}
@@ -79,5 +81,5 @@ export async function unshippedCases(actor:Actor,tab:string,page:number,filters:
     signals DESC,nullif(context->>'due','') NULLS LAST,(payload->>'source_delay_days')::int DESC NULLS LAST,document_key
     LIMIT 30 OFFSET ${(page-1)*30}`);
   const groups=tab==='overview'?await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT * ${where}) SELECT g.dimension,coalesce(nullif(g.label,''),'Não informado') AS label,count(*)::int AS documents,sum((payload->>'volume_count')::numeric)::text AS volumes FROM selected CROSS JOIN LATERAL (VALUES ('origin_branch',payload->>'origin_branch'),('destination_branch',payload->>'destination_branch'),('operational_route',payload->>'operational_route'),('document_status',payload->>'document_status'),('latest_occurrence',payload->>'latest_occurrence'),('document_type',payload->>'document_type'),('destination_state',payload->>'destination_state'),('destination_city',payload->>'destination_city'),('responsible',context->>'delegateName'),('reason',context->>'reason'),('physical',physical_state),('age',CASE WHEN last_seen-first_seen<interval '1 day' THEN 'Menos de 1 dia' WHEN last_seen-first_seen<interval '3 days' THEN '1 a 2 dias' WHEN last_seen-first_seen<interval '7 days' THEN '3 a 6 dias' ELSE '7 dias ou mais' END)) g(dimension,label) GROUP BY 1,2 ORDER BY 1,documents DESC,label`):[];
-  return {items,total:count.total,summary,groups};
+  return {items,...selection,summary,groups};
 }

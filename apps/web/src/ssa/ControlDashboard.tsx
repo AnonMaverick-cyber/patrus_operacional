@@ -289,7 +289,7 @@ function DashboardTripBlock({ row, stage, distance, days, periodCount, expanded,
   </li>;
 }
 
-function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onToggleBlocks, filter, onFilter }: {
+function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onToggleBlocks }: {
   scope: string;
   rows: Row[];
   statuses: Row[];
@@ -297,11 +297,11 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   counts: Record<string, number>;
   blocks: boolean;
   onToggleBlocks: () => void;
-  filter: string;
-  onFilter: (value: string) => void;
 }) {
   const mobile = useMediaQuery('(max-width: 720px)');
   const [search, setSearch] = useState('');
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [criticalOnly, setCriticalOnly] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const term = search.trim().toLocaleLowerCase('pt-BR');
@@ -317,7 +317,9 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
     const km = remainingKm(row);
     return line + ' · ' + (Number.isFinite(km) ? number(km) + ' km' : 'Distância indisponível');
   };
-  const visible = rows.filter(row => matchesSearch(row) && (filter === 'all' || (filter === 'critical' ? ['P0', 'P1'].includes(row.priority) : row.statusKey === filter))).sort((a,b) => {
+  const visible = rows.filter(row => matchesSearch(row)
+    && (!criticalOnly || ['P0', 'P1'].includes(row.priority))
+    && (!selectedStatuses.length || selectedStatuses.includes(row.statusKey))).sort((a,b) => {
       if ((a.statusKey === 'transfer') !== (b.statusKey === 'transfer')) return a.statusKey === 'transfer' ? -1 : 1;
       if (a.statusKey !== 'transfer') return 0;
       const left = remainingKm(a), right = remainingKm(b);
@@ -327,7 +329,15 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const tripTotal = (row: Row) => days.reduce((sum, day) => sum + Number(row.byDate?.[day.date]?.docs || 0), 0);
   const periodTotal = dailyTotals.reduce((sum, count) => sum + count, 0);
   const grandTotal = visible.reduce((sum,row) => sum + Number(row.docs || 0), 0);
-  const choose = (value: string) => { onFilter(value); setExpanded(null); };
+  const clearFilters = () => {
+    setSelectedStatuses([]);
+    setCriticalOnly(false);
+    setExpanded(null);
+  };
+  const changeStatus = (key: string, checked: boolean) => {
+    setSelectedStatuses(current => checked ? [...current, key] : current.filter(status => status !== key));
+    setExpanded(null);
+  };
   const clearSearch = () => { setSearch(''); searchInput.current?.focus(); };
   const [documents, setDocuments] = useState<DocumentSelection | null>(null);
   const openTripDocuments = (row: Row, title: string, filter: Record<string, string>) => {
@@ -354,6 +364,9 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   };
   const statusFor = (row: Row) => statuses.find(status => status.key === row.statusKey);
   const state = (row: Row) => <span className="ops-trip-state"><i aria-hidden="true"/>{statusFor(row)?.label || row.status || 'Sem posição'}</span>;
+  const situationLabel = selectedStatuses.length === 1
+    ? statuses.find(status => status.key === selectedStatuses[0])?.label || '1 situação selecionada'
+    : selectedStatuses.length > 1 ? number(selectedStatuses.length) + ' situações selecionadas' : 'Todas as situações';
   const ViewIcon = blocks ? (mobile ? LayoutList : Table2) : LayoutGrid;
   return <div className="ops-trip-board" role="region" aria-label="Viagens da operação">
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
@@ -362,25 +375,50 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
         <input ref={searchInput} type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa" value={search} onChange={event => setSearch(event.target.value)}/>
         {search && <button type="button" aria-label="Limpar busca" onClick={clearSearch}><X size={16} aria-hidden="true"/></button>}
       </div>
-      <label className="ops-trip-status-filter">
-        Situação
-        <select value={filter} onChange={event => choose(event.target.value)}>
-          <option value="all">Todas as situações</option>
-          <option value="critical">Somente críticas</option>
-          {statuses.filter(status => status.kind !== 'facet' && !['all', 'critical'].includes(status.key))
-            .map(status => <option key={status.key} value={status.key}>{status.label}</option>)}
-        </select>
-      </label>
+      <div className="ops-trip-status-filter">
+        <span>Situação</span>
+        <details
+          onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }}
+          onKeyDown={event => {
+            if (event.key !== 'Escape' || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }}
+        >
+          <summary aria-label={'Situação: ' + situationLabel}>
+            <span>{situationLabel}</span><ChevronDown size={15} aria-hidden="true"/>
+          </summary>
+          <fieldset>
+            <legend className="sr-only">Situações da viagem</legend>
+            {statuses.filter(status => status.kind !== 'facet' && !['all', 'critical'].includes(status.key))
+              .map(status => <label key={status.key}>
+                <input type="checkbox" checked={selectedStatuses.includes(status.key)}
+                  onChange={event => changeStatus(status.key, event.target.checked)}/>
+                {status.label}
+              </label>)}
+            <button type="button" className="ops-text-button" onClick={() => {
+              setSelectedStatuses([]);
+              setExpanded(null);
+            }}>Mostrar todas as situações</button>
+          </fieldset>
+        </details>
+      </div>
       <div className="ops-fleet-filters">
         <button type="button" className="ops-blocks-switch" data-active={blocks} onClick={onToggleBlocks}>
           <ViewIcon size={16} aria-hidden="true"/>{blocks ? (mobile ? 'Modo cartões' : 'Modo tabela') : 'Modo blocos'}
         </button>
-        <button type="button" aria-pressed={filter === 'all'} onClick={() => choose('all')}>Todas <b>{number(counts.all ?? rows.length)}</b></button>
-        <button type="button" aria-pressed={filter === 'critical'} onClick={() => choose('critical')}>Críticas <b>{number(counts.critical ?? rows.filter(row => ['P0', 'P1'].includes(row.priority)).length)}</b></button>
+        <button type="button" aria-pressed={!selectedStatuses.length && !criticalOnly} onClick={clearFilters}>Todas <b>{number(counts.all ?? rows.length)}</b></button>
+        <button type="button" aria-pressed={criticalOnly} onClick={() => {
+          setCriticalOnly(current => !current);
+          setExpanded(null);
+        }}>Críticas <b>{number(counts.critical ?? rows.filter(row => ['P0', 'P1'].includes(row.priority)).length)}</b></button>
       </div>
     </div>
     <p className="ops-trip-count" role="status">{number(visible.length)} de {number(rows.length)} viagens</p>
-    {!visible.length ? <div className="ops-empty"><Search size={24} aria-hidden="true"/><span>{rows.length ? 'Nenhuma viagem corresponde à busca e aos filtros.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button type="button" className="ops-text-button" onClick={() => { choose('all'); clearSearch(); }}>Limpar busca e filtros</button>}</div> : blocks ?
+    {!visible.length ? <div className="ops-empty"><Search size={24} aria-hidden="true"/><span>{rows.length ? 'Nenhuma viagem corresponde à busca e aos filtros.' : 'Nenhuma viagem na consulta atual.'}</span>{rows.length > 0 && <button type="button" className="ops-text-button" onClick={() => { clearFilters(); clearSearch(); }}>Limpar busca e filtros</button>}</div> : blocks ?
       <ul className="ops-blocks-grid" aria-label="Blocos de viagens">{visible.map(row => <DashboardTripBlock key={row.trip} row={row}
         stage={statusFor(row)} distance={remainingKm(row)} days={days} periodCount={tripTotal(row)}
         expanded={expanded === row.trip} onToggle={() => setExpanded(current => current === row.trip ? null : row.trip)}
@@ -498,7 +536,6 @@ export function ControlDashboard() {
   const [unit, setUnit] = useState<'documents' | 'volumes'>('documents');
   const [deadlineList,setDeadlineList]=useState<DocumentSelection|null>(null);
   const [showTripBlocks, setShowTripBlocks] = useState(false);
-  const [tripFilter, setTripFilter] = useState('all');
   const tripParams=new URLSearchParams({importScope:'latest'});
   const planningScope = new URLSearchParams(tripParams);
   planningScope.set('includeDistributed', 'true');
@@ -593,7 +630,7 @@ export function ControlDashboard() {
           return <>
           {!!stages.length && <><div className="ops-stage-bar" role="img" aria-label={'Viagens por etapa. ' + stages.map(stage => stage.label + ' ' + number(stage.count)).join(', ')}>{stages.map(stage => <span key={stage.key} title={stage.label + ': ' + number(stage.count)} style={{ flexGrow: stage.count, background: tripStageColor(stage) }}/>)}</div><div className="ops-stage-legend">{stages.map(stage => <Link to={root + 'torre?statuses=' + encodeURIComponent(stage.key) + '&' + (stage.key === 'distribution' ? planningScope : tripParams)} key={stage.key} style={{ '--trip-color': tripStageColor(stage) } as CSSProperties}><i style={{ background: tripStageColor(stage) }}/>{stage.label}<b>{number(stage.count)}</b></Link>)}</div></>}
         <DashboardTripBoard rows={board.tableItems || board.items || []} statuses={board.statusOptions || []}
-          counts={board.counts || {}} days={days} scope={planningScope.toString()} blocks={showTripBlocks} filter={tripFilter} onFilter={setTripFilter}
+          counts={board.counts || {}} days={days} scope={planningScope.toString()} blocks={showTripBlocks}
           onToggleBlocks={() => setShowTripBlocks(current => !current)}/></>;}}</Result>
       </section>;
       return <>

@@ -88,7 +88,7 @@ function AuditDetails({ row, onClose }: { row: AuditRow; onClose: () => void }) 
   const groups = additional.length ? [...fieldGroups, { title: 'Outros dados da planilha', fields: additional }] : fieldGroups;
   return <Modal title={'Processo ' + row.processNumber}
     subtitle={row.documentNumber ? 'Documento ' + row.documentNumber : undefined} onClose={onClose} wide>
-    <p className="audit-detail-source">Referência da extração <time dateTime={row.referenceAt}>{stamp(row.referenceAt)}</time></p>
+    <p className="audit-detail-source">Referência da importação <time dateTime={row.referenceAt}>{stamp(row.referenceAt)}</time></p>
     {groups.map(({ title, fields }) => {
       const filled = fields.filter(label => row.fields[label] != null && row.fields[label] !== '');
       return filled.length ? <section className="audit-detail-group" key={title}>

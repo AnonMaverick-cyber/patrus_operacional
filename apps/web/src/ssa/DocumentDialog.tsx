@@ -58,6 +58,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
   return <ul className="document-dialog-cards" aria-label="Documentos da consulta">{rows.map(doc => {
     const due = doc.due || doc.currentDue || doc.originalDue;
     const urgency = doc.priority === 'P0' || doc.priority === 'P1' ? doc.priority : undefined;
+    const treatment = treatmentLabels[doc.treatment];
     const facts = [
       ['Nota fiscal', doc.invoice], ['Viagem', doc.trip], ['Situação', doc.status], ['Bairro', doc.neighborhood],
       ['Prazo original', doc.originalDue && dayLabel(doc.originalDue)],
@@ -98,8 +99,8 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
         <summary>Mais informações<ChevronDown size={16} aria-hidden="true"/></summary>
         <dl className="document-dialog-parties">{facts.map(([label, value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </details>}
-      {(priority || onOpen) && <div className="document-dialog-card-actions">
-        {priority && <span>{treatmentLabels[doc.treatment] || 'Sem tratativa'}</span>}
+      {(priority || treatment || onOpen) && <div className="document-dialog-card-actions">
+        {(priority || treatment) && <span>{treatment || 'Sem tratativa'}</span>}
         {onTreat && <Button variant="secondary" type="button" onClick={event=>onTreat(doc,event.currentTarget)}>{doc.treatment?'Continuar tratativa':'Abrir tratativa'}</Button>}
         {onOpen && <Button type="button" aria-label={'Ver detalhes de '+identity} onClick={event=>onOpen(doc,event.currentTarget)}>Ver detalhes <ArrowRight size={15} aria-hidden="true"/></Button>}
       </div>}

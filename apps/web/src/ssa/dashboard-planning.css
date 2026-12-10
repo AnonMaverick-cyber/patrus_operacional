@@ -105,23 +105,64 @@
 .ops-fleet-filters > button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 7px; font-size: 11px; cursor: pointer; }
 .ops-fleet-filters button[aria-pressed=true] { color: var(--accent-text); background: var(--accent-soft); border-color: var(--border); }
 .ops-trip-status-filter {
+  position: relative;
   display: flex;
-  flex: 0 1 245px;
+  flex: 0 1 260px;
   align-items: center;
   gap: 8px;
   min-width: 0;
   font-size: 12px;
   font-weight: 600;
 }
-.ops-trip-status-filter select {
-  flex: 1;
-  min-width: 0;
+.ops-trip-status-filter details { flex: 1; min-width: 0; }
+.ops-trip-status-filter summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   min-height: 36px;
   padding: 5px 8px;
-  border-color: var(--control-border, var(--border));
-  font: inherit;
+  border: 1px solid var(--control-border, var(--border));
+  border-radius: 7px;
+  background: var(--surface);
   font-weight: 400;
+  list-style: none;
+  cursor: pointer;
 }
+.ops-trip-status-filter summary::-webkit-details-marker { display: none; }
+.ops-trip-status-filter summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-trip-status-filter summary > svg { flex: none; }
+.ops-trip-status-filter fieldset {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(340px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ops-trip-status-filter fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px;
+  cursor: pointer;
+}
+.ops-trip-status-filter input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--brand-action);
+}
+.ops-trip-status-filter fieldset button { padding-inline: 4px; }
 .ops-ledger-wrap { overflow-x: auto; max-width: 100%; margin: 0 12px; border-radius: 6px; }
 .ops-dashboard .ops-ledger { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: auto; font-size: 12px; color: var(--text); }
 .ops-dashboard .ops-ledger :is(th,td) { border: 0; border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: middle; white-space: normal; line-height: 1.35; font-variant-numeric: tabular-nums; }
@@ -319,7 +360,7 @@
   .ops-fleet-filters { flex: 1; flex-wrap: wrap; }
   .ops-fleet-filters > button { flex: 1; min-height: 44px; font-size: 12px; padding-inline: 7px; }
   .ops-trip-status-filter { flex-basis: 100%; }
-  .ops-trip-status-filter select { min-height: 44px; font-size: 16px; }
+  .ops-trip-status-filter summary, .ops-trip-status-filter fieldset label { min-height: 44px; font-size: 14px; }
   .ops-pagination { font-size: 12px; }
   .ops-pagination button { width: 44px; height: 44px; }
   .ops-tracked-route > strong { font-size: 14px; }
@@ -903,7 +944,7 @@
   .ops-dashboard .ops-trips .ops-search { gap: 6px; }
   .ops-dashboard .ops-trips .ops-search input { min-height: 30px; padding-block: 3px; }
   .ops-dashboard .ops-trips .ops-search > button { min-width: 30px; min-height: 30px; }
-  .ops-dashboard .ops-trips .ops-trip-status-filter select { min-height: 30px; padding-block: 3px; }
+  .ops-dashboard .ops-trips .ops-trip-status-filter summary { min-height: 30px; padding-block: 3px; }
   .ops-dashboard .ops-trips .ops-fleet-filters { gap: 4px; }
   .ops-dashboard .ops-trips .ops-fleet-filters > button { min-height: 30px; padding: 4px 7px; }
   .ops-dashboard .ops-trips .ops-trip-count { margin: 0 10px 4px; font-size: 11px; }

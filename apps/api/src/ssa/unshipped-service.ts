@@ -129,7 +129,8 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
     AND (lower(trim(payload->>'document_status'))='aguardando viagem' OR (lower(trim(payload->>'document_status')) IN ('aguardando transferência','aguardando transferencia')
     AND nullif(trim(payload->>'destination_branch'),'') IS NOT NULL
     AND upper(trim(payload->>'destination_branch')) NOT IN ('SSA','SALVADOR','SALVADOR - SSA')))`);
-  if(search)parts.push(Prisma.sql`position(lower(${search}) in lower(concat_ws(' ',payload->>'document_number',payload->>'document_series',payload->>'current_branch',payload->>'operational_route',payload->>'document_status')))>0`);
+  if(search)parts.push(Prisma.sql`position(lower(${search}) in lower(concat_ws(' ',payload->>'document_number',payload->>'document_series',payload->>'current_branch',payload->>'operational_route',payload->>'document_status'
+    ${financial?Prisma.sql`,payload->>'invoice_numbers'`:Prisma.empty})))>0`);
   const textFilters=['document_number','document_series','document_type','document_status','latest_occurrence','origin_branch','current_branch','destination_branch','destination_city','destination_state','operational_route','label_route'];
   if(financial)textFilters.push('invoice_numbers','sender_name','recipient_name','service_customer');
   if(filters.clientDimension!==undefined){
@@ -166,7 +167,7 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
     FROM ssa_unshipped_rows ${baseWhere}`);
   if(rule)parts.push(Prisma.sql`${rule}=ANY(rules)`);
   const where=Prisma.sql`WHERE ${Prisma.join(parts,' AND ')}`;
-  const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT document_key,line,run_id,${localCase} AS local_case,${financial?Prisma.sql`payload-'invoice_numbers'-'freight_value'-'total_value'`:Prisma.sql`payload-'sender_name'-'recipient_name'-'service_customer'-'invoice_numbers'-'freight_value'-'total_value'`} AS data,rules,
+  const items=await db.$queryRaw<any[]>(Prisma.sql`SELECT document_key,line,run_id,${localCase} AS local_case,${financial?Prisma.sql`payload-'freight_value'`:Prisma.sql`payload-'sender_name'-'recipient_name'-'service_customer'-'invoice_numbers'-'freight_value'-'total_value'`} AS data,rules,
     (SELECT jsonb_build_object('state',a.state,'assignee',a.assignee,'note',a.note,'context',a.context)
      FROM ssa_unshipped_actions a JOIN ssa_unshipped_runs b ON b.id=a.run_id
      WHERE b.branch_id=${actor.branchId}::uuid AND a.document_key=ssa_unshipped_rows.document_key
@@ -178,7 +179,9 @@ export async function readUnshipped(actor:Actor,search:string,page:number,rule:s
     const extras=await db.$queryRaw<any[]>(Prisma.sql`SELECT line,operational->>'BB' AS trip,physical_state,physical->>'location' AS location FROM ssa_unshipped_cases WHERE branch_id=${actor.branchId}::uuid AND run_id=${run.id}::uuid AND line IN (${Prisma.join(items.map(r=>r.line))})`);
     const byLine=new Map(extras.map(r=>[r.line,r]));for(const item of items)Object.assign(item,byLine.get(item.line));
   }
-  const [counts]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int AS total,count(*) FILTER(WHERE ${localCase})::int AS local_count,sum((payload->>'volume_count')::numeric)::text AS volumes FROM ssa_unshipped_rows ${where}`);
+  const [counts]=await db.$queryRaw<any[]>(Prisma.sql`SELECT count(*)::int AS total,count(*) FILTER(WHERE ${localCase})::int AS local_count,sum((payload->>'volume_count')::numeric)::text AS volumes
+    ${financial?Prisma.sql`,sum((payload->>'total_value')::numeric)::text AS cargo_value`:Prisma.empty}
+    FROM ssa_unshipped_rows ${where}`);
   const dimensions=['document_status','latest_occurrence','origin_branch','destination_branch','destination_state','destination_city','operational_route','document_type'];
   if(financial)dimensions.push('service_customer','sender_name','recipient_name');
   const groups=await db.$queryRaw<any[]>(Prisma.sql`WITH selected AS (SELECT payload FROM ssa_unshipped_rows ${where})

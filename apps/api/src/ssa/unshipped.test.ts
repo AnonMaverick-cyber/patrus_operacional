@@ -41,7 +41,16 @@ it('publica uma vez, mantém a base válida e isola filiais',async()=>{
   expect(queue?.groups).toContainEqual(expect.objectContaining({dimension:'service_customer',label:'Tomador fictício',documents:136}));
   const restricted=await readUnshipped({...actor,role:'VIEWER'},'',1,'',{scope:'outbound'});
   expect(restricted?.groups.some(row=>['service_customer','sender_name','recipient_name'].includes(row.dimension))).toBe(false);
-  expect(restricted?.items[0].data).not.toHaveProperty('sender_name');
+  for(const field of ['sender_name','recipient_name','invoice_numbers','total_value']){
+    expect(restricted?.items[0].data).not.toHaveProperty(field);
+  }
+  expect(restricted).not.toHaveProperty('cargo_value');
+  expect(await readUnshipped({...actor,role:'VIEWER'},'000012',1,'')).toMatchObject({total:0});
+  const fiscalSearch=await readUnshipped(actor,'000012',1,'');
+  expect(fiscalSearch).toMatchObject({total:137,volumes:'161',cargo_value:'113125.21'});
+  expect(fiscalSearch?.items[0].data).toMatchObject({
+    invoice_numbers:'000012',recipient_name:'Destinatário fictício',total_value:'113125.21',
+  });
   const senderGroup=await readUnshipped(actor,'',1,'',{clientDimension:'sender_name',clientLabel:'Remetente fictício'});
   expect(senderGroup).toMatchObject({total:137});
   expect(senderGroup?.items[0].data.sender_name).toBe('Remetente fictício');
@@ -90,6 +99,11 @@ it('concilia a identidade completa, preserva a busca física e acompanha ausênc
   const run=await stageUnshipped(op,'inicial.xlsx',fixture());
   await publishUnshipped(op,run.id);
   const cases=(tab:string,filters:Record<string,string>={})=>unshippedCases(op,tab,1,filters);
+  const fiscalCases=await cases('overview',{invoice:'000012',recipient:'Destinatário fictício',type:'RPS'});
+  expect(fiscalCases).toMatchObject({total:9,volumes:'9',cargo_value:'0'});
+  expect(fiscalCases.items[0]).toMatchObject({
+    number:'00129',invoice_numbers:'000012',recipient_name:'Destinatário fictício',cargo_value:'0',
+  });
   expect((await unshippedDetail(op,run.id,11)).reconciliation).toBe('Aguardando atualização da base operacional');
   const add=async(key:string,origin:string,series:string,historical=false)=>{
     const data={C:origin,E:'00009',F:series,G:'CTE',AD:'Outro status',BL:'usuario-teste',AW:'V1',BB:'V2',AY:'Condutor A',BD:'Condutor B'};

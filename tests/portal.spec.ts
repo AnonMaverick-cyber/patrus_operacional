@@ -345,7 +345,7 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   await expect(status.locator('.benner-share').first()).toContainText('Distribuído');
   await expect(page.getByRole('img',{name:/Viagens por etapa/})).toBeVisible();
   const board=page.getByRole('region',{name:'Viagens da operação'});
-  const situation=board.getByRole('combobox',{name:'Situação',exact:true});
+  const situation=board.locator('.ops-trip-status-filter summary');
   fs.mkdirSync('.local/responsive',{recursive:true});
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
@@ -380,11 +380,16 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
     await expect(search).toHaveValue('');
     await expect(board.getByRole('button',{name:/Críticas/})).toHaveAttribute('aria-pressed','true');
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toHaveCount(0);
-    await situation.selectOption('transfer');
+    await board.getByRole('button',{name:/^Críticas/}).click();
+    await situation.click();
+    await board.getByRole('checkbox',{name:'Em transferência',exact:true}).check();
+    await situation.click();
     await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
     await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
     await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
-    await situation.selectOption('all');
+    await situation.click();
+    await board.getByRole('button',{name:'Mostrar todas as situações',exact:true}).click();
+    await situation.click();
     await expect(board.getByRole('status')).toHaveText('2 de 2 viagens');
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -393,13 +398,17 @@ test('dashboard filtra viagens por placa e prioridade e alterna unidades com mov
   const priorities=(await page.getByRole('region',{name:'Prioridades de hoje'}).boundingBox())!;
   const trips=(await page.locator('.ops-trips').boundingBox())!;
   expect(priorities.y).toBeGreaterThanOrEqual(trips.y+trips.height);
-  await situation.selectOption('transfer');
+  await situation.click();
+  await board.getByRole('checkbox',{name:'Em transferência',exact:true}).check();
+  await situation.click();
   await expect(board.getByRole('link',{name:'SSA-123',exact:true})).toHaveCount(0);
   await expect(board.getByRole('link',{name:'SSA-456',exact:true})).toBeVisible();
   const search=board.getByRole('searchbox',{name:'Buscar viagem'});
   await search.fill('ghi 7j89');
   await expect(board.getByRole('status')).toHaveText('1 de 2 viagens');
-  await situation.selectOption('all');
+  await situation.click();
+  await board.getByRole('button',{name:'Mostrar todas as situações',exact:true}).click();
+  await situation.click();
   await expect(search).toHaveValue('ghi 7j89');
   await search.fill('INEXISTENTE');
   await expect(board.getByText('Nenhuma viagem corresponde à busca e aos filtros.')).toBeVisible();
@@ -446,8 +455,17 @@ test('dashboard mantém os filtros por etapa e as cores dos blocos sem os resumo
    await expect(headers.nth(index)).toHaveCSS('background-color',background);
  }
  await page.setViewportSize({width:320,height:780});
- const situation=board.getByRole('combobox',{name:'Situação',exact:true});
- await situation.selectOption('distribution');
+ const situation=board.locator('.ops-trip-status-filter summary');
+ await situation.click();
+ await board.getByRole('checkbox',{name:'Distribuído',exact:true}).check();
+ const unloading=board.getByRole('checkbox',{name:'Em descarregamento',exact:true});
+ await unloading.check();
+ await expect(situation).toHaveText('2 situações selecionadas');
+ await expect(headers).toHaveCount(2);
+ await expect(list.getByRole('link',{name:'EM-TRANSFERENCIA',exact:true})).toHaveCount(0);
+ await unloading.uncheck();
+ await page.keyboard.press('Escape');
+ await expect(situation).toBeFocused();
  await expect(headers).toHaveCount(1);
  await expect(headers.first()).toContainText('Aguardando início da transferência');
  await expect(list.getByRole('button',{name:/Ver 25 documentos da viagem.*950 volumes/})).toBeVisible();
@@ -621,7 +639,11 @@ test('torre SSA: importa, publica e consulta prazo real pela interface',async({p
  await drawer.getByRole('checkbox',{name:'Selecionar esta página',exact:true}).check();
  await drawer.getByLabel('Justificativa').fill('Conferência coletiva dos documentos para homologação local');
  await drawer.getByRole('button',{name:'Registrar tratamento em meu nome'}).click();
- await expect(drawer.getByRole('cell',{name:'analysis',exact:true})).toBeVisible();
+ const card=drawer.getByRole('listitem').filter({has:page.getByRole('link',{name:identifier,exact:true})});
+ await expect(card.getByText('Em análise',{exact:true})).toBeVisible();
+ await drawer.getByRole('button',{name:'Ver em tabela',exact:true}).click();
+ await expect(drawer.getByRole('row').filter({has:page.getByRole('link',{name:identifier,exact:true})})
+   .getByRole('cell',{name:'Em análise',exact:true})).toBeVisible();
  await drawer.getByRole('button',{name:'Fechar janela',exact:true}).click();
  await page.getByRole('button',{name:'Mais ações',exact:true}).click();
  await page.getByRole('button',{name:'Personalizar visualiza\u00e7\u00e3o',exact:true}).click();
