@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -159,10 +160,11 @@ try {
       ],
       { ...environment, PGDATABASE: name },
     );
-  const restoredSnapshot = await snapshot(restored);
+  const countsOnly = manifest.format === 'pg-dump' && Object.keys(manifest.tableHashes ?? {}).length === 0;
+  const restoredSnapshot = await snapshot(restored, undefined, undefined, countsOnly);
   await restored.end();
   for (const field of ['counts', 'stockHash', 'obligationHash',...(manifest.tableHashes?['tableHashes']:[])])
-    if (JSON.stringify(restoredSnapshot[field]) !== JSON.stringify(manifest[field]))
+    if (!isDeepStrictEqual(restoredSnapshot[field], manifest[field]))
       throw new Error(`Restauração divergente: ${field}`);
   for (const attachment of manifest.attachments) {
     if(!storedFileName.test(attachment.path))throw new Error('Caminho de arquivo inválido no backup.');

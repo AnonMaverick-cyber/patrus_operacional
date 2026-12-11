@@ -34,6 +34,7 @@ try {
   await db.connect();
   try {
     await db.query('BEGIN');
+    await db.query("SET LOCAL TIME ZONE 'UTC'");
     const { rows: [lock] } = await db.query(
       "SELECT pg_try_advisory_xact_lock(hashtext('patrus-backup'), hashtext($1)) AS acquired",
       [schema],
