@@ -10,7 +10,7 @@ O Python prepara o arquivo `.env`, instala dependências quando necessário, ger
 
 Em um banco novo, informe seu nome e e-mail corporativo no próprio console do PyCharm para criar o primeiro superadministrador. A senha temporária aparece uma vez e deve ser alterada no primeiro acesso. Nas próximas execuções, o portal utiliza os dados e as compilações existentes e recompila as partes alteradas.
 
-- Acesse a interface pelo endereço exibido no console. Com `APP_HOST=auto`, o inicializador procura um endereço da rede interna e uma porta disponível a partir de 3000.
+- Acesse a interface pelo endereço exibido no console. Sem certificado TLS nativo, o servidor escuta somente em `127.0.0.1`.
 - A API compartilha esse endereço. A rota de saúde é `/api/health` e a documentação em desenvolvimento fica em `/api/docs`.
 - Banco local: `127.0.0.1:54329`; dados em `.local/postgres`, preservados ao encerrar.
 - Anexos, importações e a captura local do Apisul ficam em `storage`. Os scripts do coletor fazem parte deste projeto.
@@ -37,7 +37,7 @@ No PowerShell, use `npm.cmd` caso a política do Windows bloqueie `npm.ps1`. O s
 
 ## Acesso na rede interna
 
-Configure `APP_ENV=intranet`, `APP_HOST=auto` e `APP_PORT=3000` no `.env` da máquina de destino. Deixe `APP_URL=` em branco para detectar o IP da máquina ao iniciar. Se a TI fornecer um nome DNS fixo, informe a URL por esse nome. Os demais computadores acessam pelo navegador no endereço exibido no terminal. Consulte o [guia de implantação](docs/IMPLANTACAO.md).
+Para acesso direto na rede interna, configure `APP_ENV=intranet`, `APP_HOST=auto`, `TLS_CERT_PATH`, `TLS_KEY_PATH` e uma `APP_URL` HTTPS que corresponda ao certificado confiável da TI. Para terminar o TLS em um proxy na mesma máquina, configure a origem HTTPS e `APP_TRUST_PROXY=1`; o proxy deve sobrescrever os cabeçalhos encaminhados.
 
 A aplicação também oferece HTTPS nativo com certificado da TI, por `TLS_CERT_PATH` e `TLS_KEY_PATH`. Node.js portátil é aceito em `runtime/node.exe`; Python é opcional para iniciar, pois `node scripts/server.mjs` chama o Node diretamente.
 

@@ -79,8 +79,8 @@ function Login({ onLogin }: { onLogin: () => void }) {
     const password=String(values.get('password')||'');
     const code=String(values.get('code')||'');
     const validation={
-      username:username?undefined:'Informe seu usuário ou e-mail.',
-      password:password?undefined:'Informe sua senha.',
+      username:!username?'Informe seu usuário ou e-mail.':username.length>200?'Informe um usuário ou e-mail com até 200 caracteres.':undefined,
+      password:!password?'Informe sua senha.':password.length>128?'A senha pode ter até 128 caracteres.':undefined,
       code:mfaRequired&&!/^\d{6}$/.test(code)?'Informe os seis dígitos do autenticador.':undefined,
     };
     setErrors(validation);

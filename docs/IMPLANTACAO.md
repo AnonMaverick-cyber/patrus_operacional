@@ -17,7 +17,7 @@ Use um computador Windows autorizado, que permaneça ligado durante o expediente
 5. Se a empresa fornecer PostgreSQL existente, use `DATABASE_MODE=external` e a conexão autorizada em `DATABASE_URL`. Nesse modo, o inicializador não tenta abrir outro banco.
 6. Execute `node scripts/server.mjs`, `npm.cmd start` ou o `main.py` no PyCharm. No primeiro uso, o próprio terminal solicita nome e e-mail do superadministrador. Nenhuma conta universal é instalada.
 
-O PostgreSQL incluído para execução local escuta somente em `127.0.0.1`. Os computadores clientes não acessam o banco; comunicam-se com o portal HTTP/HTTPS.
+O PostgreSQL incluído para execução local escuta somente em `127.0.0.1`. Os computadores clientes acessam o portal por HTTPS.
 
 ## Configuração da rede
 
@@ -27,10 +27,12 @@ No `.env` do servidor:
 APP_ENV=intranet
 APP_HOST=auto
 APP_PORT=3000
-APP_URL=
+APP_URL=https://portal.empresa.local:3000
+TLS_CERT_PATH=certs/portal.crt
+TLS_KEY_PATH=certs/portal.key
 ```
 
-Com `APP_HOST=auto` e `APP_URL` vazio, o servidor prefere a interface privada da rota padrão e procura uma porta livre entre a configurada e as 30 seguintes. Sem interface LAN compatível usa loopback. Ao iniciar, o inicializador escolhe um endereço privado da máquina e o mostra no terminal. Esse endereço também é usado nos QR codes e links gerados pelo portal. Se a máquina tiver mais de uma rede ou a TI fornecer DNS fixo, defina `APP_URL` com o endereço que os clientes podem acessar.
+Substitua o nome e os caminhos pelos do certificado confiável emitido para o servidor. Com TLS nativo, `APP_HOST=auto` seleciona a interface da rede. Sem TLS nativo, o processo iniciado por `main.py` escuta em loopback. Com o túnel temporário habilitado, o console informa a origem HTTPS atribuída a cada execução.
 
 O PostgreSQL integrado continua em `127.0.0.1` na própria máquina servidora. O endereço usado pelos navegadores é independente de `DATABASE_URL`.
 
@@ -40,7 +42,7 @@ A coleta ao vivo do Apisul exige internet no servidor. Se a coleta falhar, a Tor
 
 ### Acesso pelo celular
 
-No mesmo roteador, conecte o celular ao Wi-Fi principal e abra o endereço exibido pelo portal, incluindo `http://` e a porta. Se a página não abrir, confira se o telefone está na mesma sub-rede e se o Wi-Fi convidado ou o isolamento de clientes está ativo.
+Para acesso direto na rede interna, conecte o celular ao Wi-Fi principal e abra o endereço HTTPS exibido pelo portal, incluindo a porta. O dispositivo precisa confiar no certificado e resolver o nome do servidor.
 
 Em uma rede doméstica confiável, se o Windows classificou o adaptador do servidor como Público, execute estes comandos no PowerShell como administrador. Adapte o nome do adaptador e a porta aos usados no servidor.
 

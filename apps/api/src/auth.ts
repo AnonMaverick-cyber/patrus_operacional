@@ -6,6 +6,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  BadRequestException,
   HttpCode,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -82,14 +83,13 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(@Body() input: any, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const data = parse(
-      z.object({
-        username: z.string().trim().min(1).max(200),
-        password: z.string().min(1).max(128),
-        code: z.string().max(6).optional(),
-      }),
-      input,
-    );
+    const result = z.object({
+      username: z.string('Informe seu usuário ou e-mail.').trim().min(1,'Informe seu usuário ou e-mail.').max(200,'Informe um usuário ou e-mail com até 200 caracteres.'),
+      password: z.string('Informe sua senha.').min(1,'Informe sua senha.').max(128,'A senha pode ter até 128 caracteres.'),
+      code: z.string('Confira o código do autenticador.').max(6,'Confira o código do autenticador.').optional(),
+    }, {error:'Informe seu usuário e senha.'}).safeParse(input);
+    if (!result.success) throw new BadRequestException(result.error.issues[0].message);
+    const data = result.data;
     const login = data.username.toLowerCase();
     rateLimit(`login:${req.ip}`, 100);
     rateLimit(`account:${login}`, 8);

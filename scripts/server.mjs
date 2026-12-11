@@ -169,6 +169,10 @@ async function start() {
   client.on('error',()=>{if(!stopping){console.error('Conexão de controle com o PostgreSQL interrompida.');void shutdown();}});
   const { rows:[instance] }=await client.query("SELECT pg_try_advisory_lock(hashtext('patrus-native-server'),hashtext(current_database())) AS acquired");
   if(!instance.acquired) {
+    if (process.env.CLOUDFLARE_QUICK_TUNNEL === 'true') {
+      console.log('O banco já está em uso por outra instância do portal. Consulte o endereço HTTPS no console dessa instância.');
+      return;
+    }
     for (let candidate = configured.port; candidate <= port; candidate++) {
       const address = new URL(configured.url);
       if (candidate !== configured.port) address.port = String(candidate);
@@ -185,22 +189,16 @@ async function start() {
   const users = await client.query('SELECT EXISTS (SELECT 1 FROM users) AS populated');
   if (!users.rows[0].populated || process.argv.includes('--admin'))
     await finish(launch(['apps/api/dist/admin.js']));
-  if (process.env.CLOUDFLARE_QUICK_TUNNEL === 'true') {
-    try {
-      const publicOrigin = await startTunnel(host, port);
-      allowedOrigins.push(publicOrigin);
-      console.log('Endereço público desta execução: ' + publicOrigin);
-    } catch (error) {
-      console.error(`Túnel indisponível; o portal continuará acessível localmente. ${error.message}`);
-    }
-  }
+  const tunnel = process.env.CLOUDFLARE_QUICK_TUNNEL === 'true';
+  const publicOrigin = tunnel ? await startTunnel(host, port) : url;
   const env = {
     ...process.env,
     API_PORT: String(port),
     API_HOST: host,
     SERVE_WEB: 'true',
-    APP_URL: url,
-    APP_ALLOWED_ORIGINS: [...new Set(allowedOrigins)].join(','),
+    APP_URL: publicOrigin,
+    ...(tunnel && !process.env.TLS_CERT_PATH ? {APP_TRUST_PROXY: '1'} : {}),
+    APP_ALLOWED_ORIGINS: (tunnel ? [publicOrigin] : [...new Set(allowedOrigins)]).join(','),
   };
   const server = launch(['apps/api/dist/main.js', '--native-server'], env);
   await finish(server);

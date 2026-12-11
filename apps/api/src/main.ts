@@ -128,6 +128,12 @@ export async function createApp() {
   app.setGlobalPrefix('api');
   if (config.trustProxy) app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxy);
   const servesHttps = config.secureCookie;
+  if (servesHttps) {
+    app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (!req.secure) return res.status(403).send('Acesse o portal pelo endereço HTTPS.');
+      next();
+    });
+  }
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -152,7 +158,7 @@ export async function createApp() {
       const allowed = new Set([config.url, new URL(config.url).origin]);
       for (const origin of (process.env.APP_ALLOWED_ORIGINS || '').split(',').filter(Boolean))
         allowed.add(origin);
-      if (config.development) {
+      if (config.development && !servesHttps) {
         allowed.add('http://127.0.0.1:3000');
         allowed.add('http://localhost:3000');
       }

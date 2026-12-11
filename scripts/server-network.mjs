@@ -5,13 +5,18 @@ import dgram from 'node:dgram';
 export async function networkConfig(findFreePort = true) {
   let port = Number(process.env.APP_PORT || 3000);
   let host = process.env.APP_HOST || 'auto';
-  const automatic = host === 'auto';
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error('APP_PORT deve ser uma porta válida.');
   const tls = Boolean(process.env.TLS_CERT_PATH && process.env.TLS_KEY_PATH);
+  const privateAddress = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  // An explicit private development origin opts this installation into LAN HTTP.
+  const localHttp = process.env.APP_ENV === 'development' &&
+    process.env.CLOUDFLARE_QUICK_TUNNEL !== 'true' && !Number(process.env.APP_TRUST_PROXY || 0) &&
+    net.isIPv4(host) && privateAddress.test(host) && process.env.APP_URL === `http://${host}:${port}`;
+  if (!tls && !localHttp) host = '127.0.0.1';
+  const automatic = host === 'auto';
   const protocol = tls ? 'https' : 'http';
   const listenOnAll = ['0.0.0.0', '::'].includes(host);
-  const privateAddress = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
   const virtualInterface = /virtual|vethernet|hyper-v|wsl|loopback|docker|vmware|vbox|tunnel/i;
   const adapters = Object.entries(os.networkInterfaces());
   const lanAdapters = adapters.filter(([name]) => !virtualInterface.test(name));
