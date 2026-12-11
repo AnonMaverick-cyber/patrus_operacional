@@ -73,6 +73,11 @@ export function PrintDocuments({query,documentRow,title,disabled}:{query?:URLSea
         for(const value of [[row.type,row.number].filter(Boolean).join(' '),row.invoice,[...new Set([row.trailer1,row.trailer2].filter(Boolean))].join(' / ') || 'Não informada',row.sender,row.customer||row.recipient,row.city,row.due&&dayLabel(row.due),row.volumes]){
           tr.insertCell().textContent=value==null||value===''?'—':String(value);
         }
+        if(row.appointmentNote){
+          const note=doc.createElement('strong');
+          note.textContent='Agendamento · '+row.appointmentNote;
+          tr.cells[0].append(doc.createElement('br'),note);
+        }
       }
       popup.focus();popup.print();
     }catch(cause){popup.close();setError(cause instanceof Error?cause.message:'Falha ao preparar impressão.');}

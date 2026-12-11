@@ -1388,7 +1388,7 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  // Long synthetic pages exercise the scroll container and pagination on a phone.
  await page.route('**/api/ssa/documents?**',async route=>{
    const pageNumber=Number(new URL(route.request().url()).searchParams.get('page'));
-   const items=Array.from({length:12},(_,i)=>({id:'DEMO-'+pageNumber+'-'+i,number:'DEMO-'+pageNumber+'-'+i,type:'RPS',status:'Em transferência',city:'Salvador',volumes:1}));
+   const items=Array.from({length:12},(_,i)=>({id:'DEMO-'+pageNumber+'-'+i,number:'DEMO-'+pageNumber+'-'+i,type:'RPS',status:'Em transferência',city:'Salvador',volumes:1,appointmentNote:i===0?'Aguardando Agendamento':null}));
    await route.fulfill({json:{items,total:24,pageSize:12}});
  });
  await page.route('**/api/ssa/documents/DEMO-*',route=>route.fulfill({json:{fields:[{column:'U',label:'Filial de entrega',value:'SSA'}]}}));
@@ -1402,16 +1402,21 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  ]);
  const modal=page.getByRole('dialog');
  // Capture the printable document without sending the test to a physical printer.
+ const cargo=modal.locator('.document-dialog-cargo');
+ await expect(cargo.first()).toContainText('Agendamento: sim · Aguardando Agendamento');
+ await expect(cargo.nth(1)).toContainText('Sem indicação de agendamento');
  await page.evaluate(()=>{
    const open=window.open.bind(window);
    window.open=(...args)=>{const preview=open(...args); if(preview)preview.print=()=>{};return preview;};
  });
  const [printList]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir lista'}).click()]);
  await expect(printList.locator('tbody tr')).toHaveCount(24);
+ await expect(printList.getByText('Agendamento · Aguardando Agendamento')).toHaveCount(2);
  await expect(printList.locator('tbody tr').last()).toContainText('DEMO-2-11');
  await printList.close();
  const [printOne]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir documento',exact:true}).first().click()]);
  await expect(printOne.locator('tbody tr')).toHaveCount(1);
+ await expect(printOne.getByText('Agendamento · Aguardando Agendamento')).toBeVisible();
  await expect(printOne.getByRole('columnheader',{name:'NF',exact:true})).toBeVisible();
  await printOne.close();
  await modal.getByRole('button',{name:'Próxima'}).click();
@@ -1486,9 +1491,21 @@ test('sinais da viagem abrem os documentos prioritários e com ocorrência',asyn
      const item=dialog.getByRole('listitem').filter({has:page.getByRole('link',{name:doc,exact:true})});
      await expect(item).toContainText('Entrega prevista para amanhã');
      await expect(item.getByText('Prazo de entrega',{exact:true})).toBeVisible();
-     await dialog.getByRole('button',{name:'Ver em tabela'}).click();
-     await expect(dialog.getByRole('columnheader',{name:'Prazo e motivo'})).toBeVisible();
-     await dialog.getByRole('button',{name:'Ver em cartões'}).click();
+     for(const width of [1440,900]){
+       await page.setViewportSize({width,height:1000});
+       const tableToggle=dialog.getByRole('button',{name:'Ver em tabela',exact:true});
+       await tableToggle.scrollIntoViewIfNeeded();
+       const cardsPosition=(await tableToggle.boundingBox())!;
+       await tableToggle.click();
+       await expect(dialog.getByRole('columnheader',{name:'Prazo e motivo'})).toBeVisible();
+       const cardsToggle=dialog.getByRole('button',{name:'Ver em cartões',exact:true});
+       const tablePosition=(await cardsToggle.boundingBox())!;
+       expect(tablePosition.x).toBeCloseTo(cardsPosition.x,0);
+       expect(tablePosition.y).toBeCloseTo(cardsPosition.y,0);
+       await cardsToggle.click();
+       await expect(tableToggle).toBeFocused();
+     }
+     await page.setViewportSize({width:1440,height:1000});
      await item.getByRole('button',{name:'Abrir tratativa'}).click();
      await dialog.getByLabel('Etapa do tratamento').selectOption('awaiting_client');
      await dialog.getByLabel('Providência e justificativa').fill('Aguardando confirmação do cliente de teste.');

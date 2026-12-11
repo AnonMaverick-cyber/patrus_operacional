@@ -70,10 +70,10 @@
 .ops-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 24px 16px; text-align: center; color: var(--muted); min-height: 110px; font-size: 13px; }
 .ops-outline-link { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--red); color: var(--accent-text); border-radius: 7px; }
 .ops-muted { color: var(--muted); }
-.ops-stage-bar { display: flex; gap: 2px; height: 7px; margin: 0 16px 8px; border-radius: 4px; overflow: hidden; }
+.ops-stage-bar { display: flex; gap: 3px; height: 9px; margin: 12px 16px 10px; border-radius: 5px; overflow: hidden; }
 .ops-stage-bar > span { flex-basis: 0; }
-.ops-stage-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 16px 8px; font-size: 11px; }
-.ops-stage-legend a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; }
+.ops-stage-legend { display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 0 16px 12px; font-size: 11px; }
+.ops-stage-legend a { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
 .ops-stage-legend i { height: 8px; width: 8px; border-radius: 50%; flex: none; }
 .ops-stage-legend b { margin-left: 2px; font-variant-numeric: tabular-nums; }
 .ops-distributed-date-counts { display: grid; justify-items: center; gap: 3px; }
@@ -350,8 +350,7 @@
   .ops-priority-list small, .ops-priority-list a > span:not(.ops-priority) { font-size: 12px; }
   .ops-priority { font-size: 11px; }
   .ops-panel-footer { min-height: 44px; font-size: 13px; }
-  .ops-stage-legend { gap: 2px 10px; font-size: 11px; }
-  .ops-stage-legend a { min-height: 32px; }
+  .ops-stage-legend a { min-height: 40px; }
   .ops-fleet-tools { gap: 10px; padding-bottom: 14px; }
   .ops-search { flex-basis: 100%; }
   .ops-search input { min-height: 44px; font-size: 16px; }
@@ -447,7 +446,6 @@
 }
 
 /* A mesma cor identifica cada etapa na legenda, na tabela e nos cartões. */
-.ops-trips .ops-stage-legend a,
 .ops-trips .ops-trip-state {
   background: color-mix(in srgb, var(--trip-color) 27%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--trip-color) 72%, var(--border));
@@ -456,10 +454,22 @@
   font-weight: 650;
   color: var(--text);
 }
+.ops-trips .ops-stage-legend a {
+  max-width: 100%;
+  padding: 4px 7px 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--trip-color) 62%, var(--border));
+  border-inline-start: 3px solid var(--trip-color);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--trip-color) 17%, var(--surface));
+  color: var(--text);
+  font-weight: 650;
+}
 .ops-trips .ops-stage-legend b {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--surface);
+  min-inline-size: 1.5rem;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--trip-color) 32%, var(--surface));
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .ops-trips .ops-ledger tbody tr:has(th[scope=row]),
@@ -819,7 +829,35 @@
 
 .ops-dashboard :is(.ops-deadline-summary > a,.ops-deadline-summary > div,.ops-tracked-warning,.ops-plates,.ops-priority-list small) { font-size: var(--ops-caption); }
 .ops-dashboard .ops-deadline-summary > div { color: var(--ops-secondary-ink); }
-.ops-dashboard .ops-trips .ops-panel-title { background: linear-gradient(100deg,color-mix(in srgb,var(--info) 12%,var(--surface)),var(--surface) 80%); }
+.ops-dashboard .ops-trips .ops-panel-title {
+  padding: 10px 16px;
+  border-radius: 11px 11px 0 0;
+  background: linear-gradient(105deg, #111f43 0%, #203b80 72%, #3346a1 100%);
+  color: #fff;
+}
+.ops-dashboard .ops-trips .ops-panel-title h2 { color: inherit; }
+.ops-dashboard .ops-trips .ops-panel-title h2 > svg {
+  display: block;
+  box-sizing: content-box;
+  flex: none;
+  padding: 7px;
+  border-radius: 8px;
+  background: #ffffff24;
+  color: #dbe9ff;
+}
+.ops-dashboard .ops-trips .ops-panel-title > a {
+  min-height: 36px;
+  padding-inline: 10px;
+  border: 1px solid #ffffff80;
+  border-radius: 7px;
+  background: #ffffff14;
+  color: #fff;
+}
+.ops-dashboard .ops-trips .ops-panel-title > a:is(:hover, :focus-visible) { background: #ffffff30; }
+.ops-dashboard .ops-trips .ops-panel-title > a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 720px) {
+  .ops-dashboard .ops-trips .ops-panel-title > a { min-height: 44px; }
+}
 .ops-dashboard .ops-trip-details dt { color: var(--ops-secondary-ink); font-weight: 600; }
 .ops-trip-details :is(.tower-location strong, .tower-arrival-label, .tower-muted) { font-size: .875rem; }
 .ops-trip-details :is(.tower-location, .tower-arrival-value, .tower-arrival-label) small {

@@ -3,7 +3,7 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { db } from '../db';
 import { Actor } from '../access';
 import { parse, uuid, ensure } from '../validation';
-import { bahiaDay, conditions, documentColumns, facts, horizonOf, latestBennerPublication, paging } from './deadlines';
+import { bahiaDay, conditions, appointmentNote, documentColumns, facts, horizonOf, latestBennerPublication, paging } from './deadlines';
 import { columns, headers } from './import-reader';
 import { readSettings } from './settings';
 import { matchTracking } from './tracking-service';
@@ -28,10 +28,11 @@ export async function documents(branch:string,q:any,publicationId?:string|null){
   scope={...selected,...q,importScope:selected.importScope,q:undefined,priority:undefined,filter:q.filter||'open'};
  }
  const {page,pageSize}=paging(q), prefix=facts(branch,bahiaDay(),horizonOf(q.horizon),q.deadlineMode), base=conditions(scope,publicationId);
- if(q.documentFilter!==undefined)ensure(q.documentFilter==='occurrence','Filtro de detalhe inválido.');
+ if(q.documentFilter!==undefined)ensure(['occurrence','appointment'].includes(q.documentFilter),'Filtro de detalhe inválido.');
  const additional:Prisma.Sql[]=[];
  if(tripIds!==null)additional.push(sql`trip=ANY(${tripIds}::text[])`);
  if(route)additional.push(route);
+ if(q.documentFilter==='appointment')additional.push(sql`${appointmentNote} IS NOT NULL`);
  if(q.documentFilter==='occurrence')additional.push(sql`nullif(trim(occurrence),'') IS NOT NULL`);
  const withDetails=(base:Prisma.Sql,clauses=additional)=>clauses.length?sql`${base} ${base.strings.join('').trim()?sql`AND`:sql`WHERE`} ${Prisma.join(clauses,' AND ')}`:base;
  const where=withDetails(base);
@@ -132,6 +133,7 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
   grouped AS (SELECT trip,bucket,left(selected_due,10) AS deadline_date,count(*)::int AS docs,sum(volumes)::int AS volumes,sum(weight)::float8 AS weight,
     count(*) FILTER(WHERE type='CT-e')::int AS cte,count(*) FILTER(WHERE type='RPS')::int AS rps,
     count(*) FILTER(WHERE nullif(trim(occurrence),'') IS NOT NULL)::int AS "occurrenceDocs",
+    count(*) FILTER(WHERE ${appointmentNote} IS NOT NULL)::int AS "appointmentDocs",
     count(*) FILTER(WHERE priority IN ('P0','P1'))::int AS "criticalDocs",
     min(data->>'BD') AS driver,min(data->>'BC') AS tractor,min(data->>'BG') AS trailer1,min(data->>'BH') AS trailer2,min(data->>'AE') AS current_branch,
     min(data->>'BF') AS line,min(status) AS status,
@@ -150,11 +152,11 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
  const groups=new Map<string,any>();
  for(const r of rows){
    let g=groups.get(r.trip);
-   if(!g){g={...r,vehicleInconsistent:Boolean(r.inconsistent),docs:0,cte:0,rps:0,volumes:0,weight:0,criticalDocs:0,occurrenceDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0};groups.set(r.trip,g);}
+   if(!g){g={...r,vehicleInconsistent:Boolean(r.inconsistent),docs:0,cte:0,rps:0,volumes:0,weight:0,criticalDocs:0,appointmentDocs:0,occurrenceDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0};groups.set(r.trip,g);}
    g.sourceStatuses=[...new Set([...g.sourceStatuses,...r.source_statuses])];
    for(const key of ['driver','tractor','trailer1','trailer2','line'])if(g[key]!==r[key]){g.inconsistent=true;g.vehicleInconsistent=true;}
    if(g.current_branch!==r.current_branch)g.inconsistent=true;
-   for(const key of ['docs','cte','rps','volumes','weight','criticalDocs','occurrenceDocs'])g[key]+=r[key];
+   for(const key of ['docs','cte','rps','volumes','weight','criticalDocs','appointmentDocs','occurrenceDocs'])g[key]+=r[key];
    for(const reason of r.client_reasons||[]){const text='Regra de cliente: '+reason;if(!g.reasons.includes(text))g.reasons.push(text);}
    for(const key of ['critical','inconsistent','transfer','waiting','unloading'])g[key]||=r[key];
    g.vehicleInconsistent||=Boolean(r.inconsistent);
@@ -171,7 +173,7 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
    FROM ssa_unloading y LEFT JOIN ssa_docks d ON d.id=y.dock_id
    LEFT JOIN LATERAL(SELECT priority,note FROM ssa_priority_overrides WHERE branch_id=${branch}::uuid AND trip=y.trip ORDER BY created_at DESC,id DESC LIMIT 1)p ON true
    WHERE y.branch_id=${branch}::uuid`;
- for(const row of physical)if(!groups.has(row.trip)&&q.importScope!=='latest'&&!q.reportDeadline&&!['type','client','clientCnpj','epp','branch','from','to','origin','destination','documentNumber','occurrenceText','appointment','withVolumes','dueDates','dueBefore','dueAfter','dueDate','dueFrom','dueTo'].some(k=>q[k])){const [trailer1,trailer2]=String(row.trailers||'').split(' / ');groups.set(row.trip,{...row,trailer1,trailer2,docs:0,cte:0,rps:0,volumes:0,weight:0,criticalDocs:0,occurrenceDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0,priority:'P4',physicalOnly:true});}
+ for(const row of physical)if(!groups.has(row.trip)&&q.importScope!=='latest'&&!q.reportDeadline&&!['type','client','clientCnpj','epp','branch','from','to','origin','destination','documentNumber','occurrenceText','appointment','withVolumes','dueDates','dueBefore','dueAfter','dueDate','dueFrom','dueTo'].some(k=>q[k])){const [trailer1,trailer2]=String(row.trailers||'').split(' / ');groups.set(row.trip,{...row,trailer1,trailer2,docs:0,cte:0,rps:0,volumes:0,weight:0,criticalDocs:0,appointmentDocs:0,occurrenceDocs:0,buckets:{},byDate:{},sourceStatuses:[],reasons:[],score:0,priority:'P4',physicalOnly:true});}
  const [tracking,trackingLast,trackingAttempt,apisulOptions]=await Promise.all([db.$queryRaw<any[]>`SELECT p.*,r.source AS "trackingSource",r.message AS "captureMessage",e.extra,m.trip AS manual FROM apisul_current_tracking p
    JOIN apisul_tracking_history r ON r.id=p."runId"
    LEFT JOIN ssa_tracking_current_detail e ON e.branch_id=p."branchId" AND e.trip=p.trip AND e.run_id=r.id

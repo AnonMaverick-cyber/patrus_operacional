@@ -1,5 +1,5 @@
 import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
-import {DocumentSearch, DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter, documentDeadline} from './DocumentDialog';
+import {CargoAppointment, DocumentSearch, DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter, documentDeadline} from './DocumentDialog';
 import {TreatmentForm,treatmentLabels} from './TreatmentForm';
 import {hasDocumentValue,useDocumentDetails} from './DocumentDetails';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
@@ -173,6 +173,7 @@ export function DocumentDrawer({query:initialQuery,title,close}:{query:URLSearch
    {id:'cargo',label:'Carga',width:135,cell:r=><span className="priority-document-field">
     {r.cargo||'Tipo não informado'}{r.volumes!=null&&<small>{number(r.volumes)} {Number(r.volumes)===1?'volume':'volumes'}</small>}
     {r.weight!=null&&<small>{number(r.weight)} kg</small>}
+    <CargoAppointment note={r.appointmentNote}/>
    </span>},
    treatmentColumn,
    {id:'assignee',label:'Responsável',value:r=>r.latestTreatment?.assignee},
@@ -184,13 +185,13 @@ export function DocumentDrawer({query:initialQuery,title,close}:{query:URLSearch
   if(['number','priority','due','treatment','actions'].includes(column.id))return true;
   return items.some(row=>{
    if(priorityList&&column.id==='customer')return [row.customer,row.city].some(hasDocumentValue);
-   if(priorityList&&column.id==='cargo')return [row.cargo,row.volumes,row.weight].some(hasDocumentValue);
+   if(priorityList&&column.id==='cargo')return true;
    return hasDocumentValue(column.value?column.value(row):row[column.id]);
   });
  });
  const ids=Object.entries(selected).filter(([,checked])=>checked).map(([id])=>id);
  const showingList=!details.active&&!editing;
- return <DocumentDialog title={editing?'Tratativa · '+editing.type+' '+editing.number:details.title || title} onClose={close}
+ return <DocumentDialog className="document-dialog-format-switch" title={editing?'Tratativa · '+editing.type+' '+editing.number:details.title || title} onClose={close}
   footer={showingList&&<DocumentDialogFooter query={query} total={q.data?.total} page={page} pageSize={q.data?.pageSize || 12} setPage={setPage}
    action={canTreat&&ids.length>0&&<Button type="button" onClick={()=>{
     bulkForm.current?.scrollIntoView({block:'start'});
@@ -205,12 +206,12 @@ export function DocumentDrawer({query:initialQuery,title,close}:{query:URLSearch
   <div hidden={!showingList}><DocumentSearch onSearch={term=>{setPage(1);setSelected({});setDocumentNumber(term);}}/><Result q={q}>{d=><>
    <DocumentCounts total={d.total} summary={priorityList ? d.totals?.prioritySummary : undefined}/>
    {items.length>0&&(!mobile||canTreat)&&<div className="document-dialog-tools">
+    {!mobile&&<Button className="document-dialog-format-button" variant="secondary" type="button" onClick={()=>setPreferTable(!showTable)}>
+     {showTable?<LayoutGrid size={16} aria-hidden="true"/>:<Table2 size={16} aria-hidden="true"/>}{showTable?'Ver em cartões':'Ver em tabela'}
+    </Button>}
     {canTreat&&!showTable&&<label><input type="checkbox" checked={items.every(row=>selected[row.id])}
      onChange={event=>setSelected(event.target.checked?Object.fromEntries(items.map(row=>[row.id,true])):{})}/>Selecionar esta página</label>}
     {ids.length>0&&<span role="status">{number(ids.length)} {ids.length===1?'selecionado':'selecionados'}</span>}
-    {!mobile&&<Button variant="secondary" type="button" onClick={()=>setPreferTable(!showTable)}>
-     {showTable?<LayoutGrid size={16} aria-hidden="true"/>:<Table2 size={16} aria-hidden="true"/>}{showTable?'Ver em cartões':'Ver em tabela'}
-    </Button>}
    </div>}
    {showTable ? <div className={'document-dialog-table'+(priorityList?' priority-documents':notice?' notice-document-list':'')}>
     <OperationalTable persistSettings={false} showPageTotals={!priorityList&&!notice} rows={items} columns={visibleColumns}

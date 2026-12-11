@@ -79,7 +79,11 @@
 .document-dialog-counts [data-priority=P1] { background: var(--warning-soft); }
 .document-dialog-counts dt { color: var(--text); font-size: .8125rem; font-weight: 600; }
 .document-dialog-counts dd { margin: 0; color: var(--text); font-size: 1.125rem; font-weight: 750; font-variant-numeric: tabular-nums; }
-.document-dialog-tools { margin-block: 0 10px; }
+.document-dialog-tools { justify-content: flex-start; margin-block: 0 10px; }
+.document-dialog-format-switch .document-dialog-tools .document-dialog-format-button {
+  min-inline-size: 9.5rem;
+  min-block-size: 44px;
+}
 .document-dialog-tools label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
 .document-dialog-tools input, .document-dialog-id input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--brand-action); }
 .document-dialog-select { display: grid; place-items: center; min-width: 32px; min-height: 44px; cursor: pointer; }
@@ -155,6 +159,10 @@
 .document-dialog-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 12px; color: var(--muted); text-align: center; }
 .document-dialog-empty p { margin: 0; }
 .document-dialog-table .op-table-scroll { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; }
+
+@media (min-width: 721px) {
+  .document-dialog-shell.document-dialog-format-switch > .modal-overlay { align-items: flex-start; }
+}
 
 @media (max-width: 720px) {
   .document-dialog-shell > .modal-overlay { align-items: flex-end; padding: 0; }
