@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, FileText } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { PrintDocuments } from './PrintDocuments';
 import { number } from '../api';
 import { Button, Modal } from '../ui';
 import { Bucket, Pager, dayLabel, docLink, type Row } from './common';
@@ -19,9 +20,21 @@ export function DocumentDialogFooter({ query, total, page, pageSize, setPage, ac
 }) {
   return <div className="document-dialog-footer">
     {total != null && total > pageSize && <Pager total={total} page={page} size={pageSize} set={setPage}/>}
+    <PrintDocuments query={query} title={query.get('trip')?'Documentos da viagem '+query.get('trip'):'Documentos da consulta'} disabled={!total}/>
     <Link to={docLink(Object.fromEntries(query))}>Abrir consulta completa<ArrowUpRight size={16} aria-hidden="true"/></Link>
     {action}
   </div>;
+}
+
+export function DocumentSearch({onSearch}:{onSearch:(term:string)=>void}){
+  return <form className="ssa-toolbar" onSubmit={event=>{
+    event.preventDefault();
+    onSearch(String(new FormData(event.currentTarget).get('document')||'').trim());
+  }}>
+    <label>Buscar nesta lista <input name="document" type="search" placeholder="Número do CT-e, RPS ou NF" maxLength={150}/></label>
+    <Button type="submit">Buscar</Button>
+    <Button type="reset" variant="ghost" onClick={()=>onSearch('')}>Limpar busca</Button>
+  </form>;
 }
 
 export function DocumentCounts({ total, summary }: { total: number; summary?: { p0: number; p1: number; untreated: number } }) {
@@ -59,7 +72,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
     const urgency = doc.priority === 'P0' || doc.priority === 'P1' ? doc.priority : undefined;
     const treatment = treatmentLabels[doc.treatment];
     const facts = [
-      ['Nota fiscal', doc.invoice], ['Viagem', doc.trip], ['Situação', doc.status], ['Bairro', doc.neighborhood],
+      ['Viagem', doc.trip], ['Situação', doc.status], ['Bairro', doc.neighborhood],
       ['Prazo original', doc.originalDue && dayLabel(doc.originalDue)],
       ['Prazo atualizado', doc.currentDue && dayLabel(doc.currentDue)],
       ['Última ocorrência informada', notice !== 'occurrence' && doc.occurrence],
@@ -78,6 +91,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
           {doc.bucket && <Bucket v={doc.bucket}/>}
         </div>
       </header>
+      <div><strong>NF</strong> {doc.invoice || 'Não informada'}</div>
       <div className="document-dialog-deadline">
         <CalendarDays size={18} aria-hidden="true"/>
         <div><span>{due ? 'Prazo de entrega' : 'Prazo'}</span><strong>{documentDeadline(doc)}</strong>
@@ -100,6 +114,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
       {(priority || treatment || onOpen) && <div className="document-dialog-card-actions">
         {(priority || treatment) && <span>{treatment || 'Sem tratativa'}</span>}
         {onTreat && <Button variant="secondary" type="button" onClick={event=>onTreat(doc,event.currentTarget)}>{doc.treatment?'Continuar tratativa':'Abrir tratativa'}</Button>}
+        <PrintDocuments documentRow={doc} title={identity}/>
         {onOpen && <Button type="button" aria-label={'Ver detalhes de '+identity} onClick={event=>onOpen(doc,event.currentTarget)}>Ver detalhes <ArrowRight size={15} aria-hidden="true"/></Button>}
       </div>}
     </li>;

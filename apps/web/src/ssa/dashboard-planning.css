@@ -57,8 +57,7 @@
 .ops-secondary-totals strong { margin-left: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ops-secondary-totals > .ops-monday { color: var(--accent-text); }
 .ops-main-grid { grid-template-columns: minmax(0, 1fr); }
-.ops-main-grid, .ops-support-grid, .ops-analytics-grid { display: grid; gap: 16px; align-items: start; min-width: 0; }
-.ops-support-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ops-main-grid, .ops-analytics-grid { display: grid; gap: 16px; align-items: start; min-width: 0; }
 .ops-analytics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .ops-analytics-grid > .ops-deadlines { grid-column: 1 / -1; }
 .ops-panel-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 15px 16px 10px; gap: 8px; }
@@ -209,10 +208,6 @@
 .ops-priority-list a > span:not(.ops-priority) { grid-column: 1; font-size: 11px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ops-priority-list small { grid-column: 1; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .ops-priority-list a:hover { background: var(--soft); border-color: var(--control-border); }
-.ops-other-pending { border-top: 1px solid var(--border); padding: 10px 16px 12px; }
-.ops-dashboard .ops-other-pending h3 { margin: 0 0 4px; font-size: 13px; }
-.ops-other-pending a { display: flex; align-items: center; gap: 7px; min-height: 34px; font-size: 12px; color: var(--accent-text); }
-.ops-other-pending a > span { flex: 1; min-width: 0; }
 .ops-tracking-count { margin: -3px 16px 10px; color: var(--muted); font-size: 11px; }
 .ops-tracking-stale { display: flex; align-items: start; gap: 6px; padding: 8px; margin: 0 16px 12px; font-size: 12px; color: var(--warning); background: var(--warning-soft); border-radius: 6px; overflow-wrap: anywhere; }
 .ops-tracked-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 8px; }
@@ -302,7 +297,6 @@
   .ops-trips .ops-ledger thead th:last-child { width: 3rem; }
 }
 @container (min-width: 1000px) {
-  .ops-support-grid { grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); align-items: start; }
   .ops-analytics-grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
   .ops-analytics-grid > .ops-deadlines { grid-column: auto; }
 }
@@ -335,7 +329,7 @@
   .ops-secondary-totals > a { min-height: 44px; padding: 8px; justify-content: start; font-size: 11px; }
   .ops-secondary-totals > a > span { display: grid; gap: 2px; }
   .ops-secondary-totals strong { margin-left: 0; font-size: 13px; }
-  .ops-main-grid, .ops-support-grid, .ops-analytics-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .ops-main-grid, .ops-analytics-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
   .ops-dashboard .ops-panel-title { padding: 14px 14px 10px; }
   .ops-dashboard .ops-panel-title h2 { font-size: 17px; }
   .ops-panel-title > a, .ops-panel-title > button { font-size: 12px; min-height: 36px; }
@@ -343,7 +337,7 @@
   .ops-priority-list strong { font-size: 14px; }
   .ops-priority-list small, .ops-priority-list a > span:not(.ops-priority) { font-size: 12px; }
   .ops-priority { font-size: 11px; }
-  .ops-other-pending a, .ops-panel-footer { min-height: 44px; font-size: 13px; }
+  .ops-panel-footer { min-height: 44px; font-size: 13px; }
   .ops-stage-legend { gap: 2px 10px; font-size: 11px; }
   .ops-stage-legend a { min-height: 32px; }
   .ops-fleet-tools { gap: 10px; padding-bottom: 14px; }
@@ -822,8 +816,8 @@
 }
 .ops-trip-details .tower-arrival-label.arrived { color: var(--success); background: var(--success-soft); }
 .ops-trip-details .tower-location.conflict { color: var(--warning); }
-.ops-dashboard .ops-other-pending h3, .ops-dashboard .benner-participation h3 { font-size: var(--ops-label); font-weight: 750; }
-.ops-dashboard :is(.ops-other-pending a,.ops-empty,.ops-outline-link) { font-size: var(--ops-label); }
+.ops-dashboard .benner-participation h3 { font-size: var(--ops-label); font-weight: 750; }
+.ops-dashboard :is(.ops-empty,.ops-outline-link) { font-size: var(--ops-label); }
 .ops-dashboard .ops-empty { color: var(--ops-secondary-ink); }
 
 .ops-trips button.has-docs { border: 0; cursor: pointer; min-height: 32px; min-width: 32px; font: inherit; }
@@ -870,10 +864,6 @@
   .ops-dashboard .ops-mobile-dates small { color: var(--ops-secondary-ink); }
 }
 
-.ops-support-side { display:grid; gap:16px; min-width:0; }
-.ops-support-side .ops-other-pending { border:0; }
-.ops-support-side .ops-other-pending a { color:var(--text); }
-.ops-support-side .ops-other-pending a:hover { color:var(--accent-text); }
 .ops-priorities { container-type:inline-size; }
 .ops-priorities .ops-priority-list { padding:8px 12px 0; }
 .ops-priority-list .priority-trip-card { grid-template-columns:minmax(0,1fr) auto; gap:6px 16px; align-items:center; }

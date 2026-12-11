@@ -168,7 +168,6 @@
   }
 
   .app .ops-dashboard .ops-main-grid,
-  .app .ops-dashboard .ops-support-grid,
   .app .ops-dashboard .ops-analytics-grid {
     gap: 12px;
   }

@@ -1,5 +1,5 @@
 import {DocumentNotice, documentNoticeKind} from './DocumentNotice';
-import {DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter, documentDeadline} from './DocumentDialog';
+import {DocumentSearch, DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter, documentDeadline} from './DocumentDialog';
 import {TreatmentForm,treatmentLabels} from './TreatmentForm';
 import {hasDocumentValue,useDocumentDetails} from './DocumentDetails';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
@@ -126,8 +126,11 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
   {configure&&<Modal title="Configurar colunas" onClose={()=>setConfigure(false)} wide><p>Arraste a borda do cabeçalho ou use as setas do teclado para ajustar a largura. {persistSettings?'As opções abaixo são salvas na sua conta.':'As opções abaixo valem somente enquanto esta consulta estiver aberta.'}</p><div className="op-column-settings">{[...new Set([...order,...columns.map(c=>c.id)])].filter(id=>columns.some(c=>c.id===id)).map(id=><div key={id}><label><input type="checkbox" checked={!hidden.includes(id)} onChange={()=>setHidden(hidden.includes(id)?hidden.filter(k=>k!==id):[...hidden,id])}/>{columns.find(c=>c.id===id)?.label}</label><button type="button" title="Mover antes" aria-label={'Mover antes '+id} onClick={()=>move(id,-1)}><ArrowUp size={15}/></button><button type="button" title="Mover depois" aria-label={'Mover depois '+id} onClick={()=>move(id,1)}><ArrowDown size={15}/></button><button type="button" aria-pressed={pinned.includes(id)} title="Fixar coluna" aria-label={'Fixar '+id} onClick={()=>setPinned(pinned.includes(id)?pinned.filter(k=>k!==id):[...pinned.slice(-3),id])}><Pin size={15}/></button></div>)}</div><Button busy={busy} onClick={persist}>{persistSettings?'Salvar configuração':'Aplicar configuração'}</Button></Modal>}</>;
 }
 
-export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:string;close:()=>void}){
+export function DocumentDrawer({query:initialQuery,title,close}:{query:URLSearchParams;title:string;close:()=>void}){
  const [page,setPage]=useState(1),[selected,setSelected]=useState<RowSelectionState>({}),{user}=usePortal(),{run,busy}=useWrite();
+ const [documentNumber,setDocumentNumber]=useState('');
+ const query=new URLSearchParams(initialQuery);
+ if(documentNumber)query.set('documentLookup',documentNumber);
  const [preferTable,setPreferTable]=useState(false);
  const mobile=useMediaQuery('(max-width: 720px)');
  const showTable=preferTable&&!mobile;
@@ -157,6 +160,7 @@ export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:
  ] : cols;
  const priorityColumns:OperationalColumn[]=[
    {...cols[0],width:108,cell:r=><span className="priority-document-field">{details.link(r)}{r.type&&<small>{r.type}</small>}</span>},
+   {id:'invoice',label:'NF',width:120},
    {id:'priority',label:'Prioridade',width:86,cell:r=><span className={'priority-document-badge '+r.priority}>{display(r.priority)}</span>},
    {id:'due',label:'Prazo e motivo',width:178,cell:r=><span className="priority-document-field">
     <strong>{documentDeadline(r)}</strong>{r.priorityExplanation&&<small>{r.priorityExplanation}</small>}
@@ -198,7 +202,7 @@ export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:
    <p>Prazo de entrega · {documentDeadline(editing)}</p><TreatmentForm editing={[editing]} onSaved={returnToList}/>
   </section>}
   {details.detail}
-  <div hidden={!showingList}><Result q={q}>{d=><>
+  <div hidden={!showingList}><DocumentSearch onSearch={term=>{setPage(1);setSelected({});setDocumentNumber(term);}}/><Result q={q}>{d=><>
    <DocumentCounts total={d.total} summary={priorityList ? d.totals?.prioritySummary : undefined}/>
    {items.length>0&&(!mobile||canTreat)&&<div className="document-dialog-tools">
     {canTreat&&!showTable&&<label><input type="checkbox" checked={items.every(row=>selected[row.id])}

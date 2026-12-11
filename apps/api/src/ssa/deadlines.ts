@@ -139,6 +139,12 @@ export function conditions(q:any,publicationId?:string|null) {
     if(dates.length>366)throw new BadRequestException('Selecione até 366 datas.');
     and.push(sql`left(selected_due,10)=ANY(${dates.map(checkedDay)}::text[])`);
   }
+ if(q.documentLookup){
+  if(typeof q.documentLookup!=='string'||q.documentLookup.length>150)throw new BadRequestException('Número de documento inválido.');
+  const term=q.documentLookup.trim();
+  and.push(sql`(number=${term} OR data->>'AJ'=${term} OR data->>'BK'=${term}
+    OR id IN (SELECT document_id FROM logistics_document_invoices WHERE invoice_number=${term}))`);
+ }
   if(q.documentNumber)and.push(sql`number ILIKE ${'%'+String(q.documentNumber).slice(0,100)+'%'}`);
   if(q.occurrenceText)and.push(sql`occurrence ILIKE ${'%'+String(q.occurrenceText).slice(0,150)+'%'}`);
   if(q.appointment==='confirmed')and.push(sql`scheduled IS NOT NULL`);
@@ -188,11 +194,11 @@ export function conditions(q:any,publicationId?:string|null) {
   if(q.to)and.push(sql`left(data->>'V',10)::date<=${checkedDay(q.to)}::date`);
   if(q.clientCnpj) and.push(sql`regexp_replace(data->>'O','[^0-9]','','g')=${String(q.clientCnpj).replace(/\D/g,'')}`);
   if(q.id){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(q.id)))throw new BadRequestException('Documento inválido.');and.push(sql`id=${String(q.id)}::uuid`);}
-  if(q.q) and.push(sql`concat_ws(' ',number,trip,data->>'AJ',data->>'BC',data->>'BG',data->>'BH',branch,data->>'N') ILIKE ${'%'+String(q.q).slice(0,150)+'%'}`);
+  if(q.q) and.push(sql`(id IN (SELECT document_id FROM logistics_document_invoices WHERE invoice_number=${String(q.q).trim()}) OR concat_ws(' ',number,trip,data->>'AJ',data->>'BC',data->>'BG',data->>'BH',branch,data->>'N') ILIKE ${'%'+String(q.q).slice(0,150)+'%'})`);
   return and.length ? sql`WHERE ${Prisma.join(and,' AND ')}` : Prisma.empty;
 }
-export const documentColumns=sql`data->>'BA' AS region,"requiresAppointment","vehicleBase",cargo,channel,operation,id,number,series,type,status,"localStatus",branch,trip,selected_due AS due,data->>'W' AS "originalDue",data->>'X' AS "currentDue",data->>'AJ' AS invoice,data->>'N' AS customer,data->>'S' AS city,data->>'R' AS neighborhood,scheduled,assignee_id AS "assigneeId",treatment,bucket,volumes,weight::float8,occurrence,priority,"customerRulePriority","customerRuleReason",physical,missing,days,
- nullif(trim(data->>'L'),'') AS sender,data->>'N' AS recipient,data->>'X' AS "updatedDue",
+export const documentColumns=sql`data->>'BA' AS region,"requiresAppointment","vehicleBase",cargo,channel,operation,id,number,series,type,status,"localStatus",branch,trip,selected_due AS due,data->>'W' AS "originalDue",data->>'X' AS "currentDue",coalesce((SELECT string_agg(DISTINCT i.invoice_number, ', ' ORDER BY i.invoice_number) FROM logistics_document_invoices i WHERE i.document_id=facts.id),data->>'AJ') AS invoice,data->>'N' AS customer,data->>'S' AS city,data->>'R' AS neighborhood,scheduled,assignee_id AS "assigneeId",treatment,bucket,volumes,weight::float8,occurrence,priority,"customerRulePriority","customerRuleReason",physical,missing,days,
+ nullif(trim(data->>'BG'),'') AS "trailer1",nullif(trim(data->>'BH'),'') AS "trailer2",nullif(trim(data->>'L'),'') AS sender,data->>'N' AS recipient,data->>'X' AS "updatedDue",
  CASE WHEN NOT delivered AND selected_due ~ 'T[0-9]{2}:[0-9]{2}' AND substring(selected_due,12,8)<>'00:00:00' THEN
    CASE WHEN (selected_due::timestamp AT TIME ZONE 'America/Bahia')<now() THEN 'Horário de prazo ultrapassado'
     WHEN (selected_due::timestamp AT TIME ZONE 'America/Bahia')<=now()+interval '2 hours' THEN 'Prazo vence em até duas horas' ELSE 'Prazo com horário definido' END ELSE NULL END AS "hourlyCriticality",

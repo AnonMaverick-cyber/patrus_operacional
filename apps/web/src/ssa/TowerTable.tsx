@@ -436,7 +436,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
     event.preventDefault();
     update({q:search.trim()});
    }}>
-    <label className="field tower-trip-search">Buscar viagem, placa ou motorista
+    <label className="field tower-trip-search">Buscar viagem, placa, motorista, CT-e ou NF
      <span><Search size={17} aria-hidden="true"/><input type="search" maxLength={150} value={search} onChange={e=>setSearch(e.target.value)}
       onKeyDown={e=>{if(e.key==='Escape'){setSearch('');update({q:''});}}}
       placeholder="Número da viagem, placa ou nome"/></span>

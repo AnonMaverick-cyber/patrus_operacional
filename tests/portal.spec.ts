@@ -1388,6 +1388,19 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
    page.getByRole('button',{name:/Ver documentos$/}).first().click(),
  ]);
  const modal=page.getByRole('dialog');
+ // Capture the printable document without sending the test to a physical printer.
+ await page.evaluate(()=>{
+   const open=window.open.bind(window);
+   window.open=(...args)=>{const preview=open(...args); if(preview)preview.print=()=>{};return preview;};
+ });
+ const [printList]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir lista'}).click()]);
+ await expect(printList.locator('tbody tr')).toHaveCount(24);
+ await expect(printList.locator('tbody tr').last()).toContainText('DEMO-2-11');
+ await printList.close();
+ const [printOne]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir documento',exact:true}).first().click()]);
+ await expect(printOne.locator('tbody tr')).toHaveCount(1);
+ await expect(printOne.getByRole('columnheader',{name:'NF',exact:true})).toBeVisible();
+ await printOne.close();
  await modal.getByRole('button',{name:'Próxima'}).click();
  const trigger=modal.getByRole('button',{name:'Ver detalhes de RPS DEMO-2-8',exact:true});
  await trigger.scrollIntoViewIfNeeded();

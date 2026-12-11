@@ -101,6 +101,17 @@ function tripEligibility(branchUnit:{code:string;name:string},q:any){
      'finalizar viagem','finalizado','viagem finalizada','truck ou baú vazio','vazio')
    OR (${q.includeDistributed==='true'} AND status='Distribu\u00eddo' AND ${originIsOutsideUnit} AND ${distributedOriginScope}))`};
 }
+export async function tripsForDocument(branch:string, input:unknown) {
+ const term=String(input??'').trim();
+ ensure(term.length>0 && term.length<=150,'Informe o número da NF ou documento.');
+ return db.$queryRaw<{trip:string}[]>`SELECT DISTINCT trim(d.data->>'BB') AS trip
+   FROM logistics_documents d WHERE d.branch_id=${branch}::uuid AND d.active AND NOT d.missing
+   AND NOT d.historical_only AND nullif(trim(d.data->>'BB'),'') IS NOT NULL
+   AND (d.data->>'E'=${term} OR d.access_key=${term} OR d.data->>'AJ'=${term}
+     OR d.id IN (SELECT i.document_id FROM logistics_document_invoices i WHERE i.invoice_number=${term}))
+   ORDER BY trip`;
+}
+
 export async function trips(branch:string,q:any,all=false,requestSettings?:ReturnType<typeof readSettings>){
  const {page,pageSize}=paging(q),day=bahiaDay(),[settings,branchUnit]=await Promise.all([requestSettings??readSettings(branch),db.branch.findUnique({where:{id:branch},select:{code:true,name:true}})]),window=deadlineWindow({...q,horizon:q.horizon||settings.deadlineHorizon},day),horizon=window.horizon;
  ensure(branchUnit,'Unidade operacional não encontrada.');
@@ -283,12 +294,13 @@ export async function trips(branch:string,q:any,all=false,requestSettings?:Retur
  for(const state of statusOptions)if(state.kind==='status'&&!match[state.key])match[state.key]=x=>x.statusKey===state.key;
  if(q.filter&&!Object.hasOwn(match,q.filter))throw new BadRequestException('Filtro de viagens inválido.');
  const needle=String(q.q||'').toLocaleLowerCase('pt-BR');
+ const documentTrips=new Set(needle.trim()&&needle.trim().length<=150?(await tripsForDocument(branch,needle)).map(r=>r.trip):[]);
  const fields=['driver','tractor','trailer1','trailer2','line'] as const;
  const contains=(value:unknown,term:unknown)=>String(value||'').toLocaleLowerCase('pt-BR').includes(String(term).toLocaleLowerCase('pt-BR'));
  const eligible=[...groups.values()].filter(x=>(!q.trip||x.trip===q.trip)&&fields.every(k=>!q[k]||contains(x[k],q[k]))&&
    (q.bitrem!=='true'||(x.trailer1&&x.trailer2&&normalizePlate(x.trailer1)!==normalizePlate(x.trailer2)))&&
    (!q.trailer||[x.trailer1,x.trailer2].some(v=>contains(v,q.trailer)))&&(!q.vehicle||[x.tractor,x.trailer1,x.trailer2].some(v=>contains(v,q.vehicle)))&&
-   [x.trip,x.driver,x.tractor,x.trailer1,x.trailer2,x.line].join(' ').toLocaleLowerCase('pt-BR').includes(needle));
+   (documentTrips.has(x.trip)||[x.trip,x.driver,x.tractor,x.trailer1,x.trailer2,x.line].join(' ').toLocaleLowerCase('pt-BR').includes(needle)));
  const sorts=['trip','driver','tractor','trailer1','trailer2','line','origin','destination','status','docs','cte','rps','volumes','weight','priority','distanceKm','eta','observedAt','totalGeneral','waitMinutes'];
  const requested=String(q.sort||q.sortBy||'priority'),orderKey=requested.replace(/^-/,'');
  const key=sorts.includes(orderKey)?orderKey:'priority',direction=requested.startsWith('-')||q.sortOrder==='desc'?-1:1;

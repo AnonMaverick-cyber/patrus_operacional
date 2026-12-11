@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, R
 import {Response} from 'express';
 import {pendingUnloadDocuments} from './unload-reconciliation';
 import {dashboard,historyDay,television} from './dashboard';
-import {documents,detail,trips,tripDetail} from './queries';
+import {documents,detail,trips,tripDetail,tripsForDocument} from './queries';
 import {towerAccess,monitorAccess} from './security';
 import {readSettings,writeSettings} from './settings';
 import {exportReport,reports} from './reporting';
@@ -27,6 +27,7 @@ function administrator(r:any){
 export class TowerController{
  @Get('search') search(@Req() r:any,@Query('q') q:string){return operationalSearch(towerAccess(r),q);}
  @Get('dashboard') overview(@Req() r:any){return dashboard(towerAccess(r).branchId);}
+ @Get('document-trips') documentTrips(@Req() r:any,@Query('q') term:string){return tripsForDocument(towerAccess(r).branchId,term);}
  @Get('dashboard/trips') dashboardTrips(@Req() r:any,@Query('importScope') importScope?:string,@Query('reportDeadline') reportDeadline?:string){
    return trips(towerAccess(r).branchId,{importScope,reportDeadline,groupBy:'status',includeDistributed:'true',distributedOrigin:'FEC'},true);
  }

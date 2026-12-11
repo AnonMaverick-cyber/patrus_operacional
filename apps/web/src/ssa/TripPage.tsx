@@ -1,3 +1,4 @@
+import { PrintDocuments } from './PrintDocuments';
 import { Search, ArrowLeft, ArrowRight, X, Truck, MapPin, ClipboardList, FileText, Package, Clock3, CalendarDays, Warehouse, TriangleAlert, ListChecks, History, LayoutDashboard } from 'lucide-react';
 import './trip-page.css';
 import { useEffect, useRef, useState, type Ref } from 'react';
@@ -103,6 +104,7 @@ export function TripPage(){
  return <Result q={q}>{d=>{const r=d.trip,docs=d.documents.items,session=d.session;
  const columns:OperationalColumn[]=[{id:'number',label:'Documento',cell:x=><Link to={root+'documentos/'+x.id}>{x.number}</Link>},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original',cell:x=>dayLabel(x.originalDue)},{id:'currentDue',label:'Prazo atualizado',cell:x=>dayLabel(x.currentDue)},{id:'priority',label:'Prioridade'},{id:'physical',label:'Confirmação física'}];
  const facts=[['Motorista',r.driver],['Cavalo',r.tractor],['Carreta 1',r.trailer1],['Carreta 2',r.trailer2],['Origem',r.origin],['Previsão a SSA',r.etaScope==='destination'?stamp(r.eta):'Sem previsão confirmada']];
+ const printColumn:OperationalColumn={id:'print',label:'Impressão',cell:doc=><PrintDocuments documentRow={doc} title={[doc.type,doc.number].filter(Boolean).join(' ')}/>};
  const metrics=[['Documentos',r.docs??d.documents.total],['Volumes previstos',r.volumes??session?.expected],['Volumes registrados',session?.confirmed],['CT-es',r.cte],['RPS',r.rps]];
  return <div className="trip-view">
    <header className="trip-hero">
@@ -128,7 +130,7 @@ export function TripPage(){
         <Result q={deadlineDocs} loadingVariant="table">{filtered=><>
          <p role="status"><strong>{number(filtered.total)}</strong> {filtered.total===1?'documento encontrado':'documentos encontrados'}</p>
          <OperationalTable persistSettings={false} showPageTotals={false} rows={filtered.items} columns={[
-          ...columns.filter(column=>['number','type','invoice','customer'].includes(column.id)),
+          ...columns.filter(column=>['number','type','invoice','customer'].includes(column.id)),printColumn,
           {id:'priority',label:'Prioridade',cell:doc=>doc.priority?<span className={'ct-priority '+doc.priority}>{doc.priority}</span>:'—'},
           {id:'due',label:'Prazo considerado',cell:doc=>dayLabel(doc.due)},
          ]}/>
@@ -143,7 +145,7 @@ export function TripPage(){
  {relation&&<>
    {tab==='Volumes'&&<dl className="trip-metrics"><div><dt>Volumes nos documentos encontrados</dt><dd>{display(d.documents.totals?.volumes)}</dd></div><div><dt>Registrados na descarga da viagem</dt><dd>{display(session?.confirmed)}</dd></div></dl>}
    <p>{number(d.documents.total)} {d.documents.total===1?'documento':'documentos'}</p>
-   <OperationalTable persistSettings={false} key={tab} rows={docs} columns={tab==='Volumes'?columns.filter(c=>['number','customer','volumes','physical'].includes(c.id)):tab==='Prazos'?columns.filter(c=>['number','originalDue','currentDue','priority'].includes(c.id)):tab==='Ocorrências'?[...columns,{id:'occurrence',label:'Ocorrência'}]:columns}/>
+   <OperationalTable persistSettings={false} key={tab} rows={docs} columns={tab==='Volumes'?columns.filter(c=>['number','customer','volumes','physical'].includes(c.id)):tab==='Prazos'?columns.filter(c=>['number','originalDue','currentDue','priority'].includes(c.id)):tab==='Ocorrências'?[...columns,{id:'occurrence',label:'Ocorrência'}]:[...columns,printColumn]}/>
    <Pager total={d.documents.total} page={page} size={d.documents.pageSize} set={n=>change('page',String(n))}/>
  </>}
  {tab==='Rastreamento'&&<><p>Previsões e posições conservam a referência da captura. Uma posição GPS não confirma uma chegada física.</p><Grid rows={d.tracking} cols={[[ 'Captura',x=>stamp(x.capturedAt)],['Última posição',x=>stamp(x.observedAt)],['Localização',x=>display(x.data?.location)],['Distância',x=>display(x.data?.distanceKm)],['Referência da distância',x=>display(x.data?.extra?.distanceScope)],['Previsão',x=>stamp(x.data?.extra?.eta)],['Referência da previsão',x=>display(x.data?.extra?.etaScope)]]}/><Link to={root+'apisul?q='+encodeURIComponent(trip)}>Conferir correspondência de rastreamento</Link></>}

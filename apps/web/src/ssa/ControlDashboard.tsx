@@ -1,6 +1,6 @@
 import { ArrivalSound } from './ArrivalSound';
 import {documentNoticeKind} from './DocumentNotice';
-import {DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter} from './DocumentDialog';
+import {DocumentSearch, DocumentCards, DocumentCounts, DocumentDialog, DocumentDialogFooter} from './DocumentDialog';
 import {DocumentDrawer} from './OperationalTable';
 import {TripDocumentSignals, type SignalGroup} from './TripDocumentSignals';
 import {deadlineLoad} from './DeadlineLoadTable';
@@ -73,10 +73,12 @@ function DocumentPopup({ selection, onClose }: { selection: DocumentSelection; o
 }
 function DashboardDocumentList({selection,onClose}:{selection:DocumentSelection;onClose:()=>void}){
   const [page, setPage] = useState(1);
+  const [documentNumber,setDocumentNumber]=useState('');
   const filters = new URLSearchParams(selection.query);
+  if(documentNumber)filters.set('documentLookup',documentNumber);
   const notice = documentNoticeKind(filters);
   const path=(pageNumber:number)=>{
-    const params=new URLSearchParams(selection.query);
+    const params=new URLSearchParams(filters);
     params.set('pageSize','12');
     params.set('page',String(pageNumber));
     return 'documents?'+params;
@@ -86,7 +88,7 @@ function DashboardDocumentList({selection,onClose}:{selection:DocumentSelection;
   return <DocumentDialog title={details.title || 'Documentos em aberto'} subtitle={details.active ? undefined : selection.label} onClose={onClose}
     footer={!details.active && <DocumentDialogFooter query={filters} total={query.data?.total} page={page} pageSize={query.data?.pageSize || 12} setPage={setPage}/>}>
     {details.detail}
-    <div hidden={details.active}><Result q={query}>{data => <>
+    <div hidden={details.active}><DocumentSearch onSearch={term=>{setPage(1);setDocumentNumber(term);}}/><Result q={query}>{data => <>
       <DocumentCounts total={data.total}/>
       <DocumentCards rows={data.items} notice={notice} onOpen={details.open}/>
     </>}</Result></div>
@@ -305,8 +307,15 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
   const [expanded, setExpanded] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const term = search.trim().toLocaleLowerCase('pt-BR');
+  const [lookup,setLookup]=useState('');
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setLookup(search.trim()),250);
+    return ()=>window.clearTimeout(timer);
+  },[search]);
+  const tripLookup=useRead<{trip:string}[]>('document-trips?q='+encodeURIComponent(lookup),Boolean(lookup),0);
+  const matchingTrips=lookup===search.trim()?tripLookup.data||[]:[];
   const plateTerm = term.replace(/[\s-]/g, '');
-  const matchesSearch = (row: Row) => !term
+  const matchesSearch = (row: Row) => !term || matchingTrips.some(match=>match.trip===row.trip)
     || [row.trip, row.line].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(term))
     || Boolean(plateTerm && [...plateList(row), row.tractor].some(plate =>
       String(plate || '').toLocaleLowerCase('pt-BR').replace(/[\s-]/g, '').includes(plateTerm)));
@@ -372,9 +381,11 @@ function DashboardTripBoard({ rows, statuses, days, counts, scope, blocks, onTog
     {documents && <DocumentPopup selection={documents} onClose={() => setDocuments(null)}/>}
     <div className="ops-fleet-tools">
       <div className="ops-search"><Search size={16} aria-hidden="true"/>
-        <input ref={searchInput} type="search" aria-label="Buscar viagem" placeholder="Viagem, linha ou placa" value={search} onChange={event => setSearch(event.target.value)}/>
+        <input ref={searchInput} type="search" aria-label="Buscar viagem" maxLength={150} placeholder="Viagem, placa, CT-e, RPS ou NF" value={search} onChange={event => setSearch(event.target.value)}/>
         {search && <button type="button" aria-label="Limpar busca" onClick={clearSearch}><X size={16} aria-hidden="true"/></button>}
       </div>
+      {matchingTrips.length>0&&<div className="ssa-actions" aria-label="Viagens do documento">{matchingTrips.map(match=><Link key={match.trip} to={tripPath(match)}>Viagem {match.trip}</Link>)}</div>}
+      {lookup===search.trim()&&lookup&&tripLookup.isError&&<small role="alert">Falha ao consultar documentos das viagens.</small>}
       <div className="ops-trip-status-filter">
         <span>Situação</span>
         <details
@@ -556,7 +567,7 @@ export function ControlDashboard() {
         observer.unobserve(entry.target);
       }
     });
-    const sections = dashboard.current.querySelectorAll(':scope > .ops-summary, .ops-analytics-grid > section, .ops-main-grid > section, .ops-support-grid > section, .ops-support-side > section');
+    const sections = dashboard.current.querySelectorAll(':scope > :is(.ops-summary, .ops-priorities), .ops-analytics-grid > section, .ops-main-grid > section');
     sections.forEach(section => {
       if (!section.classList.contains('ops-revealed')) observer.observe(section);
     });
@@ -681,11 +692,8 @@ export function ControlDashboard() {
           {tripPanel}
           <TrackingOverview trips={d.fleet?.tableItems || []} q={tracking} page={trackingPage} setPage={setTrackingPage}/>
         </div>
-        <div className="ops-support-grid">
-          {priorityPanel}
-          {deadlineList&&<DocumentDrawer query={new URLSearchParams(deadlineList.query)} title={deadlineList.label} close={()=>setDeadlineList(null)}/>}
-          <div className="ops-support-side"><section className="panel"><div className="ops-other-pending"><h3>Outras pendências</h3>{[['noDeadline', 'documentos sem prazo'], ['changed', 'previsões alteradas']].map(([key, label]) => <Link to={get(key).path} key={key}><FileText size={15}/><span><b>{number(get(key).value)}</b> {label}</span><ChevronRight size={15}/></Link>)}</div></section></div>
-        </div>
+        {priorityPanel}
+        {deadlineList&&<DocumentDrawer query={new URLSearchParams(deadlineList.query)} title={deadlineList.label} close={()=>setDeadlineList(null)}/>}
 
       </>;
     }}</Result>
