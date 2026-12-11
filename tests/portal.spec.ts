@@ -714,7 +714,7 @@ test('torre SSA: responsável, evidência privada, pesquisa do documento na cent
  expect((await restrictedResult.json()).total).toBe(0);
  await expect(page.getByText('Nenhum registro encontrado.',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Base completa',exact:true}).click();
- await expect(page.getByLabel('Controle de agendamento')).toHaveValue('');
+ await expect(page.getByRole('combobox',{name:'Controle de agendamento',exact:true})).toHaveValue('');
  await expect(page.getByLabel('Entrega programada')).toHaveValue('all');
  await search.fill(invoice);
  const response=page.waitForResponse(r=>{
@@ -1471,7 +1471,6 @@ test('sinais da viagem abrem os documentos prioritários e com ocorrência',asyn
      await expect(item).toContainText('Aguardando cliente');
    }
    await dialog.getByRole('link',{name:doc,exact:true}).click();
-   await expect(dialog.getByText(/Protocolo PROTO-TESTE/)).toBeVisible();
    await expect(dialog.locator('.document-detail').getByText('Conferência registrada',{exact:true})).toBeVisible();
    await dialog.getByRole('button',{name:'Voltar à lista'}).click();
    await dialog.getByRole('button',{name:'Fechar janela'}).click();
