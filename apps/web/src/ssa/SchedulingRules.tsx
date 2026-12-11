@@ -4,10 +4,10 @@ import { usePortal } from '../App';
 import { can, query, save } from '../api';
 import { Button, Field } from '../ui';
 import { Grid, Head, Pager, Result, root, useRead, useWrite } from './common';
-import { SchedulingRulesLegacy, ruleLabel, type Classification } from './scheduling-rules-legacy';
+import { SchedulingRulesWorkbook, ruleLabel, type Classification } from './scheduling-rules-workbook';
 
 type Rule = {key:string; sourceUser:string; classification:Classification; needsReview:boolean;
-  revision:number; documents:number; programmed:number};
+  revision:number; documents:number; programmed:number; otherDocuments:number; inSsa:number};
 const classes:Classification[] = ['SIM','NAO','UNCLASSIFIED'];
 const options = classes.map(value=><option key={value} value={value}>{ruleLabel(value)}</option>);
 const status = (r: Pick<Rule,'classification'|'needsReview'>) =>
@@ -72,7 +72,7 @@ function RulesForBranch({editable}:{editable:boolean}) {
   const current = Math.min(page,Math.max(1,Math.ceil(rows.length/25)));
   return <>
     <Head title="Usuários da origem" sub="Regras do campo Usuário alterou na base da filial. Novos usuários aguardam revisão.">
-      <Link to={root+'agendamentos/documentos?sourceUserRule=SIM'}>Ver documentos dos usuários SIM</Link>
+      <Link to={root+'agendamento/documentos?sourceUserRule=SIM'}>Ver documentos dos usuários SIM</Link>
     </Head>
     <section className="panel ssa-block">
       <div className="ssa-form">
@@ -86,6 +86,7 @@ function RulesForBranch({editable}:{editable:boolean}) {
         <Grid rows={rows.slice((current-1)*25,current*25)} cols={[
           ['Usuário da origem','sourceUser'],['Classificação',r=>ruleLabel(r.classification)],
           ['Revisão',r=>r.needsReview?'Pendente':'Concluída'],['Documentos','documents'],['Entrega programada','programmed'],
+          ['Demais documentos','otherDocuments'],['Na filial SSA','inSsa'],
           ['Ações',r=><div className="ssa-actions">
             {editable && <Button variant="ghost" onClick={()=>{setEdit(r as Rule);setHistory('');}}>Revisar {r.sourceUser}</Button>}
             <Button variant="ghost" onClick={()=>{setHistory(r.sourceUser);setEdit(undefined);}}>Histórico de {r.sourceUser}</Button>
@@ -96,7 +97,7 @@ function RulesForBranch({editable}:{editable:boolean}) {
     </section>
     {editable && edit && <RuleEditor key={edit.key+':'+edit.revision} rule={edit} onClose={()=>setEdit(undefined)} reload={q.refetch}/>}
     {history && <History key={history} sourceUser={history}/>}
-    {editable && <SchedulingRulesLegacy/>}
+    {editable && <SchedulingRulesWorkbook/>}
   </>;
 }
 

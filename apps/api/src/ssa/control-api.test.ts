@@ -142,16 +142,17 @@ it('perfis especializados possuem consulta operacional e ações específicas, s
  const {can:clientCan}=await import('../../../web/src/api');
  for(const role of ['DISTRIBUTION','SCHEDULER']){
   const user={...actor,role,branch:{code:'SSA'}};
-  for(const [module,action,allowed] of [['operational','view',true],['operational','export',true],['operational','treat',true],['operational','schedule',role==='SCHEDULER'],['operational','arrive',false],['operational','unload',false],['operational','import',false],['operational','approve',false],['notifications','view',true],['drivers','view',true],['drivers','create',false],['vehicles','view',true],['pallets','view',false],['stock','view',false],['dashboard','view',false],['users','users',false],['settings','view',false]] as const){
+  for(const [module,action,allowed] of [['operational','view',true],['operational','export',true],['operational','treat',true],['operational','arrive',false],['operational','unload',false],['operational','import',false],['operational','approve',false],['notifications','view',true],['drivers','view',true],['drivers','create',false],['vehicles','view',true],['pallets','view',false],['stock','view',false],['dashboard','view',false],['users','users',false],['settings','view',false]] as const){
    expect(can(user,module,action),role+':'+module+':'+action).toBe(allowed);
    expect(clientCan(user,module,action),role+':frontend:'+module+':'+action).toBe(allowed);
   }
   expect(can({...user,permissions:{'operational:treat':false}},'operational','treat')).toBe(false);
  }
  const controller=new SsaOperationsController();
+ const routes=Object.values(Object.getOwnPropertyDescriptors(SsaOperationsController.prototype))
+   .filter(d => typeof d.value === 'function').map(d => Reflect.getMetadata('path',d.value));
+ expect(routes.filter(path => typeof path === 'string' && path.startsWith('appointment'))).toEqual([]);
  const request=(role:string)=>({actor:{...actor,role,branch:{code:'SSA'}}});
- expect(()=>controller.add(request('DISTRIBUTION'),{},randomUUID())).toThrow('autorização');
- await controller.add(request('SCHEDULER'),{documents:[documentId],status:'pending'},randomUUID());
  await controller.treat(request('DISTRIBUTION'),{documents:[documentId],status:'analysis',note:'Conferir distribuição'});
  await controller.treat(request('SCHEDULER'),{documents:[documentId],status:'awaiting_appointment',note:'Conferir janela'});
 });

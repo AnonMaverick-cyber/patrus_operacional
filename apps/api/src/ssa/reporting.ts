@@ -9,7 +9,7 @@ import { conditions, facts, documentColumns, bahiaDay,horizonOf,checkedDay } fro
 import {trips} from './queries';
 import { dashboard } from './dashboard';
 import {exportTower} from './tower-export';
-type Kind='documents'|'trips'|'matrix'|'yard'|'docks'|'appointments'|'imports'|'history'|'treatments'|'summary';
+type Kind='documents'|'trips'|'matrix'|'yard'|'docks'|'imports'|'history'|'treatments'|'summary';
 type Report={id:string;label:string;kind:Kind;filter?:string};
 export const reports:Report[]=[
  {id:'matrix',label:'Tabela dinâmica por carreta',kind:'matrix'},{id:'documents',label:'Documentos logísticos',kind:'documents'},
@@ -20,7 +20,7 @@ export const reports:Report[]=[
  {id:'docks',label:'Ocupação de docas',kind:'docks'},{id:'overdue',label:'Documentos vencidos',kind:'documents',filter:'overdue'},
  {id:'tomorrow',label:'Documentos vencendo amanhã',kind:'documents',filter:'tomorrow'},{id:'branch',label:'Documentos por filial atual',kind:'documents'},
  {id:'line',label:'Documentos por linha de viagem',kind:'documents'},{id:'warehouse',label:'Mercadorias em SSA segundo a base',kind:'documents',filter:'ssa'},
- {id:'appointments',label:'Agendamentos',kind:'appointments'},{id:'risk',label:'Viagens em risco',kind:'trips',filter:'risk'},{id:'occurrences',label:'Ocorrências',kind:'documents',filter:'occurrence'},
+ {id:'risk',label:'Viagens em risco',kind:'trips',filter:'risk'},{id:'occurrences',label:'Ocorrências',kind:'documents',filter:'occurrence'},
  {id:'treatments',label:'Tratamentos pendentes',kind:'treatments'},{id:'changed',label:'Alterações de previsão de entrega',kind:'documents',filter:'changed'},
  {id:'history',label:'Comparativo diário',kind:'history'},{id:'imports',label:'Histórico de importações',kind:'imports'}];
 reports.push({id:'snapshot',label:'Documentos do retrato histórico',kind:'history'});
@@ -40,7 +40,7 @@ async function* records(branch:string,r:Report,q:any):AsyncGenerator<Record<stri
     const result=await trips(branch,{...scope,pageSize:200,page});for(const x of result.items){
      const row:Record<string,any>={Viagem:x.trip,Status:x.status,Linha:x.line,Motorista:x.driver,Cavalo:x.tractor,'Carreta 1':x.trailer1,'Carreta 2':x.trailer2,Volumes:x.volumes,'Km restantes':x.distanceKm,Localização:x.location,Prioridade:x.priority};
      if(r.kind==='matrix'){
-       const field=['volumes','cte','rps','scheduled','critical'].includes(q.mode)?q.mode:'docs';
+       const field=['volumes','cte','rps','critical'].includes(q.mode)?q.mode:'docs';
        row.Vencidos=x.buckets.overdue?.[field]||0;
        for(let n=0;n<=h;n++)row[(n===1?'Amanhã · ':'')+dayLabel(day,n)]=x.buckets['d'+n]?.[field]||0;
        row.Outros=x.buckets.other?.[field]||0;row['Sem prazo']=x.buckets.none?.[field]||0;row['Total geral']=Object.values(x.buckets).reduce((sum:number,b:any)=>sum+Number(b[field]||0),0);
@@ -60,7 +60,6 @@ async function* records(branch:string,r:Report,q:any):AsyncGenerator<Record<stri
  const queries:{[K in Kind]?:Prisma.Sql}={
   yard:Prisma.sql`SELECT trip AS "Viagem",status AS "Etapa",expected AS "Previstos",confirmed AS "Confirmados",arrived_at AS "Chegada",finished_at AS "Conclusão", round(extract(epoch from started_at-arrived_at)/60) AS "Pátio (min)",round(confirmed*3600/nullif(extract(epoch from coalesce(finished_at,now())-started_at)-pause_seconds,0),1) AS "Volumes por hora" FROM ssa_unloading WHERE branch_id=${branch}::uuid AND (${r.id}<>'completed' OR finished_at IS NOT NULL) ORDER BY arrived_at DESC`,
   docks:Prisma.sql`SELECT d.name AS "Doca",coalesce(u.status,CASE WHEN r.id IS NOT NULL THEN 'reserved' ELSE d.status END) AS "Situação",coalesce(u.trip,r.trip) AS "Viagem",u.expected AS "Previstos",u.confirmed AS "Confirmados",r.created_at AS "Reserva" FROM ssa_docks d LEFT JOIN ssa_unloading u ON u.dock_id=d.id AND u.status<>'released' LEFT JOIN ssa_dock_reservations r ON r.dock_id=d.id AND r.ended_at IS NULL WHERE d.branch_id=${branch}::uuid ORDER BY d.name`,
-  appointments:Prisma.sql`SELECT a.status AS "Status",window_start AS "Início",window_end AS "Fim",protocol AS "Protocolo",count(ad.document_id)::int AS "Documentos" FROM ssa_appointments a JOIN ssa_appointment_documents ad ON ad.appointment_id=a.id WHERE branch_id=${branch}::uuid GROUP BY a.id ORDER BY window_start`,
   imports:Prisma.sql`SELECT filename AS "Arquivo",mode AS "Modo",reference_at AS "Referência",published_at AS "Publicação",status AS "Situação" FROM data_import_batches WHERE branch_id=${branch}::uuid ORDER BY created_at DESC`,
   treatments:Prisma.sql`SELECT number AS "Documento",treatment AS "Tratamento",due AS "Prazo",branch AS "Filial" FROM ssa_document_facts WHERE branch_id=${branch}::uuid AND treatment<>'resolved' ORDER BY due`,
   history:Prisma.sql`SELECT day::text AS "Dia",captured_at AS "Capturado em",payload->>'summary' AS "Resumo" FROM ssa_daily_snapshots WHERE branch_id=${branch}::uuid ORDER BY day DESC`};

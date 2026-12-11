@@ -123,15 +123,15 @@ export class Catalog {
       // Keep retired module grants already stored on accounts from earlier releases.
       const previous = (before?.permissions ?? {}) as Record<string, boolean>;
       const known = (name: string) => (modules as readonly string[]).includes(name);
-      const legacy = Object.fromEntries(Object.entries(previous).filter(([key]) => !known(key.split(':')[0])));
+      const legacy = Object.fromEntries(Object.entries(previous).filter(([key]) => !known(key.split(':')[0]) || key === 'operational:schedule'));
       for (const [permission, enabled] of Object.entries(data.permissions)) {
         const [m, a] = permission.split(':');
-        if (!known(m) && legacy[permission] === enabled) continue;
+        if (Object.hasOwn(legacy,permission) && legacy[permission] === enabled) continue;
         ensure(
           (modules as readonly string[]).includes(m) && (actions as readonly string[]).includes(a),
           'Permissão desconhecida.',
         );
-        ensure(!['arrive','unload','schedule','treat'].includes(a)||m==='operational','Ação exclusiva da operação logística.');
+        ensure(!['arrive','unload','treat'].includes(a)||m==='operational','Ação exclusiva da operação logística.');
         if (enabled) ensure(can(actor, m, a), 'Você não pode conceder uma permissão que não possui.');
       }
       const { branchIds, version, ...fields } = data;

@@ -8,7 +8,7 @@ const widths=[[320,568],[360,800],[390,844],[768,1024],[1024,768],[1366,768],[14
 const allScreens=process.env.UI_AUDIT_ALL==='true';
 const fullWidths=(process.env.UI_AUDIT_FULL_WIDTHS||'390,1024,1440').split(',').map(Number);
 const menuPages=[...new Set(portalModules.flatMap(module=>module.sections.flatMap(section=>section.pages.map(([path])=>path))).concat('/search','/operacional/transferencias?direction=outbound'))];
-const samples=['/','/operacional/torre','/operacional/agendamentos','/operacional/nao-embarcados','/operacional/distribuicao','/settings','/users'];
+const samples=['/','/operacional/torre','/operacional/agendamento','/operacional/nao-embarcados','/operacional/distribuicao','/settings','/users'];
 const axePath='node_modules/axe-core/axe.min.js';
 test.use({bypassCSP:true});
 

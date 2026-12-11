@@ -3,7 +3,6 @@ import {ChevronLeft,ChevronRight} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {number} from '../api';
 import {Button} from '../ui';
-import {appointmentStatus} from './appointment-status';
 import { stamp, dayLabel, display, Result, root, useRead, type Row } from './common';
 
 export function documentType(type: string) {
@@ -37,7 +36,7 @@ function DocumentDetails({doc}: {doc: Row}) {
       Documento: doc.number, Situação: doc.status, Destino: doc.city || doc.destination || destinationBranch,
       Prazo: dayLabel(doc.due || doc.currentDue || doc.originalDue), Viagem: doc.trip,
     }).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Não informado'}</dd></div>)}</dl>
-    <Result q={query}>{data => <>{!!data.appointments?.length && <section><h3>Agendamentos do documento</h3><ul>{data.appointments.map((a:Row)=><li key={a.id}><strong>{appointmentStatus[a.status]||a.status}</strong>{a.windowStart && ' · '+stamp(a.windowStart)}{a.windowEnd && ' até '+stamp(a.windowEnd)}{a.protocol && ' · Protocolo '+a.protocol}</li>)}</ul></section>}{groups.map(([title, columns]) => {
+    <Result q={query}>{data => <>{groups.map(([title, columns]) => {
       const fields = (data.fields || []).filter((field: Row) => columns.split(' ').includes(field.column) && field.value != null && field.value !== '');
       return fields.length ? <section key={title}><h3>{title}</h3><dl className="ops-document-fields">{fields.map((field: Row) =>
         <div key={field.column}><dt>{field.label}</dt><dd>{display(field.value)}</dd></div>)}</dl></section> : null;

@@ -21,10 +21,10 @@ export function useLive(enabled=true){
     let debounce:number|undefined;
     const changed=new Set<string>();
     const routes:Record<string,RegExp>={
-      operations:/^(dashboard|trips|yard|documents|tracking|appointments|appointment-suggestions|treatments|occurrences|evidence|productivity|distribution|customers)([/?]|$)/,
-      tracking:/^(tracking|integrations|dashboard|trips|appointments)([/?]|$)/,
+      operations:/^(dashboard|trips|yard|documents|tracking|treatments|occurrences|evidence|productivity|distribution|customers)([/?]|$)/,
+      tracking:/^(tracking|integrations|dashboard|trips)([/?]|$)/,
       imports:/^(imports|integrations)([/?]|$)/,
-      publication:/^(scheduling-queue|scheduling-rules|scheduling-imports|dashboard|trips|transfers|documents|yard|tracking|appointments|appointment-suggestions|occurrences|history|warehouse|distribution|customers|integrations|imports)([/?]|$)/,
+      publication:/^(scheduling-queue|scheduling-rules|scheduling-imports|dashboard|trips|transfers|documents|yard|tracking|occurrences|history|warehouse|distribution|customers|integrations|imports)([/?]|$)/,
     };
     const update=(event:MessageEvent)=>{
      setDegraded(false);

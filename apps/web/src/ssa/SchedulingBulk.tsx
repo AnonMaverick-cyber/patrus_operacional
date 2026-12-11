@@ -10,7 +10,7 @@ const labels = {status:'Alterar status', clear:'Limpar status', priority:'Altera
 type Action = keyof typeof labels;
 type Document = {id:string; number:string|null; version:number};
 type Item = Document & {issue:string|null; outcome?:string};
-type Preview = {previewId:string; total:number; eligible:number; items:Item[]};
+type Preview = {command:Record<string,string>; previewId:string; total:number; eligible:number; items:Item[]};
 type Report = {total:number; applied:number; failed:number; items:Item[]};
 type Queue = {items:Document[]; total:number; pageSize:number};
 const reasons = ['Volume não localizado','Documento não localizado','Divergência de identificação','Outro'];
@@ -68,7 +68,7 @@ function Panel({filters,admin}:{filters:string;admin:boolean}) {
     {error && <p role="alert">{error}</p>}
     {result && <section aria-label="Resultado"><p role="status">{result.applied} de {result.total} aplicadas. {result.failed} sem alteração.</p>
       <ItemList items={result.items}/></section>}
-    <form onSubmit={prepare} hidden={!!preview}><fieldset disabled={busy}>
+    <fieldset hidden={!!preview} disabled={busy}>
       <Field label="Escopo"><select value={scope} onChange={e=>setScope(e.target.value)}>
         <option value="selected">Selecionados ({selected.size})</option><option value="filtered">Todos os documentos filtrados</option>
       </select></Field>
@@ -81,7 +81,7 @@ function Panel({filters,admin}:{filters:string;admin:boolean}) {
           }}/> {doc.number || doc.id} · versão {doc.version}</label></li>)}</ul>}
         <Pager page={page} total={data.total} size={data.pageSize} set={setPage}/>
       </>}</Result>
-      <Field label="Ação"><select value={action} onChange={e=>setAction(e.target.value as Action)}>
+      <form onSubmit={prepare}><Field label="Ação"><select value={action} onChange={e=>setAction(e.target.value as Action)}>
         {Object.entries(labels).filter(([key])=>key!=='restore'||admin).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select></Field>
       {action==='status' && <><Field label="Novo status"><select name="status" required value={status} onChange={e=>setStatus(e.target.value)}>
@@ -94,9 +94,11 @@ function Panel({filters,admin}:{filters:string;admin:boolean}) {
       {['status','support','complete','reopen'].includes(action) && <Field label={action==='support'?'Pedido de apoio':'Justificativa'}>
         <textarea name="note" maxLength={2000} required={action==='support'}/></Field>}
       <Button type="submit" busy={busy} disabled={scope==='selected' && !selected.size}>Gerar prévia</Button>
-    </fieldset></form>
+    </form></fieldset>
     {preview && <section aria-label="Prévia da ação">
-      <h2>{labels[action]}</h2><p>{preview.eligible} elegíveis de {preview.total} documentos {scope==='selected'?'selecionados':'filtrados'}.</p>
+      <h2>{labels[action]}</h2>
+      <p>{[preview.command.status,preview.command.reason,preview.command.priority,
+        people.data?.rows.find(p=>p.id===preview.command.targetId)?.name,preview.command.note].filter(Boolean).join(" · ")}</p><p>{preview.eligible} elegíveis de {preview.total} documentos {scope==='selected'?'selecionados':'filtrados'}.</p>
       <ItemList items={preview.items}/>
       <Button busy={busy} disabled={!preview.eligible} onClick={()=>void confirm()}>Confirmar em {preview.eligible} documentos</Button>
       <Button variant="ghost" disabled={busy} onClick={()=>setPreview(null)}>Voltar</Button>

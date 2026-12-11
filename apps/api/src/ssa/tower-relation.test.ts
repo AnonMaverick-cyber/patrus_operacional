@@ -52,7 +52,7 @@ it('separa totais da página/consulta e vínculos/placas únicas',async()=>{
  const next=await trips(actor.branchId,{pageSize:2,page:2,sort:'trip',horizon:3});expect(next.totals).toEqual(r.totals);expect(next.pageTotals.docs).not.toBe(r.pageTotals.docs);
 });
 it('reconcilia datas individuais + antes + após + sem prazo em todos os critérios',async()=>{
- for(const mode of ['docs','volumes','cte','rps','scheduled','critical']){
+ for(const mode of ['docs','volumes','cte','rps','critical']){
   const r=await trips(actor.branchId,{horizon:3,mode,sort:'trip'});
   for(const row of [...r.items,{matrix:r.totals.matrix}]){const {totalGeneral,...parts}=row.matrix;expect(Object.values(parts).reduce((n:any,v:any)=>n+v,0)).toBe(totalGeneral);}
  }
@@ -180,25 +180,24 @@ it('persiste visualizações somente para o usuário e valida a configuração',
  await expect(controller.setPreferences({actor},{tower:{views:[{id:'a',name:'A',settings:{pageSize:999}}]}})).rejects.toThrow();
 });
 
-it('reconcilia os sinais por documento e separa os vínculos de cada viagem no mesmo agendamento',async()=>{
- const {saveAppointment}=await import('./care');
+it('preserva janelas antigas sem contabilizá-las nos sinais atuais',async()=>{
  const docs=await documents(actor.branchId,{trip:'A'});
- const other=await documents(actor.branchId,{trip:'B'});
- const selected=docs.items.slice(0,2);
+ const selected=docs.items.slice(0,1);
  const ids=selected.map(row=>row.id);
- const windowStart=new Date(Date.now()+86400000).toISOString();
- const {id}=await saveAppointment(actor,{status:'confirmed',windowStart,windowEnd:windowStart,documents:[...ids,other.items[0].id]});
- await saveAppointment(actor,{status:'pending',documents:[docs.items[2].id]});
+ const [legacy]=await db.$queryRaw<{id:string}[]>`INSERT INTO ssa_appointments(branch_id,status,window_start,window_end,user_id)
+   VALUES (${actor.branchId}::uuid,'confirmed',now(),now(),${actor.id}::uuid) RETURNING id`;
+ await db.$executeRaw`INSERT INTO ssa_appointment_documents(appointment_id,document_id) VALUES (${legacy.id}::uuid,${ids[0]}::uuid)`;
  await db.$executeRaw`UPDATE logistics_documents SET data=jsonb_set(data,'{AL}','"Conferência registrada"') WHERE id=${ids[0]}::uuid`;
  const scope={tripQuery:'trip=A',filter:'open'};
  const row=(await trips(actor.branchId,{trip:'A'})).items[0];
- expect(row.appointments).toBe(2);
+ expect(row).not.toHaveProperty('appointments');
  const confirmed=await documents(actor.branchId,{...scope,measureFilter:'scheduled'});
- expect(confirmed.items.map(x=>x.id).sort()).toEqual(ids.sort());
+ expect(confirmed.items).toEqual([]);
  const occurrences=await documents(actor.branchId,{...scope,documentFilter:'occurrence'});
  expect(occurrences.total).toBe(row.occurrenceDocs);
  expect(occurrences.items.map(x=>x.id)).toContain(selected[0].id);
  expect((await documents(actor.branchId,{...scope,measureFilter:'critical'})).total).toBe(row.criticalDocs);
  const trip=await tripDetail(actor,'A');
- expect(trip.appointments.find(a=>a.id===id)?.documents).toEqual(selected.map(d=>[d.type,d.number,d.series].join(' ')).sort((a,b)=>a.split(' ')[1].localeCompare(b.split(' ')[1])));
+ expect(trip).not.toHaveProperty('appointments');
+ expect(await db.$queryRaw`SELECT id FROM ssa_appointments WHERE id=${legacy.id}::uuid`).toHaveLength(1);
 });

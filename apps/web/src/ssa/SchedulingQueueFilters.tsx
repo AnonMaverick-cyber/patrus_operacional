@@ -61,6 +61,7 @@ export function SavedQueueFilters({params,apply,hiddenColumns,setColumns}:{
 
 const advancedFields = [
   ['number','Número do documento'],['recipient','Destinatário'],['cnpj','CNPJ do destinatário'],
+  ['sender','Remetente'], ['issueBranch','Filial de emissão'], ['district','Bairro'], ['city','Cidade de destino'], ['invoice','Número NF'], ['currentTrip','Viagem atual'], ['driver','Motorista'], ['trailer2','Veículo 2'], ['trailer3','Veículo 3'],
   ['customerName','Razão social do cliente'],['unit','Unidade'],['occurrence','Situação de entrega'],
   ['note','Observação da tratativa'],['batchId','ID do lote'],
   ['issuedFrom','Emissão de','date'],['issuedTo','Emissão até','date'],

@@ -7,7 +7,7 @@ import { parse } from '../validation';
 const interval = z.number().int().min(1).max(1440);
 const points = z.number().int().min(0).max(1000);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const tvPanelIds=['summary','tower','tracking','docks','deadlines','appointments','priorities','productivity'] as const;
+export const tvPanelIds=['summary','tower','tracking','docks','deadlines','priorities','productivity'] as const;
 const tvPanel=z.enum(tvPanelIds);
 export const settingsSchema=z.object({
   syncMinutes:interval, apisulMinutes:z.union([z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60)]),
@@ -35,15 +35,24 @@ export function defaults():Settings {
     tvSeconds:number('OPERATIONAL_TV_SECONDS',15),
     alerts:true,alertRoles:['SUPERVISOR','ADMIN'],overdue:100,today:80,tomorrow:60,appointment:90,risk:120,day2:30,wait:25,occurrence:40});
 }
+function storedSettings(value: unknown) {
+ const stored = {...(value as Partial<Settings>)};
+ const panels = stored.tvPanels?.filter(id => String(id) !== 'appointments');
+ if (panels) stored.tvPanels = panels.length ? panels : [...tvPanelIds];
+ if (stored.tvPanelSeconds) {
+   stored.tvPanelSeconds = Object.fromEntries(Object.entries(stored.tvPanelSeconds).filter(([id]) => id !== 'appointments'));
+ }
+ return stored;
+}
 export async function readSettings(branch:string):Promise<Settings>{
  const row=await db.setting.findUnique({where:{key:'ssa:'+branch}});
- return settingsSchema.parse({...defaults(),...(row?.value as object || {})});
+ return settingsSchema.parse({...defaults(),...storedSettings(row?.value)});
 }
 export async function writeSettings(actor:Actor,input:unknown){
  const partial=parse(settingsSchema.partial(),input);
  return transaction(async tx=>{
    const key='ssa:'+actor.branchId, row=await tx.setting.findUnique({where:{key}});
-   const value=settingsSchema.parse({...defaults(),...(row?.value as object || {}),...partial});
+   const value=settingsSchema.parse({...defaults(),...storedSettings(row?.value),...partial});
    await tx.setting.upsert({where:{key},create:{key,value},update:{value}});
    await audit(tx,actor,'UPDATE','operational',actor.branchId,value,row?.value);
    return value;

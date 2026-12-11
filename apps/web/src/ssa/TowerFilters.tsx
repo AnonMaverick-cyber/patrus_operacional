@@ -5,7 +5,7 @@ import type {Row} from './common';
 import type {TowerSettings} from './TowerVisuals';
 
 export type UpdateQuery=(values:Record<string,string>)=>void;
-export const towerUnits=[['docs','Documentos'],['volumes','Volumes'],['cte','CT-es'],['rps','RPS'],['scheduled','Documentos agendados'],['critical','Documentos críticos']];
+export const towerUnits=[['docs','Documentos'],['volumes','Volumes'],['cte','CT-es'],['rps','RPS'],['critical','Documentos críticos']];
 export const trackingOptions=[['trackingMonitored','Monitoradas'],['trackingUnconfirmed','A confirmar'],['trackingStale','Desatualizadas'],['manualTracking','Manuais'],['trackingConflict','Divergentes'],['trackingUnavailable','Sem sincronização']];
 const selectField=(label:string,value:string,onChange:(value:string)=>void,options:string[][])=>
  <Field label={label}><select value={value} onChange={event=>onChange(event.target.value)}>{options.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></Field>;
@@ -69,7 +69,6 @@ export function AdvancedTowerFilters({id,params,update,data,transfer}:Props){
    {group==='documents'&&<>
     {textFields(documentFields)}
     {selectField('Tipo de documento',value('type'),v=>change({type:v}),[['','Todos'],['CT-e','CT-e'],['RPS','RPS']])}
-    {selectField('Agendamento',value('appointment'),v=>change({appointment:v}),[['','Todos'],['confirmed','Confirmado'],['pending','Pendente'],['none','Sem agendamento']])}
     {dateField('dueFrom','Vencimento inicial')}
     {dateField('dueTo','Vencimento final')}
     {checkbox('hasOverdue','Com documentos vencidos')}

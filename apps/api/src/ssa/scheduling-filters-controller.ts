@@ -11,7 +11,7 @@ const inputSchema = z.strictObject({
   scope: z.enum(['personal','team']),
   query: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
   hiddenColumns: z.array(z.enum(['Destinatário','CNPJ','Cliente agendado','Ocorrência','Usuário que alterou',
-    'Previsão','Status','Responsável','Unidade','Emissão','Série'])).max(11),
+    'Previsão','Status','Responsável','Unidade','Emissão','Série','Remetente','Filial de emissão','Bairro','Cidade de destino','Número NF','Viagem atual','Motorista','Veículo 2','Veículo 3','Volumes','Valor do frete','Controle de agendamento'])).max(23),
 });
 
 @Controller('ssa/scheduling-filters')

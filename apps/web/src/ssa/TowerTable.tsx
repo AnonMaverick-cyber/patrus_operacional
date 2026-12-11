@@ -34,7 +34,7 @@ const filterLabels:Record<string,string>={
  etaFrom:'Chegada a partir de',etaTo:'Chegada até',kmMin:'Km mínimos',kmMax:'Km máximos',location:'Localização',
  dueFrom:'Vencimento a partir de',dueTo:'Vencimento até',dueDate:'Vencimento',dueBefore:'Vencimento antes de',
  dueAfter:'Vencimento após',dueDates:'Datas de vencimento',reportDeadline:'Prazo original',documentNumber:'Documento',occurrenceText:'Ocorrência',
- appointment:'Agendamento',hasOverdue:'Com documentos vencidos',emptyOnly:'Veículos vazios',finalizeOnly:'Pendentes de finalização',
+ hasOverdue:'Com documentos vencidos',emptyOnly:'Veículos vazios',finalizeOnly:'Pendentes de finalização',
  bitrem:'Somente bitrem',includeDistributed:'Inclui distribuídos',distributedOrigin:'Origem dos distribuídos',
 };
 const horizonOptions=[['today','Hoje'],['tomorrow','Amanhã'],['next3','3 dias'],['next7','7 dias'],['next15','15 dias'],['next30','30 dias'],['all','Todos os vencimentos']];
@@ -248,7 +248,7 @@ export function TowerTable({transfer=false}:{transfer?:boolean}){
    deadlineMode:p.get('deadlineMode')||'updated',...slice});
   if(fecDistribution)filter.set('status','Distribuído');
   if(mode==='cte'||mode==='rps')filter.set('measureType',mode==='cte'?'CT-e':'RPS');
-  if(mode==='scheduled'||mode==='critical')filter.set('measureFilter',mode);
+  if(mode==='critical')filter.set('measureFilter',mode);
   openDrawer({query:filter,title:row?'Viagem '+row.trip+' · '+label:label});
  }
  const d=q.data,configuredDates=d?dateColumns(d,period,settings,specific,unit):[];

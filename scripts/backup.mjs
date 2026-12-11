@@ -48,6 +48,7 @@ try {
         ' IN SHARE MODE',
     );
     let format = 'pg-dump';
+    let snapshotTables;
     try {
       progress('Gerando dump do banco', 0);
       await run('pg_dump', [
@@ -68,7 +69,7 @@ try {
       const migrations = path.join(root, 'apps/api/prisma/migrations');
       await archiveAppliedMigrations(db,migrations,stage);
       const output = fs.createWriteStream(path.join(stage, 'database.ndjson'), { mode: 0o600 });
-      const snapshotTables = { counts: {}, tableHashes: {} };
+      snapshotTables = { counts: {}, tableHashes: {} };
       const tableSizes = await Promise.all(tables.rows.map(async ({ tablename }) => {
         if (!/^[a-z_]+$/.test(tablename)) throw new Error('Tabela fora do escopo da aplicaÃ§Ã£o.');
         const result = await db.query(`SELECT count(*)::bigint AS count FROM "${schema}"."${tablename}"`);
@@ -109,7 +110,7 @@ try {
       format,
       createdAt: new Date().toISOString(),
       schema,
-      ...(await snapshot(db, message => console.log(message), format === 'logical-local' ? snapshotTables : undefined, format === 'pg-dump')),
+      ...(await snapshot(db, message => console.log(message), snapshotTables, format === 'pg-dump')),
       attachments: [],
     };
     await fsp.copyFile(path.join(root, '.env'), path.join(stage, 'environment.env'));

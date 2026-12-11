@@ -23,7 +23,6 @@ function BoardColumn({status,label,query,selected,onSelect,onTreat,names}:{statu
      <p>{row.customer||row.recipient||'Destinatário não informado'}</p>
      <dl><div><dt>Viagem</dt><dd>{row.trip?<Link to={root+'viagens/'+encodeURIComponent(row.trip)}>{row.trip}</Link>:'Não identificada'}</dd></div><div><dt>Volumes</dt><dd>{number(row.volumes)}</dd></div><div><dt>Prazo</dt><dd>{dayLabel(row.due)} · {row.deadlineStatus}</dd></div><div><dt>Responsável</dt><dd>{row.assigneeId?names.get(row.assigneeId)||'Responsável atribuído':'Sem responsável'}</dd></div></dl>
      <p className="priority-card-reason">{[row.priorityReason,row.customerRuleReason,row.hourlyCriticality].filter(Boolean).join(' · ')||row.deadlineStatus}</p>
-     {row.scheduled&&<p><strong>Agendamento confirmado</strong> · {stamp(row.scheduled)}</p>}
      {row.occurrence&&<p><strong>Última ocorrência</strong> · {row.occurrence}</p>}
      <small>{row.localStatus||row.status} · {row.branch||'Filial não informada'}</small>
      {can(user,'operational','treat')&&<Button variant="ghost" onClick={()=>onTreat(row)}>Registrar tratamento</Button>}

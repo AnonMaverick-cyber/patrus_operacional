@@ -684,10 +684,7 @@ export function ControlDashboard() {
         <div className="ops-support-grid">
           {priorityPanel}
           {deadlineList&&<DocumentDrawer query={new URLSearchParams(deadlineList.query)} title={deadlineList.label} close={()=>setDeadlineList(null)}/>}
-          <div className="ops-support-side"><section className="panel ops-appointments"><PanelTitle icon={CalendarDays} title="Agendamentos"/>
-            <Link className="ops-appointment-primary" to={get('scheduling').path}><span><strong>{number(get('scheduling').value)}</strong><span>Documentos a conferir</span></span><ChevronRight size={17} aria-hidden="true"/></Link>
-            <div className="ops-appointment-secondary"><Link to={get('appointments').path}><strong>{number(get('appointments').value)}</strong>Agendamentos confirmados</Link><Link to={get('v_scheduled').path}><strong>{number(get('v_scheduled').value)}</strong>Volumes agendados</Link></div><Link className="ops-panel-footer" to={root+'agendamentos'}>Conferir agenda<ArrowRight size={15}/></Link>
-          </section><section className="panel"><div className="ops-other-pending"><h3>Outras pendências</h3>{[['noDeadline', 'documentos sem prazo'], ['changed', 'previsões alteradas']].map(([key, label]) => <Link to={get(key).path} key={key}><FileText size={15}/><span><b>{number(get(key).value)}</b> {label}</span><ChevronRight size={15}/></Link>)}</div></section></div>
+          <div className="ops-support-side"><section className="panel"><div className="ops-other-pending"><h3>Outras pendências</h3>{[['noDeadline', 'documentos sem prazo'], ['changed', 'previsões alteradas']].map(([key, label]) => <Link to={get(key).path} key={key}><FileText size={15}/><span><b>{number(get(key).value)}</b> {label}</span><ChevronRight size={15}/></Link>)}</div></section></div>
         </div>
 
       </>;

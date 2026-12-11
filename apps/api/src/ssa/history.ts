@@ -34,10 +34,6 @@ export async function captureSnapshot(branch:string,payload:Record<string,any>){
     AND NOT EXISTS(SELECT 1 FROM ssa_unloading u WHERE u.branch_id=r.branch_id AND u.trip=r.data->>'trip')
    GROUP BY branch_id,data->>'trip'`;
   await tx.$executeRaw`INSERT INTO ssa_capture_records(branch_id,day,kind,record_id,data)
-   SELECT a.branch_id,${day}::date,'appointments',a.id::text,jsonb_build_object('status',status,'windowStart',window_start,'windowEnd',window_end,
-    'documents',(SELECT jsonb_agg(document_id) FROM ssa_appointment_documents WHERE appointment_id=a.id))
-   FROM ssa_appointments a WHERE a.branch_id=${branch}::uuid`;
-  await tx.$executeRaw`INSERT INTO ssa_capture_records(branch_id,day,kind,record_id,data)
    SELECT branch_id,${day}::date,'treatments',id::text,jsonb_build_object('documentId',document_id,'status',status,'note',note,
     'nextAction',next_action,'dueAt',due_at,'createdAt',created_at,'assigneeId',assignee_id)
    FROM ssa_treatments WHERE branch_id=${branch}::uuid`;
@@ -61,7 +57,7 @@ export async function captureSnapshot(branch:string,payload:Record<string,any>){
    FROM ssa_snapshot_records WHERE branch_id=${branch}::uuid AND day=${day}::date AND kind='documents' AND data->>'bucket'<>'delivered'`;
   const metrics=(payload.metrics||[]).map((m:any)=>Object.hasOwn(counts,m.key)?{...m,value:counts[m.key]}:m);
   await tx.$executeRaw`UPDATE ssa_daily_snapshots SET payload=jsonb_set(payload,'{metrics}',${JSON.stringify(metrics)}::jsonb) WHERE branch_id=${branch}::uuid AND day=${day}::date`;
-  const summary=['RESUMO OPERACIONAL — SSA · RETRATO PRESERVADO',day,'','PRAZOS',counts.open+' documentos em aberto · '+counts.volumes+' volumes',counts.overdue+' vencidos · '+counts.today+' venciam no dia · '+counts.tomorrow+' venciam no dia seguinte','','Consulte as abas para as viagens, descargas, agendamentos e tratamentos efetivamente capturados.'].join('\n');
+  const summary=['RESUMO OPERACIONAL — SSA · RETRATO PRESERVADO',day,'','PRAZOS',counts.open+' documentos em aberto · '+counts.volumes+' volumes',counts.overdue+' vencidos · '+counts.today+' venciam no dia · '+counts.tomorrow+' venciam no dia seguinte','','Consulte as abas para as viagens, descargas e tratamentos efetivamente capturados.'].join('\n');
   await tx.$executeRaw`UPDATE ssa_daily_snapshots SET payload=jsonb_set(payload,'{summary}',to_jsonb(${summary}::text)) WHERE branch_id=${branch}::uuid AND day=${day}::date`;
   return {day,created:true};
  },{isolationLevel:'RepeatableRead',timeout:120000});

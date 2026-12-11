@@ -31,7 +31,7 @@ export async function distribution(branch:string,q:any,includeFinancial=false):P
       data->>'AX' AS vehicle,data->>'BA' AS region,trip,status ${financial},sum((data->>'AG')::numeric)::float8 AS weight,count(*)::int AS documents,sum(volumes)::int AS volumes,
       ${queueCounts},count(*) FILTER(WHERE delivered)::int delivered,count(*) FILTER(WHERE NOT delivered)::int pending,
       count(*) FILTER(WHERE NOT delivered AND days<0)::int overdue,count(*) FILTER(WHERE NOT delivered AND days=0)::int today,
-      count(*) FILTER(WHERE NOT delivered AND days=1)::int tomorrow,count(*) FILTER(WHERE scheduled IS NOT NULL)::int appointments,
+      count(*) FILTER(WHERE NOT delivered AND days=1)::int tomorrow,
       count(*) FILTER(WHERE occurrence IS NOT NULL)::int occurrences
       FROM facts ${where} GROUP BY 1,2,3,4,5 ORDER BY overdue DESC,tomorrow DESC,driver LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`),
     db.$queryRaw<any[]>(sql`${prefix} SELECT count(*)::int total FROM (SELECT 1 FROM facts ${where} GROUP BY coalesce(nullif(data->>'AY',''),nullif(data->>'BD',''),'Não informado'),data->>'AX',data->>'BA',trip,status) groups`),
@@ -79,7 +79,7 @@ export async function customers(branch:string,q:any={}) {
       procedure,agenda_source AS "agendaSource",scheduling_required AS "schedulingRequired",source_file AS "sourceFile",updated_at AS "updatedAt",updated_at::text AS revision
       FROM ssa_customer_procedures WHERE branch_id=${branch}::uuid AND position(lower(${needle}) IN lower(concat_ws(' ',cnpj,name,sap_code,store_code)))>0 ORDER BY name LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}`,
     db.$queryRaw<any[]>(sql`${facts(branch,bahiaDay(),7)} SELECT c.id,c.cnpj,c.name,c.original_classification AS classification,count(*)::int documents,coalesce(sum(f.volumes),0)::int volumes,
-      count(*) FILTER(WHERE f.days<0)::int overdue,count(*) FILTER(WHERE (f.scheduling OR f."requiresAppointment" IS TRUE) AND f.scheduled IS NULL)::int scheduling,
+      count(*) FILTER(WHERE f.days<0)::int overdue,count(*) FILTER(WHERE (f.scheduling OR f."requiresAppointment" IS TRUE))::int scheduling,
       count(*) FILTER(WHERE f.occurrence IS NOT NULL)::int occurrences,count(*) FILTER(WHERE f.occurrence IS NULL)::int awaitingOccurrence,
       count(*) FILTER(WHERE f.status='Em Transferência')::int transfer,
       count(*) FILTER(WHERE f.stage IS NOT NULL)::int physicalOperation

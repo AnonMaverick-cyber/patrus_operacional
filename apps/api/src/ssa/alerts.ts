@@ -8,11 +8,10 @@ import {bahiaDay,facts} from './deadlines';
 import {readSettings} from './settings';
 import {Prisma} from '@prisma/client';
 import {tracking} from './tracking-service';
-import {assessAppointments} from './appointment-risk';
 const clock=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const policySchema=z.object({enabled:z.boolean().default(true),roles:z.array(z.enum(['ADMIN','SUPERVISOR','OPERATOR','CHECKER','DISTRIBUTION','SCHEDULER','VIEWER'])).max(7).default(['ADMIN','SUPERVISOR']),
  userIds:z.array(z.uuid()).max(100).default([]),start:clock.default('00:00'),end:clock.default('23:59'),severities:z.array(z.enum(['critical','warning','info'])).default(['critical','warning','info']),
- intervalMinutes:z.number().int().min(1).max(60).default(5),pauseMinutes:z.number().int().min(1).max(1440).optional(),appointmentLeadMinutes:z.number().int().min(1).max(10080).default(120),escalationMinutes:z.number().int().min(1).max(1440).default(60)}).strict().transform(({pauseMinutes: _legacyPauseMinutes, ...policy}) => policy);
+ intervalMinutes:z.number().int().min(1).max(60).default(5),pauseMinutes:z.number().int().min(1).max(1440).optional(),appointmentLeadMinutes:z.number().int().min(1).max(10080).default(120),escalationMinutes:z.number().int().min(1).max(1440).default(60)}).strict().transform(({pauseMinutes: _legacyPauseMinutes, appointmentLeadMinutes: _legacyLead, ...policy}) => policy);
 export async function alertPolicy(branch:string,tx:Tx=db){
  const [row,base]=await Promise.all([tx.setting.findUnique({where:{key:'ssa-alert-policy:'+branch}}),tx.setting.findUnique({where:{key:'ssa:'+branch}})]);
  const p=policySchema.parse(row?.value||{}),settings=base?.value as any;
@@ -51,11 +50,11 @@ export async function dispatchAlert(tx:Tx,branch:string,alert:Alert,now=new Date
  const key='ssa:'+alert.severity+':'+alert.key+':'+changed[0].revision;
  return (await tx.notification.createMany({data:recipients.map(u=>({branchId:branch,userId:u.id,key,title:alert.title,message:alert.message,link:alert.link})),skipDuplicates:true})).count;
 }
-const eventLabels:Record<string,string>={arrive:'Carreta chegou ao pátio',start:'Descarga iniciada',pause:'Descarga pausada',resume:'Descarga retomada',finish:'Descarga concluída',release:'Carreta liberada',discrepancy:'Divergência física registrada',appointment_created:'Agendamento cadastrado',appointment_changed:'Agendamento atualizado',priority:'Prioridade alterada',treatment:'Tratamento registrado'};
+const eventLabels:Record<string,string>={arrive:'Carreta chegou ao pátio',start:'Descarga iniciada',pause:'Descarga pausada',resume:'Descarga retomada',finish:'Descarga concluída',release:'Carreta liberada',discrepancy:'Divergência física registrada',priority:'Prioridade alterada',treatment:'Tratamento registrado'};
 export async function eventAlert(tx:Tx,a:Actor,kind:string,seq:string,trip:string|null){
  if(!eventLabels[kind])return;
  await dispatchAlert(tx,a.branchId,{key:'event:'+seq,fingerprint:seq,title:eventLabels[kind],message:trip?'Viagem '+trip:'Consulte o registro operacional.',
-  link:kind.startsWith('appointment')?'/operacional/agendamentos':kind==='treatment'?'/operacional/prioridades':'/operacional/torre',severity:kind==='discrepancy'?'critical':'info'});
+  link:kind==='treatment'?'/operacional/prioridades':'/operacional/torre',severity:kind==='discrepancy'?'critical':'info'});
 }
 export async function operationalAlerts(branch:string,now=new Date()){
  const [settings,policy]=await Promise.all([readSettings(branch),alertPolicy(branch)]),day=bahiaDay(now);
@@ -66,12 +65,6 @@ export async function operationalAlerts(branch:string,now=new Date()){
   count(*) FILTER(WHERE NOT delivered AND NOT missing AND NOT historical_only AND days<=1 AND assignee_id IS NULL)::int unassigned,
   count(*) FILTER(WHERE NOT delivered AND NOT missing AND NOT historical_only AND occurrence ~* 'avaria|retida|falta com busca')::int occurrence FROM facts`);
  for(const key of ['overdue','tomorrow','unassigned','occurrence'])if(docs[0][key])alerts.push({key:'condition:'+key+':'+day,fingerprint:String(docs[0][key]),title:({overdue:'Documentos vencidos',tomorrow:'Documentos passaram a vencer amanhã',unassigned:'Documentos críticos sem responsável',occurrence:'Ocorrências críticas'} as any)[key],message:docs[0][key]+' documentos para acompanhamento.',link:'/operacional/documentos?filter='+key,severity:key==='tomorrow'?'warning':'critical'});
- const appointments=await db.$queryRaw<any[]>`SELECT id,window_start,window_end FROM ssa_appointments WHERE branch_id=${branch}::uuid AND status='confirmed' AND window_start<=${new Date(+now+policy.appointmentLeadMinutes*60000)} AND window_end>=${now}`;
- for(const a of appointments)alerts.push({key:'condition:appointment:'+a.id,fingerprint:a.window_start.toISOString()+a.window_end.toISOString(),title:'Agendamento próximo',message:'Janela confirmada próxima. Confira a disponibilidade da carga.',link:'/operacional/agendamentos?view=list',severity:'warning'});
- const riskRows=await db.$queryRaw<any[]>`SELECT a.id,a.status,a.window_start,a.window_end,jsonb_agg(jsonb_build_object('trip',f.trip,'stage',f.stage)) cargo
-   FROM ssa_appointments a JOIN ssa_appointment_documents ad ON ad.appointment_id=a.id JOIN ssa_document_facts f ON f.id=ad.document_id
-   WHERE a.branch_id=${branch}::uuid AND a.status='confirmed' AND a.window_end>=${now} GROUP BY a.id`;
- for(const a of await assessAppointments(branch,riskRows) as any[])if(a.risk===true)alerts.push({key:'condition:risk:'+a.id,fingerprint:a.window_end.toISOString(),title:'Agendamento em risco',message:a.riskReason,link:'/operacional/agendamentos?view=risk',severity:'critical'});
  for(let page=1;;page++){
   const positions=await tracking({branchId:branch},{page});
   for(const p of positions.rows)for(const label of p.alerts as string[])alerts.push({key:'condition:gps:'+p.trip+':'+label,

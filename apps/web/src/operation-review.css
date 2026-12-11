@@ -24,10 +24,6 @@ main :is(.table-scroll,.op-table-scroll) { max-width: 100%; overflow-x: auto; ov
 .query-state[role="alert"] { background: var(--danger-soft); color: var(--danger); border-inline-start: 3px solid currentColor; }
 .branch-chart:has(.empty) { min-height: 0; align-self: start; }
 .branch-chart .empty { min-height: 0; padding-block: 16px; }
-.panel.appointment-controls { background: var(--surface); }
-.appointment-controls .ssa-tabs button { color: var(--muted); background: transparent; border: 1px solid transparent; }
-.appointment-controls .ssa-tabs button[aria-current] { color: var(--info); background: var(--info-soft); border-color: var(--info); }
-.appointment-controls .ssa-toolbar { border-block-start: 1px solid var(--border); padding-block-start: 12px; }
 .document-detail { display: grid; gap: 16px; min-width: 0; }
 .ops-document-toolbar {
   position:sticky;
@@ -61,9 +57,6 @@ main :is(.table-scroll,.op-table-scroll) { max-width: 100%; overflow-x: auto; ov
 .document-detail dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--text); font-weight: 600; }
 @media (max-width: 720px) {
   .module-jump select, .ssa-tabs button, .ops-doc-back { min-height: 44px; }
-  .appointment-controls .ssa-toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: end; }
-  .appointment-controls .ssa-toolbar > :nth-child(n+4) { grid-column: 1 / -1; }
-  .appointment-controls .ssa-toolbar input { min-width: 0; width: 100%; }
   .document-detail .ops-document-fields { gap: 10px 16px; }
 }
 .ssa-tabs button[aria-current="page"], .trip-tabs button[aria-current="page"] {

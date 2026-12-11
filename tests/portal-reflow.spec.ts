@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const operationalRoutes = [
   'dashboard', 'torre', 'transferencias', 'nao-embarcados', 'auditorias',
-  'armazem', 'documentos', 'prioridades', 'tratamentos', 'agendamentos',
+  'armazem', 'documentos', 'prioridades', 'tratamentos', 'agendamento',
   'ocorrencias', 'distribuicao', 'calamo', 'produtividade', 'relatorios',
   'historico', 'resumo', 'apisul', 'integracoes', 'saude', 'importacoes',
   'configuracoes', 'tv',

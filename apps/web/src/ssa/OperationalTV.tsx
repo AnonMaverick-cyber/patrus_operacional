@@ -10,7 +10,7 @@ import {TVBars,TVChartBox,TVDonut,TVEmpty,TVTrend} from './TVCharts';
 import type {TVPayload,TVSection,TVTrip,TVUnload} from './tv-types';
 import './operational-tv.css';
 
-const icons:Record<string,typeof Truck>={summary:ChartNoAxesCombined,tower:Truck,tracking:MapPin,docks:Warehouse,deadlines:CalendarClock,appointments:CalendarClock,priorities:AlertTriangle,productivity:Activity};
+const icons:Record<string,typeof Truck>={summary:ChartNoAxesCombined,tower:Truck,tracking:MapPin,docks:Warehouse,deadlines:CalendarClock,priorities:AlertTriangle,productivity:Activity};
 const metricIcons=[Truck,Clock3,ArrowDownToLine,MapPin,FileText,AlertTriangle,CalendarClock,CalendarClock];
 const date=(v:string)=>v.slice(8,10)+'/'+v.slice(5,7);
 const time=(v:string)=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Bahia',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -26,7 +26,7 @@ function useCapacity(ref:RefObject<HTMLDivElement|null>,id?:string){
      const width=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
      const tableHead=el.querySelector('thead')?.getBoundingClientRect().height||34;
      const footer=el.querySelector('.tv-table-summary')?.getBoundingClientRect().height||28;
-     const count=id==='appointments'?Math.max(3,Math.floor(el.clientWidth/100)):cards?(width>=1500?3:width>=860?2:1)*Math.max(1,Math.floor((height+12)/(h+12))):Math.max(1,Math.floor((height-tableHead-footer-2)/h));
+     const count=cards?(width>=1500?3:width>=860?2:1)*Math.max(1,Math.floor((height+12)/(h+12))):Math.max(1,Math.floor((height-tableHead-footer-2)/h));
      setCapacity(count);
    };
    const observer=new ResizeObserver(measure);observer.observe(el);measure();return()=>observer.disconnect();
@@ -80,7 +80,6 @@ function PanelContent({d,section,page,capacity,onPending}:{d:TVPayload;section:T
    case 'tracking': return d.arrivals.length?<ArrivalCards rows={d.arrivals.slice(start,start+capacity)}/>:<TVEmpty>Nenhuma viagem em transferência na consulta atual.</TVEmpty>;
    case 'docks': return d.unloads.length?<UnloadCards fleet={d.fleet} onPending={onPending} rows={d.unloads.slice(start,start+capacity)}/>:<TVEmpty>Sem descargas com conferência ou histórico de volumes disponível.</TVEmpty>;
    case 'deadlines': return <div className="tv-deadline-layout"><TVChartBox title="Distribuição dos prazos" detail="Quantidade de documentos"><TVBars rows={d.charts.deadlines}/></TVChartBox><div className="tv-deadline-aside">{section.rows.map((r,i)=><article className={i<3?'tv-deadline-critical':''} key={r.label}><span>{r.label}</span><strong>{typeof r.value==='number'?number(r.value):'—'}</strong><small>{typeof r.value==='string'?r.value:r.unit}</small></article>)}</div></div>;
-   case 'appointments': return <TVChartBox title="Próximas janelas confirmadas" detail="Agendamentos por dia"><TVBars rows={d.charts.appointments.slice(start,start+capacity).map(r=>({...r,label:date(r.label)}))} unit="agendamentos"/></TVChartBox>;
    case 'priorities': return d.priorities.length?<TripTable rows={d.priorities.slice(start,start+capacity)} total={d.priorities.length} priorities/>:<TVEmpty>Nenhuma viagem com prioridade P0, P1 ou P2 na consulta atual.</TVEmpty>;
    case 'productivity': return <div className="tv-productivity-layout"><div className="tv-production-metrics">{section.rows.map((r,i)=>{const Icon=[Truck,Package,Activity,Clock3,Warehouse][i]||Activity;return <article key={r.label}><Icon aria-hidden="true"/><span>{r.label}</span><strong>{typeof r.value==='number'?number(r.value):'—'}</strong><small>{typeof r.value==='string'?r.value:r.unit}</small></article>;})}</div><TVChartBox title="Volumes em SSA ao longo do tempo" detail="Retratos históricos"><TVTrend rows={d.charts.history} field="volumes" label="volumes em SSA"/></TVChartBox></div>;
    default:return <TVEmpty/>;
@@ -92,7 +91,6 @@ function rotatingRowCount(data:TVPayload, id?:string) {
   if (id === 'tracking') return data.arrivals.length;
   if (id === 'docks') return data.unloads.length;
   if (id === 'priorities') return data.priorities.length;
-  if (id === 'appointments') return data.charts.appointments.length;
   return 0;
 }
 
@@ -102,9 +100,9 @@ export function TV({onLogout}:{onLogout?:()=>void}){
  const ref=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null),idleTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [clock,tick]=useState(new Date()),[index,setIndex]=useState(0),[page,setPage]=useState(0),[paused,setPaused]=useState(false),[cycle,setCycle]=useState(0),[idle,setIdle]=useState(false),[online,setOnline]=useState(navigator.onLine);
  const [pending,setPending]=useState<TVUnload|null>(null);
- const d=q.data,sections=d?.sections||[],active=index%Math.max(1,sections.length),section=sections[active];
+ const d=q.data,sections=d?.sections.filter(s=>Object.hasOwn(icons,s.id))||[],active=index%Math.max(1,sections.length),section=sections[active];
  const capacity=useCapacity(body,section?.id);
- const paged=!!section&&['tower','tracking','docks','priorities','appointments'].includes(section.id);
+ const paged=!!section&&['tower','tracking','docks','priorities'].includes(section.id);
   const totalPages=paged?Math.max(1,Math.ceil(rotatingRowCount(d!,section?.id)/capacity)):1,currentPage=Math.min(page,totalPages-1);
  const seconds=Math.min(120,Math.max(5,d?.panelSeconds?.[section?.id||'']||d?.seconds||15));
  const wake=useCallback(()=>{setIdle(false);if(idleTimer.current)clearTimeout(idleTimer.current);idleTimer.current=setTimeout(()=>setIdle(true),8000);},[]);

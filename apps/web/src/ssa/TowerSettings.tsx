@@ -14,7 +14,7 @@ const groups = {
   },
   'Prioridade dos documentos': {
     overdue:'Peso · documento vencido',today:'Peso · vence hoje',tomorrow:'Peso · vence amanhã',
-    appointment:'Peso · agendamento próximo',risk:'Peso · risco de atraso',
+    risk:'Peso · risco de atraso',
     day2:'Peso · vence em dois dias',wait:'Peso · espera excedida',occurrence:'Peso · ocorrência crítica',
   },
   'Horários e TV': {

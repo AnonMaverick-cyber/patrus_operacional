@@ -1,11 +1,10 @@
 import './trip-document-signals.css';
-import {CalendarCheck, Flag, TriangleAlert, type LucideIcon} from 'lucide-react';
+import {Flag, TriangleAlert, type LucideIcon} from 'lucide-react';
 import {number} from '../api';
 import type {Row} from './common';
 
 const signals: {count:string; label:string; title:string; icon:LucideIcon; filter:Record<string,string>}[] = [
   {count:'criticalDocs', label:'Prioritários', title:'Documentos prioritários (P0 e P1)', icon:Flag, filter:{measureFilter:'critical'}},
-  {count:'appointments', label:'Com agendamento', title:'Documentos com agendamento confirmado', icon:CalendarCheck, filter:{measureFilter:'scheduled'}},
   {count:'occurrenceDocs', label:'Com ocorrência', title:'Documentos com última ocorrência informada', icon:TriangleAlert, filter:{documentFilter:'occurrence'}},
 ];
 

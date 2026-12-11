@@ -6,7 +6,7 @@ import { parse } from '../validation';
 import { paging } from './deadlines';
 import { towerAccess } from './security';
 
-const sources = z.enum(['work', 'client', 'appointment', 'rule']);
+const sources = z.enum(['work', 'client', 'rule']);
 
 export async function schedulingAudit(branch: string, query: Record<string, unknown>) {
   const {page, pageSize} = paging(query);
@@ -20,10 +20,6 @@ export async function schedulingAudit(branch: string, query: Record<string, unkn
       h.changed_at AS created_at, u.name AS author, h.after_data->>'legal_name' AS reference,
       CASE WHEN h.version=1 THEN 'create' ELSE 'update' END AS action, h.after_data->>'status' AS value
       FROM ssa_scheduling_clients_history h JOIN users u ON u.id=h.actor_id WHERE h.branch_id=${branch}::uuid`,
-    appointment: Prisma.sql`SELECT 'appointment' AS source, e.seq::text AS id, e.created_at,
-      u.name AS author, e.detail->>'id' AS reference, e.kind AS action, e.detail->>'status' AS value
-      FROM ssa_events e JOIN users u ON u.id=e.user_id
-      WHERE e.branch_id=${branch}::uuid AND e.kind IN ('appointment_created','appointment_changed')`,
     rule: Prisma.sql`SELECT 'rule' AS source, a.id::text, a."createdAt" AS created_at,
       u.name AS author, a."recordId" AS reference, a.action, a.after->>'classification' AS value
       FROM audit_logs a LEFT JOIN users u ON u.id=a."userId"

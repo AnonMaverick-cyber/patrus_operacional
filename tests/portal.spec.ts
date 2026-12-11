@@ -231,7 +231,7 @@ test('navega em todos os módulos sem erros de aplicação e funciona no celular
     'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
     'operacional/dashboard', 'operacional/torre',
     'operacional/armazem', 'operacional/documentos',
-    'operacional/prioridades', 'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',
+    'operacional/prioridades', 'operacional/tratamentos', 'operacional/agendamento', 'operacional/ocorrencias',
     'operacional/relatorios', 'operacional/historico', 'operacional/importacoes',
     'operacional/configuracoes',
   ]) {
@@ -677,10 +677,10 @@ test('torre SSA: importa, publica e consulta prazo real pela interface',async({p
  expect(exported.headers()['content-type']).toContain('spreadsheetml');
 });
 
-test('torre SSA: responsável, evidência privada, sugestão de agendamento e retrato preservado',async({page})=>{
+test('torre SSA: responsável, evidência privada, pesquisa do documento na central e retrato preservado',async({page})=>{
  const account=await (await page.request.get('/api/account')).json(),headers={'x-csrf-token':account.csrf};
- const identifier='COMPLETION-'+randomUUID().slice(0,8),cells=Array(65).fill('');
- Object.assign(cells,{2:'Salvador - SSA',4:identifier,5:'01',6:'RPS',20:'Salvador - SSA',29:'Em Transferência',30:'Feira de Santana - FEC',34:10,37:'Entrega Programada',60:'Agendar 26/11/2026 09:30'});
+ const identifier='COMPLETION-'+randomUUID().slice(0,8),invoice='9'+Date.now(),cells=Array(65).fill('');
+ Object.assign(cells,{2:'Salvador - SSA',4:identifier,5:'01',6:'RPS',20:'Salvador - SSA',29:'Em Transferência',30:'Feira de Santana - FEC',34:10,35:invoice,37:'Entrega Programada',60:'Agendar 26/11/2026 09:30'});
  const csv=[logisticsHeaders,cells].map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(';')).join('\r\n');
  const post=async(path:string,data:any)=>{const r=await page.request.post('/api'+path,{data,headers:{...headers,'Idempotency-Key':randomUUID()}});expect(r.ok(),await r.text()).toBeTruthy();return r.json();};
  const upload=await page.request.post('/api/ssa/imports/preview',{headers,multipart:{mode:'incremental',referenceAt:new Date().toISOString(),file:{name:identifier+'.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}}});
@@ -699,22 +699,48 @@ test('torre SSA: responsável, evidência privada, sugestão de agendamento e re
  await page.getByRole('button',{name:'Salvar evidência'}).click();
  const evidence=page.getByRole('link',{name:'evidencia.pdf',exact:true});await expect(evidence).toBeVisible();
  const download=await page.request.get((await evidence.getAttribute('href'))!);expect(download.ok()).toBeTruthy();expect((await download.body()).subarray(0,5).toString()).toBe('%PDF-');
- await page.goto('/operacional/agendamentos?view=list');
- const suggestion=page.getByRole('row').filter({hasText:identifier});await suggestion.getByRole('button',{name:'Conferir e cadastrar'}).click();
- const dialog=page.getByRole('dialog');await expect(dialog.getByLabel('Situação',{exact:true})).toHaveValue('needed');await inspectDialog(page,dialog,'agendamento-vinculado');
- await dialog.getByRole('button',{name:'Salvar',exact:true}).click();await expect(dialog).toBeHidden();
- await expect(page.getByRole('article').filter({hasText:identifier})).toBeVisible();
+ await page.goto('/operacional/agendamento');
+ await expect(page).toHaveURL(/\/documentos\?preset=dinamica$/);
+ const search=page.getByLabel('Buscar documento, NF, CNPJ, cliente, usuário, viagem ou local');
+ const submit=page.getByRole('button',{name:'Buscar',exact:true});
+ await search.fill(invoice);
+ const restricted=page.waitForResponse(r=>{
+   const url=new URL(r.url());
+   return url.pathname==='/api/ssa/scheduling-queue' && url.searchParams.get('q')===invoice && url.searchParams.get('preset')==='dinamica';
+ });
+ await submit.click();
+ const restrictedResult=await restricted;
+ expect(restrictedResult.ok()).toBe(true);
+ expect((await restrictedResult.json()).total).toBe(0);
+ await expect(page.getByText('Nenhum registro encontrado.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Base completa',exact:true}).click();
+ await expect(page.getByLabel('Controle de agendamento')).toHaveValue('');
+ await expect(page.getByLabel('Entrega programada')).toHaveValue('all');
+ await search.fill(invoice);
+ const response=page.waitForResponse(r=>{
+   const url=new URL(r.url());
+   return url.pathname==='/api/ssa/scheduling-queue' && url.searchParams.get('q')===invoice && !url.searchParams.has('control') && !url.searchParams.has('preset');
+ });
+ await submit.click();
+ const result=await response;
+ expect(result.ok()).toBe(true);
+ expect((await result.json()).items.map((doc:{id:string})=>doc.id)).toEqual([id]);
+ await page.getByRole('button',{name:'RPS '+identifier,exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'RPS '+identifier});
+ await expect(dialog.getByRole('link',{name:'Ficha do documento'})).toHaveAttribute('href','/operacional/documentos/'+id);
+ await dialog.getByRole('link',{name:'Ficha do documento'}).click();
+ await expect(page.getByRole('heading',{name:'Documento '+identifier,exact:true})).toBeVisible();
  await page.goto('/operacional/historico');await page.getByRole('button',{name:'Preservar retrato de agora'}).click();
  await expect(page.getByRole('cell',{name:identifier,exact:true})).toBeVisible();
  await page.goto('/operacional/configuracoes');
- await page.getByLabel('Antecedência dos agendamentos (min)').fill('15');
+ await page.getByLabel('Escalonar pendência após (min)').fill('15');
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Política de notificações operacionais',exact:true})});
  await panel.getByRole('button',{name:'Salvar',exact:true}).click();
- await expect.poll(async()=>(await (await page.request.get('/api/ssa/settings/alerts')).json()).appointmentLeadMinutes).toBe(15);
+ await expect.poll(async()=>(await (await page.request.get('/api/ssa/settings/alerts')).json()).escalationMinutes).toBe(15);
 });
 
 
-test('quadro auditado e TV: trata documento, aplica duração e alterna oito painéis',async({page})=>{
+test('quadro auditado e TV: trata documento, aplica duração e alterna sete painéis',async({page})=>{
  const identifier='BOARD-'+stamp;
  const account=await (await page.request.get('/api/account')).json(),headers={'x-csrf-token':account.csrf};
  const tomorrow=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bahia',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+86400000));
@@ -745,7 +771,7 @@ test('quadro auditado e TV: trata documento, aplica duração e alterna oito pai
  await expect.poll(async()=>(await(await page.request.get('/api/ssa/tv')).json()).seconds).toBe(20);
  await page.goto('/operacional/tv');
  const nav=page.getByRole('navigation',{name:'Painéis de TV'});
- await expect(nav.getByRole('button')).toHaveCount(8);
+ await expect(nav.getByRole('button')).toHaveCount(7);
  await expect(page.getByText('20 segundos por tela',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Pausar rotação',exact:true}).click();
  await expect(page.getByText('Rotação pausada',{exact:true})).toBeVisible();
@@ -1128,17 +1154,17 @@ test('dashboard revela as seções na rolagem e destaca os atalhos com o mouse',
   await page.setViewportSize({width:1280,height:600});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto('/operacional/dashboard');
-  const appointments=page.locator('.ops-appointments');
-  await expect(appointments).toBeAttached();
-  await expect(appointments).not.toHaveClass(/ops-revealed/);
-  await appointments.scrollIntoViewIfNeeded();
-  await expect(appointments).toHaveClass(/ops-revealed/);
-  await expect(appointments).toHaveCSS('animation-name','ops-section-entry');
+  const deadlines=page.locator('.ops-deadlines');
+  await expect(deadlines).toBeAttached();
+  await expect(deadlines).not.toHaveClass(/ops-revealed/);
+  await deadlines.scrollIntoViewIfNeeded();
+  await expect(deadlines).toHaveClass(/ops-revealed/);
+  await expect(deadlines).toHaveCSS('animation-name','ops-section-entry');
   const shortcut=page.locator('.benner-summary a').first();
   await shortcut.hover();
   await expect(shortcut).not.toHaveCSS('box-shadow','none');
   await page.emulateMedia({reducedMotion:'reduce'});
-  await expect(appointments).toHaveCSS('animation-name','none');
+  await expect(deadlines).toHaveCSS('animation-name','none');
 });
 test('detalhes de viagem com rota codificada se adaptam ao computador e ao celular', async ({page})=>{
  const trip='2026/479545-11';
@@ -1420,24 +1446,19 @@ test('menu lateral distingue o módulo e a página em desktop e celular', async 
  await expect(page.getByRole('button',{name:'Abrir menu'})).toBeFocused();
 });
 
-test('sinais da viagem abrem os documentos prioritários, agendados e com ocorrência',async({page})=>{
+test('sinais da viagem abrem os documentos prioritários e com ocorrência',async({page})=>{
  const token=randomUUID().slice(0,8),trip='REL-'+token+'-0',doc='REL-'+token+'0';
  await openReferenceTrips(page,token,'Conferência registrada');
  const actor=await (await page.request.get('/api/account')).json();
- const docs=await (await page.request.get('/api/ssa/documents?trip='+trip)).json();
- const start=new Date(Date.now()+86400000).toISOString();
- const response=await page.request.post('/api/ssa/appointments',{headers:{'x-csrf-token':actor.csrf},data:{status:'confirmed',documents:[docs.items[0].id],windowStart:start,windowEnd:start,protocol:'PROTO-TESTE'}});
- expect(response.ok()).toBe(true);
  await page.reload();
  await page.getByRole('button',{name:'Tabela',exact:true}).click();
  const row=page.getByRole('tabpanel',{name:'Resumo'}).getByRole('row').filter({has:page.getByRole('button',{name:trip,exact:true})});
- for(const label of ['Prioritários','Com agendamento','Com ocorrência']){
+ for(const label of ['Prioritários','Com ocorrência']){
    await row.getByRole('button',{name:label+' 1',exact:true}).click();
    const dialog=page.getByRole('dialog');
    if(label==='Prioritários'){
      const item=dialog.getByRole('listitem').filter({has:page.getByRole('link',{name:doc,exact:true})});
      await expect(item).toContainText('Entrega prevista para amanhã');
-     await expect(item).toContainText('Agendamento confirmado para');
      await expect(item.getByText('Prazo de entrega',{exact:true})).toBeVisible();
      await dialog.getByRole('button',{name:'Ver em tabela'}).click();
      await expect(dialog.getByRole('columnheader',{name:'Prazo e motivo'})).toBeVisible();
@@ -1482,7 +1503,4 @@ test('sinais da viagem abrem os documentos prioritários, agendados e com ocorr�
  await expect(card.getByText('Conferir entrega',{exact:true})).toBeVisible();
  await priorityDialog.getByRole('button',{name:'Fechar janela'}).click();
  await page.setViewportSize({width:1440,height:1000});
- await boardRow.getByRole('button',{name:'Com agendamento 1',exact:true}).click();
- await page.getByRole('dialog').getByRole('button',{name:'Ver detalhes de RPS '+doc}).click();
- await expect(page.getByRole('dialog').getByText(/Protocolo PROTO-TESTE/)).toBeVisible();
 });

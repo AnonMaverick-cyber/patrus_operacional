@@ -25,7 +25,7 @@ export const stageLabel=sql`CASE stage WHEN 'arrived' THEN 'Aguardando descarreg
 export function facts(branchId: string, day: string, horizon: number, mode: unknown='updated') {
   if(!['updated','original','comparison'].includes(String(mode)))throw new BadRequestException('Referência de prazo inválida.');
   const selected=mode==='original'?sql`nullif(data->>'W','')`:sql`due`;
-  return sql`WITH dated AS (SELECT f.*,coalesce(procedure.scheduling_required, CASE WHEN upper(procedure.agenda_source->>'requirement')='OBRIGATÓRIO' THEN true END) AS "requiresAppointment",coalesce(vehicle_rules.lookup->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g'),catalog.vehicles->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g')) AS "vehicleBase",coalesce(customer_rule.cargo,catalog.cargo->>regexp_replace(f.data->>'O','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'Q','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'M','[^0-9]','','g')) AS cargo,coalesce(customer_rule.channel,nullif(procedure.agenda_source->>'channel','')) AS channel,customer_rule.operation,CASE WHEN NOT delivered THEN customer_rule.priority END AS "customerRulePriority",CASE WHEN NOT delivered THEN customer_rule.reason END AS "customerRuleReason",${selected} AS selected_due,(scheduled IS NOT NULL AND (scheduled AT TIME ZONE 'America/Bahia')::date<=${day}::date+1) AS appointment_due_soon,left(${selected},10)::date-${day}::date AS days,
+  return sql`WITH dated AS (SELECT f.*,coalesce(procedure.scheduling_required, CASE WHEN upper(procedure.agenda_source->>'requirement')='OBRIGATÓRIO' THEN true END) AS "requiresAppointment",coalesce(vehicle_rules.lookup->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g'),catalog.vehicles->>regexp_replace(upper(f.data->>'BG'),'[- ]','','g')) AS "vehicleBase",coalesce(customer_rule.cargo,catalog.cargo->>regexp_replace(f.data->>'O','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'Q','[^0-9]','','g'),catalog.cargo->>regexp_replace(f.data->>'M','[^0-9]','','g')) AS cargo,coalesce(customer_rule.channel,nullif(procedure.agenda_source->>'channel','')) AS channel,customer_rule.operation,CASE WHEN NOT delivered THEN customer_rule.priority END AS "customerRulePriority",CASE WHEN NOT delivered THEN customer_rule.reason END AS "customerRuleReason",${selected} AS selected_due,left(${selected},10)::date-${day}::date AS days,
     ${stageLabel} AS "localStatus" FROM ssa_document_facts f
     LEFT JOIN ssa_customer_procedures procedure ON procedure.branch_id=f.branch_id
       AND procedure.cnpj=regexp_replace(f.data->>'O','[^0-9]','','g')
@@ -47,7 +47,7 @@ export function facts(branchId: string, day: string, horizon: number, mode: unkn
    CASE WHEN delivered THEN 'delivered' WHEN days IS NULL THEN 'none' WHEN days<0 THEN 'overdue'
         WHEN days<=${horizon} THEN concat('d',days) ELSE 'other' END AS bucket,
    coalesce(override_priority,CASE WHEN NOT coalesce((SELECT (value->>'priorityEnabled')::boolean FROM system_settings WHERE key=${'ssa:'+branchId}),${process.env.OPERATIONAL_PRIORITY_ENABLED!=='false'}) THEN CASE WHEN delivered THEN 'P4' ELSE 'P3' END ELSE least("customerRulePriority",CASE WHEN delivered THEN 'P4' WHEN days<0 THEN 'P0'
-     WHEN days<=1 OR appointment_due_soon THEN 'P1'
+     WHEN days<=1 THEN 'P1'
      WHEN days<=3 OR occurrence ~* 'avaria|retida|falta com busca' THEN 'P2'
      WHEN days<=7 OR days IS NULL THEN 'P3' ELSE 'P4' END) END) AS priority
    FROM dated)`;
@@ -57,7 +57,7 @@ export const filters:Record<string,Prisma.Sql> = {
   open,cte:sql`type='CT-e'`,rps:sql`type='RPS'`,overdue:sql`days<0`,today:sql`days=0`,
   tomorrow:sql`days=1`,next3:sql`days BETWEEN 1 AND 3`,next7:sql`days BETWEEN 1 AND 7`,
   noStatus:sql`nullif(trim(status),'') IS NULL`,noDeadline:sql`days IS NULL`,changed:sql`data->>'W' IS DISTINCT FROM data->>'X' AND nullif(data->>'X','') IS NOT NULL`,
-  occurrence:sql`occurrence IS NOT NULL`,scheduling:sql`(scheduling OR "requiresAppointment" IS TRUE) AND scheduled IS NULL`,
+  occurrence:sql`occurrence IS NOT NULL`,scheduling:sql`(scheduling OR "requiresAppointment" IS TRUE)`,
   ssa:sql`branch ~* '(^SSA$|[-–—] *SSA$)'`,otherBranch:sql`branch !~* '(^SSA$|[-–—] *SSA$)'`,
   transfer:sql`status='Em Transferência' AND stage IS NULL`,waiting:sql`stage IN ('arrived','assigned','positioned') OR (stage IS NULL AND status='Aguardando Descarregamento')`,
   unloading:sql`stage IN ('unloading','paused') OR (stage IS NULL AND status='Em Descarregamento')`,
@@ -142,8 +142,8 @@ export function conditions(q:any,publicationId?:string|null) {
   if(q.documentNumber)and.push(sql`number ILIKE ${'%'+String(q.documentNumber).slice(0,100)+'%'}`);
   if(q.occurrenceText)and.push(sql`occurrence ILIKE ${'%'+String(q.occurrenceText).slice(0,150)+'%'}`);
   if(q.appointment==='confirmed')and.push(sql`scheduled IS NOT NULL`);
-  if(q.appointment==='pending')and.push(sql`(scheduling OR "requiresAppointment" IS TRUE) AND scheduled IS NULL`);
-  if(q.appointment==='none')and.push(sql`NOT scheduling AND "requiresAppointment" IS NOT TRUE AND scheduled IS NULL`);
+  if(q.appointment==='pending')and.push(sql`(scheduling OR "requiresAppointment" IS TRUE)`);
+  if(q.appointment==='none')and.push(sql`NOT scheduling AND "requiresAppointment" IS NOT TRUE`);
   if(q.withVolumes==='true')and.push(sql`volumes>0`);
   if(q.priority)and.push(sql`priority=${String(q.priority)}`);
   if(q.treatment){
@@ -201,8 +201,7 @@ export const documentColumns=sql`data->>'BA' AS region,"requiresAppointment","ve
    CASE WHEN priority="customerRulePriority" THEN concat_ws(': ','Regra do cliente',nullif("customerRuleReason",'')) END,
    CASE WHEN priority='P0' AND days<0 THEN 'Prazo de entrega vencido'
         WHEN priority='P1' AND days=0 THEN 'Entrega prevista para hoje'
-        WHEN priority='P1' AND days=1 THEN 'Entrega prevista para amanhã' END,
-   CASE WHEN priority='P1' AND appointment_due_soon THEN concat('Agendamento confirmado para ',to_char(scheduled AT TIME ZONE 'America/Bahia','DD/MM/YYYY HH24:MI')) END),'') END AS "priorityExplanation",
+        WHEN priority='P1' AND days=1 THEN 'Entrega prevista para amanhã' END),'') END AS "priorityExplanation",
  override_reason AS "priorityReason",data->>'A' AS "originalSituation",CASE WHEN selected_due IS NULL THEN 'Sem prazo' WHEN nullif(data->>'X','') IS NULL OR selected_due IS DISTINCT FROM nullif(data->>'X','') THEN 'Original' ELSE 'Atual' END AS "deadlineSource",
  CASE WHEN delivered THEN 'Entrega confirmada' WHEN days IS NULL THEN 'Sem prazo' WHEN days<0 THEN 'Vencido' WHEN days=0 THEN 'Vence hoje' WHEN days=1 THEN 'Vence amanhã' WHEN days IN (2,3) THEN concat('Vence em ',days,' dias') WHEN days<=7 THEN 'Vence entre quatro e sete dias' ELSE 'Vence após sete dias' END AS "deadlineStatus",
  CASE WHEN NOT delivered AND days IS NOT NULL AND data->>'A' IN ('Em Aberto no Prazo','Em Aberto em Atraso') THEN (days<0)<>(data->>'A'='Em Aberto em Atraso') ELSE false END AS "deadlineDivergence",reference_at AS "referenceAt",updated_at AS "updatedAt"`;

@@ -107,8 +107,8 @@ export function deadlineWindow(q:any,day=bahiaDay()){
  const dates=Array.from({length},(_,i)=>{const date=dateOffset(from,i),offset=Math.round((Date.parse(date)-Date.parse(day))/86400000);return {key:date,label:date.split('-').reverse().join('/'),offset};});
  return {from,to,dates,horizon:[3,7,15,30].includes(h)?h:30};
 }
-export const measureKey=(unit:string)=>({docs:'docs',volumes:'volumes',cte:'cte',rps:'rps',scheduled:'appointments',critical:'criticalDocs'} as Record<string,string>)[unit]||'docs';
-export function addMeasures(target:any,source:any){for(const k of ['docs','volumes','cte','rps','weight','appointments','criticalDocs'])target[k]=(target[k]||0)+Number(source[k]||0);return target;}
+export const measureKey=(unit:string)=>({docs:'docs',volumes:'volumes',cte:'cte',rps:'rps',critical:'criticalDocs'} as Record<string,string>)[unit]||'docs';
+export function addMeasures(target:any,source:any){for(const k of ['docs','volumes','cte','rps','weight','criticalDocs'])target[k]=(target[k]||0)+Number(source[k]||0);return target;}
 export function matrixValues(row:any,window:ReturnType<typeof deadlineWindow>,unit:string){
  const key=measureKey(unit),values:Record<string,number>={before:0,after:0,none:row.buckets?.none?.[unit]||0};
  for(const date of window.dates)values[date.key]=row.byDate?.[date.key]?.[key]||0;
@@ -117,7 +117,7 @@ export function matrixValues(row:any,window:ReturnType<typeof deadlineWindow>,un
 }
 const vehicle=(v:unknown)=>String(v||'').replace(/[\s-]/g,'').toUpperCase();
 export function tripTotals(rows:any[],window:ReturnType<typeof deadlineWindow>,unit:string){
- const sum:any={trips:rows.length,docs:0,volumes:0,cte:0,rps:0,weight:0,appointments:0,criticalDocs:0,buckets:{},byDate:{},matrix:{},tractor:0,trailer1:0,trailer2:0,criticalTrips:0,emptyVehicles:0,emptyTrailers:0,pendingFinalize:0,presentTrailers:0,bitrems:0,simpleCompositions:0,waitingTrailers:0,unloadingTrailers:0,checkingTrailers:0,transferTrailers:0};
+ const sum:any={trips:rows.length,docs:0,volumes:0,cte:0,rps:0,weight:0,criticalDocs:0,buckets:{},byDate:{},matrix:{},tractor:0,trailer1:0,trailer2:0,criticalTrips:0,emptyVehicles:0,emptyTrailers:0,pendingFinalize:0,presentTrailers:0,bitrems:0,simpleCompositions:0,waitingTrailers:0,unloadingTrailers:0,checkingTrailers:0,transferTrailers:0};
  const all=new Set<string>(),tractors=new Set<string>(),trailers=new Set<string>(),presentTrailers=new Set<string>(),waitingTrailers=new Set<string>(),unloadingTrailers=new Set<string>(),checkingTrailers=new Set<string>(),transferTrailers=new Set<string>();
  for(const row of rows){
   addMeasures(sum,row);sum.criticalTrips+=['P0','P1'].includes(row.priority)?1:0;sum.pendingFinalize+=row.statusKey==='pendingFinalize'?1:0;

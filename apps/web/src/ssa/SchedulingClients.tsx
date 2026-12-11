@@ -43,7 +43,7 @@ function ClientCard({id,close}:{id:string;close:()=>void}) {
     return <><h2>{client.legal_name}</h2><dl>{Object.entries(labels).map(([key,label])=><div key={key}><dt>{label}</dt><dd>{show(key,client[key])}</dd></div>)}</dl>
     <p>Cadastro {client.origin==='IMPORT'?'importado':'manual'} · Criado em {stamp(client.created_at)}</p>
     {p&&<section className="panel ssa-block"><h3>Procedimento do destinatário</h3><p>{p.name} · {p.sourceFile}</p>
-      <dl>{Object.entries({'Procedimento':p.procedure,'Agendamento':p.schedulingRequired==null?'A homologar':p.schedulingRequired?'Necessário':'Dispensado','Endereço':p.agenda?.address,'Tipo de agenda':p.agenda?.contact,'Exigência da fonte':p.agenda?.requirement,'Canal':p.agenda?.channel}).filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>
+      <dl>{Object.entries({'Procedimento':p.procedure}).filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>
     </section>}
     <Link to={root+'agendamento/documentos?programmed=all&clientId='+encodeURIComponent(client.id)}>Ver documentos como destinatário</Link>
     <h3>Histórico cadastral</h3>{history.items.map((entry:Row)=><article key={entry.version} className="panel ssa-block">

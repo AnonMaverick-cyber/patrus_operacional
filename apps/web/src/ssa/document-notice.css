@@ -4,7 +4,6 @@
   background:var(--warning-soft); color:var(--warning);
   text-align:start; line-height:1.45; overflow-wrap:anywhere;
 }
-.document-notice.scheduled { background:var(--success-soft); color:var(--success); }
 .document-notice > svg { flex:none; margin-top:2px; }
 .document-notice > span { display:grid; gap:3px; min-width:0; }
 .document-notice strong { font-size:.875rem; }

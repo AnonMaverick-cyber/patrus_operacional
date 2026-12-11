@@ -5,7 +5,7 @@ import {defaults,settingsSchema} from './settings';
 const trip=(i:number)=>({trip:'TEST-'+i,trailer1:'AAA1A23',status:'Em transferência',statusKey:'transfer',priority:'P2',docs:2,volumes:7,buckets:{d1:{docs:2}},driver:'PESSOA PRIVADA',tractor:'BBB2B34',reasons:['NOME PRIVADO'],reason:'NOTA PRIVADA',override:'P2',distanceScope:'destination',distanceKm:80,etaScope:'destination',eta:'2026-11-27T15:00:00Z',observedAt:'2026-11-27T12:00:00Z',latitude:-12,longitude:-38,location:'BR-324',gpsStale:false});
 function fixture(n=20){const rows=Array.from({length:n},(_,i)=>trip(i));return {
  d:{day:'2026-11-27',referenceAt:'2026-11-27T12:00:00Z',metrics:[{key:'open',label:'Documentos em aberto',value:n*2,unit:'documentos'},{key:'volumes',label:'Volumes',value:n*7,unit:'volumes'}],fleet:{items:rows.slice(0,8),tableItems:rows},charts:[{title:'Documentos por prazo',rows:[{label:'Amanhã',value:n*2}]}]},
- input:{docks:[] as any[],baselines:[] as any[],history:[] as any[],appointments:[] as any[],production:{completed:1,volumes:4,activeHours:1,unloadMinutes:60,yardMinutes:20}}
+ input:{docks:[] as any[],baselines:[] as any[],history:[] as any[],production:{completed:1,volumes:4,activeHours:1,unloadMinutes:60,yardMinutes:20}}
 };}
 describe('Projeção segura e completa da TV',()=>{
  it('conta descarga na TV só quando o início está registrado e a operação segue aberta',()=>{

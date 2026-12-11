@@ -1,0 +1,9 @@
+.scheduling-sections {
+  display: flex; flex-wrap: wrap; gap: .25rem .5rem;
+  padding-block: .35rem; border-bottom: 1px solid var(--border);
+}
+.scheduling-sections a {
+  display: inline-flex; align-items: center; padding: .55em .8em;
+  border-radius: var(--radius); color: var(--muted); text-decoration: none;
+}
+.scheduling-sections a[aria-current="page"] { color: var(--info); background: var(--info-soft); font-weight: 700; }

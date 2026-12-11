@@ -71,7 +71,7 @@ export function SchedulingAutomation() {
           ['Ocorrência',r=>stamp(r.occurred_at)],['Regra',r=>r.rule_name+' · v'+r.revision],
           ['Condição',r=>conditions[r.kind as Kind]],['Registro',r=><Link to={root+'documentos/'+r.document_id}>{r.detail}</Link>],
           ['Prioridade',r=>r.priority==='alta'?'Alta':'Normal'],['Notificado em',r=>stamp(r.delivered_at)],
-          ['Leitura',r=>r.read_at ? 'Lido' : <Button variant="ghost" busy={busy}
+          ['Leitura',r=>r.read ? 'Lido' : <Button variant="ghost" busy={busy}
             onClick={()=>void run(()=>save('/ssa/'+base+'/alerts/'+r.id+'/read',{},'PATCH'))}>Marcar como lido</Button>],
         ]}/>
         <div className="ssa-actions"><Button variant="ghost" disabled={!pages.length} onClick={()=>setPages(p=>p.slice(0,-1))}>Mais recentes</Button>

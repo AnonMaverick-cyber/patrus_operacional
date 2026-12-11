@@ -4,10 +4,10 @@ import {save} from '../api';
 import {Button} from '../ui';
 import {Result,useRead,useWrite} from './common';
 
-const panels:Record<string,string>={summary:'Resumo geral',tower:'Torre de controle',tracking:'Carretas em transferência',docks:'Docas e descargas',deadlines:'Vencimentos',appointments:'Agendamentos',priorities:'Fila de prioridades',productivity:'Produtividade de hoje'};
+const panels:Record<string,string>={summary:'Resumo geral',tower:'Torre de controle',tracking:'Carretas em transferência',docks:'Docas e descargas',deadlines:'Vencimentos',priorities:'Fila de prioridades',productivity:'Produtividade de hoje'};
 function Configuration({data}:{data:any}){
- const [order,setOrder]=useState<string[]>([...data.tvPanels,...Object.keys(panels).filter(k=>!data.tvPanels.includes(k))]);
- const [enabled,setEnabled]=useState<string[]>(data.tvPanels),{busy,run}=useWrite();
+ const [order,setOrder]=useState<string[]>([...data.tvPanels.filter((k:string)=>Object.hasOwn(panels,k)),...Object.keys(panels).filter(k=>!data.tvPanels.includes(k))]);
+ const [enabled,setEnabled]=useState<string[]>(data.tvPanels.filter((k:string)=>Object.hasOwn(panels,k))),{busy,run}=useWrite();
  const move=(i:number,delta:number)=>setOrder(old=>{const next=[...old];[next[i],next[i+delta]]=[next[i+delta],next[i]];return next;});
  return <form className="tv-settings" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);const tvPanels=order.filter(k=>enabled.includes(k));if(!tvPanels.length)return;const tvPanelSeconds=Object.fromEntries(order.filter(k=>form.get(k)).map(k=>[k,Number(form.get(k))]));void run(()=>save('/ssa/settings',{tvPanels,tvPanelSeconds,tvHideEmpty:form.has('hideEmpty'),tvIncludeDistributed:form.has('includeDistributed')},'PATCH'),'Configuração da TV salva.');}}>
    <p>Escolha a sequência e o tempo de cada painel. O campo vazio usa a duração geral da TV.</p>

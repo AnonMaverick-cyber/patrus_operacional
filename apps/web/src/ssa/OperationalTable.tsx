@@ -149,10 +149,10 @@ export function DocumentDrawer({query,title,close}:{query:URLSearchParams;title:
  const openTreatment=(row:Row,element:HTMLElement)=>{trigger.current=element;setEditing(row);};
  useEffect(()=>setSelected({}),[page]);
  const treatmentColumn:OperationalColumn={id:'treatment',label:'Tratativa',cell:r=>treatmentLabels[r.treatment]||'Sem tratativa'};
- const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'sender',label:'Remetente'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'cargo',label:'Tipo de carga'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'scheduled',label:'Agendamento confirmado',cell:r=>stamp(r.scheduled)},{id:'priority',label:'Prioridade'},treatmentColumn];
+ const cols:OperationalColumn[]=[{id:'number',label:'Documento',cell:details.link},{id:'type',label:'Tipo'},{id:'invoice',label:'Nota fiscal'},{id:'customer',label:'Destinatário'},{id:'sender',label:'Remetente'},{id:'city',label:'Cidade'},{id:'neighborhood',label:'Bairro'},{id:'cargo',label:'Tipo de carga'},{id:'volumes',label:'Volumes',numeric:true},{id:'originalDue',label:'Prazo original'},{id:'currentDue',label:'Prazo atualizado'},{id:'occurrence',label:'Ocorrência'},{id:'priority',label:'Prioridade'},treatmentColumn];
  const notice = documentNoticeKind(query);
  const noticeColumns:OperationalColumn[] = notice ? [
-   cols[0], {id:notice,label:notice==='scheduled'?'Agendamento confirmado':'Ocorrência',width:240,cell:r=><DocumentNotice kind={notice} row={r}/>},
+   cols[0], {id:notice,label:'Ocorrência',width:240,cell:r=><DocumentNotice kind={notice} row={r}/>},
    ...cols.filter(c=>c.id!=='number'&&c.id!==notice),
  ] : cols;
  const priorityColumns:OperationalColumn[]=[

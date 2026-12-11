@@ -98,7 +98,7 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
     'operacional/apisul', 'operacional/transferencias', 'operacional/nao-embarcados',
     'operacional/dashboard', 'operacional/torre',
     'operacional/armazem', 'operacional/documentos', 'operacional/prioridades',
-    'operacional/tratamentos', 'operacional/agendamentos', 'operacional/ocorrencias',
+    'operacional/tratamentos', 'operacional/agendamento', 'operacional/ocorrencias',
     'operacional/relatorios', 'operacional/historico', 'operacional/importacoes',
     'operacional/configuracoes',
   ];
@@ -115,7 +115,7 @@ test('Torre SSA se adapta aos tamanhos homologados e salva capturas', async ({ p
   for (const width of [320, 768, 1366]) {
     await page.setViewportSize({ width, height: 844 });
     for (const [route, selector] of [
-      ['produtividade', '.workspace-heatmap'], ['agendamentos', '.appointment-controls'],
+      ['produtividade', '.workspace-heatmap'], ['agendamento', '.scheduling-sections'],
       ['documentos', '.document-workspace'], ['importacoes', '.import-history'],
     ]) {
       await page.goto('/operacional/' + route);

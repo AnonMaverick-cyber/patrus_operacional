@@ -1,6 +1,8 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { createHash } from 'node:crypto';
+import { config } from '../config';
+import { workbookRuleEntries } from './scheduling-rules-workbook';
+import { createHash, createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { authorize, type Actor } from '../access';
 import { db, type Tx } from '../db';
@@ -21,17 +23,20 @@ const moduleName = 'scheduling-rules';
 
 export function listSchedulingRules(actor: Actor) {
   authorize(actor, 'operational');
-  return db.$queryRaw<(Change & {key:string; documents:number; programmed:number})[]>(Prisma.sql`
+  return db.$queryRaw<(Change & {key:string; documents:number; programmed:number; otherDocuments:number; inSsa:number})[]>(Prisma.sql`
     WITH observed AS (
       SELECT ssa_scheduling_user_key(data->>'BL') AS key, min(trim(data->>'BL')) AS name,
         count(*)::int AS documents,
-        count(*) FILTER (WHERE ssa_scheduling_programmed(data->>'AL'))::int AS programmed
+        count(*) FILTER (WHERE ssa_scheduling_programmed(data->>'AL'))::int AS programmed,
+        count(*) FILTER (WHERE nullif(trim(data->>'E'),'') IS NOT NULL
+          AND ssa_scheduling_user_key(data->>'AE') IN ('ssa','salvador - ssa'))::int AS in_ssa
       FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND ${eligible}
       GROUP BY 1
     ), rules AS (SELECT * FROM ssa_scheduling_rules WHERE branch_id=${actor.branchId}::uuid)
     SELECT coalesce(o.key, r.source_user_key) AS key, coalesce(r.source_user, o.name) AS "sourceUser",
       coalesce(r.classification, 'UNCLASSIFIED') AS classification, coalesce(r.needs_review,true) AS "needsReview",
-      coalesce(r.revision,0) AS revision, coalesce(o.documents,0) AS documents, coalesce(o.programmed,0) AS programmed
+      coalesce(r.revision,0) AS revision, coalesce(o.documents,0) AS documents, coalesce(o.programmed,0) AS programmed,
+      coalesce(o.documents-o.programmed,0) AS "otherDocuments", coalesce(o.in_ssa,0) AS "inSsa"
     FROM observed o FULL JOIN rules r ON o.key=r.source_user_key
     WHERE coalesce(o.key,r.source_user_key) IS NOT NULL ORDER BY key`);
 }
@@ -72,7 +77,7 @@ async function persist(tx: Tx, actor: Actor, rows: Candidate[], origin: 'manual'
   }))});
 }
 
-// The branch lock covers first decisions (no row yet) and overlapping manual/legacy edits.
+// The branch lock covers first decisions (no row yet) and overlapping manual/workbook edits.
 async function lockRules(tx: Tx, branch: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ssa-scheduling-rules'),hashtext(${branch}))`;
 }
@@ -107,28 +112,18 @@ export async function schedulingRuleHistory(actor: Actor, input: unknown) {
   return {items, before:rows.length > 25 ? items[24].after.revision : null};
 }
 
-function legacyEntries(text: string): Entry[] {
-  const lines = text.trim().split(/\r\n|\n|\r/).filter(line => line.trim());
-  if (/^usu[áa]rio alterou\texibir(?:\t|$)/i.test(lines[0]?.trim() ?? '')) lines.shift();
-  ensure(lines.length > 0, 'Cole as colunas Usuário alterou e Exibir.');
-  return lines.map((line,index) => {
-    const [user, flag] = line.split('\t');
-    const name = parse(sourceUser, user);
-    const value = flag?.trim().toUpperCase();
-    ensure(value === 'SIM' || value === 'NÃO' || value === 'NAO', `Exibir inválido na linha de dados ${index+1}.`);
-    return {sourceUser:name, classification:value === 'SIM' ? 'SIM' : 'NAO', needsReview:false};
-  });
-}
-
-export async function importSchedulingRules(actor: Actor, input: unknown) {
-  authorize(actor, 'settings', 'edit');
-  const {text, previewHash} = parse(z.strictObject({text:z.string().min(1),previewHash:z.string().regex(/^[a-f0-9]{64}$/).optional()}), input);
-  const entries = legacyEntries(text);
+export async function importWorkbookRules(actor:Actor,file:Express.Multer.File|undefined,input:unknown) {
+  authorize(actor,'settings','edit');
+  const {previewHash} = parse(z.strictObject({previewHash:z.string().regex(/^[0-9a-f]{64}$/).optional()}),input);
+  ensure(file?.buffer && /\.xlsx$/i.test(file.originalname) && file.buffer.length <= 32*1024*1024,
+    'Selecione um arquivo XLSX de até 32 MB.');
+  const entries = await workbookRuleEntries(file.buffer);
+  const workbookHash = createHash('sha256').update(file.buffer).digest('hex');
   return db.$transaction(async tx => {
     if (previewHash) await lockRules(tx, actor.branchId);
     const rows = await prepare(tx, actor.branchId, entries);
-    const hash = createHash('sha256').update(JSON.stringify([actor.branchId,rows])).digest('hex');
-    const changes = rows.filter(changed);
+    const hash = createHmac('sha256',config.secret).update(JSON.stringify([actor.id,actor.branchId,workbookHash,rows])).digest('hex');
+    const changes = rows.filter(row => changed(row) || !row.revision);
     if (previewHash) {
       if (previewHash !== hash) throw new ConflictException('As regras mudaram. Gere uma nova prévia.');
       await persist(tx, actor, changes, 'planilha');

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 for(const [route,button] of [
  ['/branches','Cadastrar filial'],['/users','Cadastrar usuário'],
  ['/operacional/apisul','Registrar posição'],
- ['/operacional/agendamentos','Novo agendamento'],['/operacional/produtividade','Configurar metas'],
+ ['/operacional/agendamento/clientes','Adicionar cliente'],['/operacional/produtividade','Configurar metas'],
  ['/operacional/torre','Colunas de datas'],
 ])test('pop-up preenchido: '+button,async({page})=>{
  const account=JSON.parse(fs.readFileSync(process.env.PATRUS_TEST_ROOT+'/account.json','utf8'));

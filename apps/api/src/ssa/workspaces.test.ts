@@ -13,7 +13,6 @@ const schema='ssa_workspace_test_'+randomUUID().replaceAll('-','');
 url.searchParams.set('schema',schema);process.env.DATABASE_URL=url.toString();
 const {db}=await import('../db');
 const {distribution,customers,importCustomers,updateCustomer,productivity,saveProductivityGoals}=await import('./workspaces');
-const {appointments}=await import('./care');
 let actor:any,other:any,dir:string;
 beforeAll(async()=>{
   execFileSync(process.execPath,[path.resolve('../../node_modules/prisma/build/index.js'),'migrate','deploy'],{env:process.env,cwd:process.cwd(),stdio:'pipe'});
@@ -105,23 +104,6 @@ it('não inventa metas, permite cadastro administrativo por filial e rejeita met
   expect((await productivity(actor.branchId,{day:'2026-11-24'})).goals).toEqual(goals);
   expect((await productivity(other.branchId,{day:'2026-11-24'})).goals).toEqual([]);
   await expect(saveProductivityGoals(actor,[...goals,...goals])).rejects.toThrow();
-});
-it('pagina todos os agendamentos no intervalo e avalia risco além dos primeiros cem',async()=>{
-  const [document]=await db.$queryRaw<any[]>`SELECT id FROM logistics_documents WHERE branch_id=${actor.branchId}::uuid AND composite_key='D1'`;
-  await db.$executeRaw`INSERT INTO ssa_manifest(branch_id,trip,document_id,expected) VALUES(${actor.branchId}::uuid,'PROD-24',${document.id}::uuid,4)`;
-  await db.$executeRaw`WITH inserted AS (
-    INSERT INTO ssa_appointments(branch_id,status,window_start,window_end,protocol,user_id)
-    SELECT ${actor.branchId}::uuid,'confirmed','2026-11-24T14:00:00Z'::timestamptz,'2026-11-24T15:00:00Z'::timestamptz,n::text,${actor.id}::uuid FROM generate_series(1,125) n RETURNING id)
-    INSERT INTO ssa_appointment_documents(appointment_id,document_id) SELECT id,${document.id}::uuid FROM inserted`;
-  const first=await appointments(actor,{day:'2026-11-24',documentId:document.id});
-  const second=await appointments(actor,{day:'2026-11-24',page:2});
-  expect(first).toMatchObject({total:125,pageSize:100});expect(first.rows).toHaveLength(100);expect(second.rows).toHaveLength(25);
-  expect(new Set([...first.rows,...second.rows].map(r=>r.id)).size).toBe(125);
-  const risky=await appointments(actor,{riskOnly:'true',day:'2026-11-24',page:2});
-  expect(risky.total).toBe(125);expect(risky.rows).toHaveLength(25);expect(risky.rows.every(r=>r.risk===true)).toBe(true);
-  expect((await appointments(other,{day:'2026-11-24'})).total).toBe(0);
-  expect((await appointments(actor,{day:'2026-11-23'})).total).toBe(0);
-  await expect(appointments(actor,{from:'2026-11-24T00:00:00Z',to:'2026-11-23T00:00:00Z'})).rejects.toThrow('Intervalo');
 });
 it.skipIf(!process.env.SSA_AGENDA_REFERENCE)('confere os seis campos da referência e reimporta sem duplicar estabelecimentos',async()=>{
   const file=process.env.SSA_AGENDA_REFERENCE!;

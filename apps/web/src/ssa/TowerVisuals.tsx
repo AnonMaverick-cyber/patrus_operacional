@@ -51,7 +51,7 @@ export const defaultTowerSettings:TowerSettings={
  hidden:['weight','nextStop','arrivedAt','dock','waitMinutes','progress'],
  order:defaultColumnOrder,pinned:['trip','status'],rightPinned:['totalGeneral'],
  widths:{trip:145,status:170,line:94,driver:145,volumes:73,location:155,overdue:76,none:95,totalGeneral:102,actions:110,docs:104,rps:70,cte:70,trailer1:85,trailer2:85,tractor:78,priority:78,distanceKm:80},
- indicators:['all','transfer','scheduling','near','yard','waiting','unloading','finished','checking','distribution','pendingFinalize','empty','released','finalized','critical'],
+ indicators:['all','transfer','near','yard','waiting','unloading','finished','checking','distribution','pendingFinalize','empty','released','finalized','critical'],
  metrics:['trips','criticalTrips','tractor','trailer1','trailer2','trailers','volumes','docs','cte','rps','totalGeneral','overdue','today','tomorrow'],
  defaultStatuses:[],hideZero:false,hideZeroMetrics:false,hideZeroValues:true,hideEmptyDates:false,
  showWeekends:true,showBeforeAfter:false,density:'compact',pageSize:40,sort:'status',query:'',
@@ -70,7 +70,6 @@ export const builtinTowerViews=[
 export const legacyTowerViews=[
  {id:'overview',name:'Visão geral',query:''},
  {id:'critical',name:'Viagens críticas',query:'critical=true'},
- {id:'appointments',name:'Agendamentos',query:'statuses=scheduling'},
  {id:'checking',name:'Conferência',query:'statuses=finished,checking'},
  {id:'yard',name:'Controle de pátio',query:'statuses=yard'},
 ].map(v=>({...v,settings:{...defaultTowerSettings,query:v.query}}));

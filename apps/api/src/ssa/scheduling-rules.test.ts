@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import * as XLSX from '@e965/xlsx';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Actor } from '../access';
@@ -81,32 +82,52 @@ it('serializa duas primeiras decisões para o mesmo usuário sem perda de histó
   expect(await history(actor,'concorrente')).toHaveLength(1);
 });
 
-it('confere e aplica o controle antigo de modo atômico, inclusive para login sem movimento',async()=>{
-  const text='Usuário alterou\tExibir\tDocs na base\r\nLegado A\tNÃO\t12\r\nLegado B\tSIM\t1';
-  const preview=await controller.legacy(req(actor),{text});
-  expect(preview.changes).toHaveLength(2);
-  expect(await history(actor,'Legado A')).toEqual([]);
-  await expect(controller.legacy(req(other),{text,previewHash:preview.previewHash})).rejects.toMatchObject({status:409});
-  await expect(controller.legacy(req(actor),{text:text.replace('NÃO','SIM'),previewHash:preview.previewHash})).rejects.toMatchObject({status:409});
-  await controller.legacy(req(actor),{text,previewHash:preview.previewHash});
-  expect(await controller.legacy(req(actor),{text})).toMatchObject({changes:[],unchanged:2});
-  expect(await history(actor,'Legado A')).toMatchObject([{after:{classification:'NAO',origin:'planilha'}}]);
-  const next=text.replace('NÃO','SIM').replace('Legado B','Legado C');
-  const stale=await controller.legacy(req(actor),{text:next});
-  await set(actor,'Legado A','NAO',1,true);
-  await expect(controller.legacy(req(actor),{text:next,previewHash:stale.previewHash})).rejects.toMatchObject({status:409});
-  expect(await history(actor,'Legado C')).toEqual([]);
-  for(const bad of ['A\tTalvez','A\tSIM\na\tNÃO','Usuário alterou\tExibir']){
-    await expect(controller.legacy(req(actor),{text:bad})).rejects.toMatchObject({status:400});
-  }
-});
+function workbook(rows:string[][], sheet='USUARIOS') {
+  const book=XLSX.utils.book_new();
+  const data=XLSX.utils.aoa_to_sheet([['Controle de usuários']]);
+  XLSX.utils.sheet_add_aoa(data,[['Usuário alterou','Exibir'],...rows],{origin:'B9'});
+  XLSX.utils.book_append_sheet(book,data,sheet);
+  return {originalname:'agendamento.xlsx',buffer:XLSX.write(book,{type:'buffer',bookType:'xlsx'})} as Express.Multer.File;
+}
 
+it('importa escolhas explícitas, preserva ausentes e rejeita confirmação desatualizada',async()=>{
+  const file=workbook([['Planilha A','NÃO'],['Planilha B','SIM'],['Planilha C','PENDENTE']]);
+  const {previewHash,changes}=await controller.workbook(req(actor),file,{});
+  expect(changes).toHaveLength(3);
+  expect(await history(actor,'Planilha A')).toEqual([]);
+  await expect(controller.workbook(req(other),file,{previewHash})).rejects.toMatchObject({status:409});
+  await expect(controller.workbook(req(actor),workbook([['X','SIM']]),{previewHash})).rejects.toMatchObject({status:409});
+  await controller.workbook(req(actor),file,{previewHash});
+  expect(await history(actor,'Planilha C')).toMatchObject([{after:{classification:'UNCLASSIFIED',needsReview:true,origin:'planilha'}}]);
+  expect(await controller.workbook(req(actor),file,{})).toMatchObject({changes:[],unchanged:3});
+  const next=workbook([['Planilha A','SIM'],['Planilha D','NÃO']]);
+  const stale=await controller.workbook(req(actor),next,{});
+  await set(actor,'Planilha A','NAO',1,true);
+  await expect(controller.workbook(req(actor),next,{previewHash:stale.previewHash})).rejects.toMatchObject({status:409});
+  expect(await history(actor,'Planilha D')).toEqual([]);
+  expect(await history(actor,'Planilha B')).toMatchObject([{after:{classification:'SIM'}}]);
+  for(const invalid of [workbook([['A','Talvez']]),workbook([['A','SIM'],['a','NÃO']]),workbook([]),workbook([['X','SIM']],'DADOS')])
+    await expect(controller.workbook(req(actor),invalid,{})).rejects.toMatchObject({status:400});
+});
 it('impõe permissões no servidor e recusa filial e autoria fornecidas pelo cliente',async()=>{
   const viewer={...actor,role:'VIEWER'};
   await expect(controller.list(req(viewer))).resolves.toBeInstanceOf(Array);
   await expect(set(viewer,'Teste Um','SIM')).rejects.toMatchObject({status:403});
-  await expect(controller.legacy(req(viewer),{text:'abc\tSIM'})).rejects.toMatchObject({status:403});
+  await expect(controller.workbook(req(viewer),undefined,{})).rejects.toMatchObject({status:403});
   expect(()=>controller.list({actor:{...actor,branch:{code:'FEC'}}})).toThrow('Salvador');
   await expect(controller.edit(req(actor),{sourceUser:'Teste Um',classification:'SIM',needsReview:false,
     revision:0,branchId:other.branchId,actorName:'Falso'})).rejects.toMatchObject({status:400});
+});
+
+
+it('calcula demais documentos e filial atual SSA na base elegível',async()=>{
+  for (const [number,unit,occurrence] of [['1',' SSA ','Entrega programada'],['2','Salvador - SSA','Normal'],
+      ['3','Feira - FEC','Normal'],['4','Outra SSA','Entrega programada'],['','SSA','Normal']]) {
+    await doc(actor,randomUUID(),{BL:'Contagens',E:number,AE:unit,AL:occurrence});
+  }
+  await doc(other,'outro-ssa',{BL:'Contagens',E:'9',AE:'SSA'});
+  expect(await controller.list(req(actor))).toContainEqual(expect.objectContaining({
+    key:'contagens',documents:5,programmed:2,otherDocuments:3,inSsa:2,
+  }));
+  expect(await controller.list(req(actor))).toContainEqual(expect.objectContaining({key:'planilha c',otherDocuments:0,inSsa:0}));
 });

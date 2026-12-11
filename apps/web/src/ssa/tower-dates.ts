@@ -36,7 +36,7 @@ export function rangeForPreset(preset:string,day=operationalDay()):[string,strin
 }
 
 export type DateColumn={id:string;label:string;days:string[];tone?:'today'|'tomorrow'|'past'};
-const measures:Record<string,string>={docs:'docs',volumes:'volumes',cte:'cte',rps:'rps',scheduled:'appointments',critical:'criticalDocs'};
+const measures:Record<string,string>={docs:'docs',volumes:'volumes',cte:'cte',rps:'rps',critical:'criticalDocs'};
 
 export function dateColumns(data:Row,period:string,settings:TowerSettings,specific:string[],unit:string){
  const days:string[]=period==='specific'?specific:period==='all'

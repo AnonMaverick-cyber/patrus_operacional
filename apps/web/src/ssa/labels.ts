@@ -4,7 +4,6 @@ const statuses: Record<string,string> = {
   awaiting_resolution:'Aguardando resolução',action_taken:'Providência realizada',resolved:'Resolvido',
   waiting:'Aguardando descarga',unloading:'Em descarregamento',check:'Em conferência',released:'Liberada',
   arrived:'Chegada registrada',completed:'Concluída',confirmed:'Confirmado',pending:'Pendente',
-  needed:'Necessita agendamento',requested:'Solicitação enviada',reschedule:'Reagendamento necessário',
   cancelled:'Cancelado',delivered:'Entregue',identified:'Identificado',
   LOGIN:'Entrada no portal',LOGOUT:'Saída do portal',CREATE:'Cadastro',UPDATE:'Atualização',
   DELETE:'Exclusão',PUBLISH:'Publicação',IMPORT:'Importação',APPROVE:'Aprovação',

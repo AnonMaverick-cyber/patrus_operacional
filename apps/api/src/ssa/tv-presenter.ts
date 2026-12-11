@@ -7,7 +7,7 @@ const numeric=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)?v:0;
 
 // Explicit projection: this endpoint is also used by the restricted MONITOR role.
 // Never forward document payloads, people, coordinates or free-form supervisor notes.
-export function presentTelevision(d:any,settings:Settings,input:{docks:any[];baselines:any[];history:any[];appointments:any[];production:any}){
+export function presentTelevision(d:any,settings:Settings,input:{docks:any[];baselines:any[];history:any[];production:any}){
  const selected=(keys:string[])=>keys.flatMap(key=>{
    const m=d.metrics.find((m:any)=>m.key===key);
    return m?[{key:m.key,label:m.label,value:numeric(m.value),unit:m.unit}]:[];
@@ -19,11 +19,11 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
    location:r.location||null,distanceKm:r.distanceScope==='destination'?r.distanceKm??null:r.lastReportedArrival?.distanceKm??null,
    eta:r.etaScope==='destination'?r.eta||null:r.lastReportedArrival?.eta||null,historicalArrival:!!r.lastReportedArrival,observedAt:r.observedAt||null,gpsStale:!!r.gpsStale,
    trackingLabel:r.lastReportedArrival?'Última captura conhecida':r.reconciliation==='manual'?'Posição manual':r.reconciliation==='conflict'?'Conflito de rastreamento':r.gpsStale?'GPS sem atualização':'GPS atualizado',
-   reasons:[...(r.override?['Prioridade ajustada pela supervisão']:[]),...(r.risk===true?['Risco de perder prazo ou agendamento']:[]),
+   reasons:[...(r.override?['Prioridade ajustada pela supervisão']:[]),...(r.risk===true?['Risco de perder prazo']:[]),
      ...(r.buckets?.overdue?.docs?[`${r.buckets.overdue.docs} documentos vencidos`]:[]),
      ...(r.buckets?.d0?.docs?[`${r.buckets.d0.docs} documentos vencem hoje`]:[]),
      ...(r.buckets?.d1?.docs?[`${r.buckets.d1.docs} documentos vencem amanhã`]:[]),
-     ...(r.critical?['Ocorrência crítica']:[]),...(r.scheduled&&+new Date(r.scheduled)-Date.now()<86400000?['Janela de agendamento próxima']:[]),
+     ...(r.critical?['Ocorrência crítica']:[]),
      ...(r.waitMinutes>settings.waitMinutes?['Espera no pátio acima do limite']:[])]
  }));
  const stages:{key:string;label:string;value:number;color:string}[]=[];
@@ -59,7 +59,6 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
    {id:'tracking',title:'Carretas em transferência',scope:'Previsão e distância até SSA · GPS não confirma chegada física.',rows:arrivals.map((r:any)=>({label:r.trip,value:r.location||'Sem posição conciliada'}))},
    {id:'docks',title:'Docas e descargas',scope:'Progresso comprovado por conferência ou conciliação de documentos.',rows:unloads.map((u:any)=>({label:u.trip,value:u.progress==null?'Sem volumes iniciais válidos':Math.round(u.progress)+'%'}))},
    {id:'deadlines',title:'Vencimentos',scope:'Documentos em aberto · prazo atualizado · horário de Salvador.',rows:selected(['overdue','today','tomorrow','noDeadline'])},
-   {id:'appointments',title:'Agendamentos',scope:'Janelas confirmadas a partir de hoje · sem dados pessoais ou fiscais.',rows:input.appointments.map(r=>({label:r.label,value:r.value,unit:'agendamentos'}))},
    {id:'priorities',title:'Fila de prioridades',scope:'Criticidade homologada · a justificativa acompanha cada viagem.',rows:priorities.map((r:any)=>({label:r.priority+' · '+r.trip,value:r.docs+' documentos · '+r.volumes+' volumes'}))},
    {id:'productivity',title:'Produtividade de hoje',scope:'Dia operacional de Salvador · tempos calculados nas descargas finalizadas no portal.',rows:[
      {label:'Carretas finalizadas no Benner',value:production.finalizedTrips??'Sem base do dia',unit:'viagens distintas · primeira referência com finalização'},
@@ -79,5 +78,5 @@ export function presentTelevision(d:any,settings:Settings,input:{docks:any[];bas
     {key:'trip_unloading',label:'Descargas iniciadas no portal',value:portalUnloads,unit:'viagens'},
     ...selected(['trip_transfer','open','overdue','today','tomorrow'])],
    sections:visible.length?visible:[sections[0]],fleet,arrivals,priorities,unloads,
-   charts:{stages,deadlines,history,appointments:input.appointments.map(r=>({key:r.label,label:r.label,value:r.value,color:'#FF8500'}))}};
+   charts:{stages,deadlines,history}};
 }

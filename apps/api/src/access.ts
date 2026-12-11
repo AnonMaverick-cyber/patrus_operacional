@@ -20,7 +20,6 @@ export const actions = [
   'users',
   'arrive',
   'unload',
-  'schedule',
   'treat',
 ] as const;
 export const modules = [
@@ -54,15 +53,15 @@ export type Actor = {
   homeBranchId?: string;
 };
 export function can(user: Actor, module: string, action = 'view') {
-  if (user.role === 'MONITOR') return false;
+  if (action === 'schedule' || user.role === 'MONITOR') return false;
   if (user.role === 'SUPERADMIN') return true;
   if (['users', 'settings', 'branches', 'audit'].includes(module) && user.role !== 'ADMIN') return false;
-  if(module==='operational'&&['arrive','unload','schedule','treat'].includes(action)){
+  if(module==='operational'&&['arrive','unload','treat'].includes(action)){
     if(!can(user,module,'create'))return false;
     const custom=user.permissions?.[module+':'+action];
     if(typeof custom==='boolean')return custom;
     if(['ADMIN','SUPERVISOR'].includes(user.role))return true;
-    const operationalRoles:Record<string,string[]>={arrive:['OPERATOR','CHECKER'],unload:['CHECKER'],schedule:['OPERATOR','SCHEDULER'],treat:['OPERATOR','DISTRIBUTION','SCHEDULER']};
+    const operationalRoles:Record<string,string[]>={arrive:['OPERATOR','CHECKER'],unload:['CHECKER'],treat:['OPERATOR','DISTRIBUTION','SCHEDULER']};
     return operationalRoles[action].includes(user.role);
   }
   if (user.permissions?.['pallets:view'] === false && module === 'apisul') return false;

@@ -291,7 +291,6 @@ details[open] > summary ~ :first-child { animation: ui-enter var(--time-popup) v
   .advanced-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .advanced-actions .button { max-width: 100%; white-space: normal; text-align: start; }
   .quick-panel .quick-actions { grid-template-columns: repeat(auto-fit,minmax(min(100%,100px),1fr)); }
-  .appointment-indicators > summary { padding: 12px 4px; min-height: 44px; font-weight: 600; }
   .mobile-record-list { padding: 0 12px 12px; display: grid; gap: 10px; }
   .mobile-record-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
   .mobile-record-tools:empty { display: none; }

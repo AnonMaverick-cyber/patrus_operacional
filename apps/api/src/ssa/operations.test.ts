@@ -11,7 +11,7 @@ process.env.DATABASE_URL=url.toString();
 const {db,transaction}=await import('../db');
 const {publishPositions,trackingView}=await import('../tracking');
 const {changeDock,unloading,yard}=await import('./yard');
-const {appointmentHistory,appointments,saveAppointment,treatments,treat,overridePriority}=await import('./care');
+const {treatments,treat,overridePriority}=await import('./care');
 const {positions,tracking,matchTracking,manualMatch}=await import('./tracking-service');
 const {SsaOperationsController}=await import('./operations-controller');
 let actor:any,ids:string[]=[];
@@ -83,42 +83,12 @@ describe('Pátio e conferência em PostgreSQL',()=>{
    }finally{for(const {res} of clients)res.emit('close');query.mockRestore();}
  });
 });
-describe('Agendamentos, responsabilidade e prioridade',()=>{
- it('valida janela, agrupa documentos e audita reagendamento e cancelamento',async()=>{
+describe('Responsabilidade e prioridade',()=>{
+ it('registra tratamento e prioridade de viagem',async()=>{
    const documents=ids.slice(0,2);
-   await expect(saveAppointment(actor,{documents,status:'confirmed'})).rejects.toThrow('janela');
-   const {id}=await saveAppointment(actor,{documents,status:'pending'});
-   await saveAppointment(actor,{status:'confirmed',windowStart:'2026-11-24T08:00:00-03:00',windowEnd:'2026-11-24T09:00:00-03:00'},id);
-   const {rows}=await appointments(actor) as any;
-   expect(rows).toHaveLength(1);expect(rows[0].documents).toHaveLength(2);
-   expect(rows[0].confirmed_at).toBeTruthy();
-   const later={windowEnd:'2026-11-24T10:00:00-03:00'};
-   await expect(saveAppointment(actor,later,id)).rejects.toThrow('motivo');
-   await saveAppointment(actor,{...later,rescheduleReason:'Cliente estendeu a janela'},id);
-   expect((await appointmentHistory(actor,id)).rows).toEqual(expect.arrayContaining([
-     expect.objectContaining({previous_end:'2026-11-24T12:00:00.000Z',window_end:'2026-11-24T13:00:00.000Z',reason:'Cliente estendeu a janela'}),
-   ]));
-   await saveAppointment(actor,{status:'reschedule'},id);await saveAppointment(actor,{status:'cancelled'},id);
-   expect((await appointments(actor) as any).rows[0].status).toBe('cancelled');
    await treat(actor,{documents,status:'analysis',note:'Priorizar no turno atual'});
    expect((await treatments(actor,ids[0]) as any).rows[0].status).toBe('analysis');
    await overridePriority(actor,{trip,priority:'P1',note:'Agendamento próximo'});
- });
- it('mostra no mês registros de todos os dias além do limite de paginação', async () => {
-   await db.$executeRaw`WITH seeded AS (
-     INSERT INTO ssa_appointments(branch_id,status,window_start,window_end,user_id)
-     SELECT ${actor.branchId}::uuid,'pending',t,t+interval '1 hour',${actor.id}::uuid
-     FROM generate_series('2026-12-01 08:00:00-03'::timestamptz,'2026-12-01 09:40:00-03'::timestamptz,interval '1 minute') t
-     RETURNING id
-   ) INSERT INTO ssa_appointment_documents(appointment_id,document_id)
-     SELECT id,${ids[0]}::uuid FROM seeded`;
-   await saveAppointment(actor,{documents:[ids[0]],status:'pending',
-     windowStart:'2026-12-02T08:00:00-03:00',windowEnd:'2026-12-02T09:00:00-03:00'});
-   const from='2026-12-01T00:00:00-03:00', to='2026-12-03T00:00:00-03:00';
-   expect(await appointments(actor,{calendar:'true',from,to})).toMatchObject({
-     total:102, rows:[], days:[{day:'2026-12-01',total:101},{day:'2026-12-02',total:1}],
-   });
-   expect(await appointments(actor,{day:'2026-12-01',page:2})).toMatchObject({total:101,rows:[expect.anything()]});
  });
 });
 describe('Conciliação Apisul',()=>{
@@ -196,8 +166,8 @@ it('reserva doca antecipadamente, impede concorrência e consome somente a reser
 });
 it('TV contém viagens reais e progresso sem expor motorista, cliente ou tratamento',async()=>{
  const {television}=await import('./dashboard');const view=await television(actor.branchId),serialized=JSON.stringify(view);
- expect(view.sections).toHaveLength(8);expect(view.sections.some(s=>s.title.includes('prioridades'))).toBe(true);expect(serialized).not.toContain('Conferente não exibido na TV');expect(serialized).not.toContain('Motorista');
- expect(view.sections.map(s=>s.id)).toEqual(['summary','tower','tracking','docks','deadlines','appointments','priorities','productivity']);
+ expect(view.sections.some(s=>s.title.includes('prioridades'))).toBe(true);expect(serialized).not.toContain('Conferente não exibido na TV');expect(serialized).not.toContain('Motorista');
+ expect(view.sections.map(s=>s.id)).toEqual(['summary','tower','tracking','docks','deadlines','priorities','productivity']);
  expect(view.sections.every(s=>typeof s.scope==='string')).toBe(true);
  expect(view.sections.find(s=>s.id==='tower')!.rows.some(r=>r.label===trip)).toBe(true);
  expect(view.sections.find(s=>s.id==='productivity')!.rows.find(r=>r.label==='Carretas finalizadas no Benner')!.value).toBe('Sem base do dia');

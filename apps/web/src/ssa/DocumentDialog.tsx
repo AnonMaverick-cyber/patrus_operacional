@@ -3,7 +3,7 @@ import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { number } from '../api';
 import { Button, Modal } from '../ui';
-import { Bucket, Pager, dayLabel, docLink, stamp, type Row } from './common';
+import { Bucket, Pager, dayLabel, docLink, type Row } from './common';
 import { DocumentNotice, documentNoticeKind } from './DocumentNotice';
 import { treatmentLabels } from './TreatmentForm';
 import './document-dialog.css';
@@ -50,8 +50,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
   onTreat?: (doc: Row, trigger: HTMLElement) => void;
 }) {
   if (!rows.length) return <div className="document-dialog-empty"><FileText size={26} aria-hidden="true"/>
-    <p>{notice === 'scheduled' ? 'Nenhum documento em aberto com agendamento confirmado nesta consulta.'
-      : notice === 'occurrence' ? 'Nenhum documento em aberto com ocorrência nesta consulta.'
+    <p>{notice === 'occurrence' ? 'Nenhum documento em aberto com ocorrência nesta consulta.'
       : 'Nenhum documento em aberto para esta seleção.'}</p>
   </div>;
 
@@ -63,7 +62,6 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
       ['Nota fiscal', doc.invoice], ['Viagem', doc.trip], ['Situação', doc.status], ['Bairro', doc.neighborhood],
       ['Prazo original', doc.originalDue && dayLabel(doc.originalDue)],
       ['Prazo atualizado', doc.currentDue && dayLabel(doc.currentDue)],
-      ['Agendamento confirmado', notice !== 'scheduled' && doc.scheduled && stamp(doc.scheduled)],
       ['Última ocorrência informada', notice !== 'occurrence' && doc.occurrence],
       ['Responsável', doc.latestTreatment?.assignee], ['Próxima ação', doc.latestTreatment?.nextAction],
     ].filter(([, value]) => value != null && value !== '' && value !== false);

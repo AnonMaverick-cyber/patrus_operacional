@@ -3,14 +3,13 @@ import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { usePortal } from '../App';
 import { can } from '../api';
 import { root } from './common';
-import './appointment-calendar.css';
+import './scheduling-center.css';
 
 const Automation = lazy(() => import('./SchedulingAutomation').then(m => ({ default: m.SchedulingAutomation })));
 const Quality = lazy(() => import('./SchedulingQuality').then(m => ({ default: m.SchedulingQuality })));
 const Bulk = lazy(() => import('./SchedulingBulk').then(m => ({ default: m.SchedulingBulk })));
 const Status = lazy(() => import('./SchedulingStatus').then(m => ({ default: m.SchedulingStatus })));
 const Reports = lazy(() => import('./SchedulingReports').then(m => ({ default: m.SchedulingReports })));
-const Calendar = lazy(() => import('./AppointmentCalendar').then(m => ({ default: m.AppointmentCalendar })));
 const Queue = lazy(() => import('./SchedulingQueue').then(m => ({ default: m.SchedulingQueue })));
 const Clients = lazy(() => import('./SchedulingClients').then(m => ({ default: m.SchedulingClients })));
 const Imports = lazy(() => import('./SchedulingImports').then(m => ({ default: m.SchedulingImports })));
@@ -22,7 +21,6 @@ export function SchedulingCenter() {
   const sections = [
     { path: 'visao-geral', label: 'Visão geral', screen: <Reports /> },
     { path: 'documentos', label: 'Documentos e tratativas', screen: <Queue /> },
-    { path: 'calendario', label: 'Calendário', screen: <Calendar /> },
     { path: 'clientes', label: 'Clientes agendados', screen: <Clients /> },
     { path: 'usuarios', label: 'Usuários da origem', screen: <Rules /> },
     { path: 'qualidade', label: 'Qualidade dos dados', screen: <Quality /> },
@@ -40,12 +38,12 @@ export function SchedulingCenter() {
   ];
   return <>
     <nav aria-label="Central de agendamentos" className="scheduling-sections">
-      {sections.map(section => <NavLink key={section.path} end to={root + 'agendamento' + (section.path && '/' + section.path)}>
+      {sections.map(section => <NavLink key={section.path} end to={root+'agendamento/'+section.path+(section.path==='documentos'?'?preset=dinamica':'')}>
         {section.label}
       </NavLink>)}
     </nav>
     <Routes>
-      <Route index element={<Navigate replace to="documentos"/>}/>
+      <Route index element={<Navigate replace to="documentos?preset=dinamica"/>}/>
       {sections.map(section => <Route key={section.path} path={section.path} element={section.screen} />)}
       <Route path="*" element={<p role="alert">Área de agendamento indisponível para este acesso.</p>} />
     </Routes>

@@ -11,7 +11,7 @@ import {positivePage,selectedValue} from './route-values';
 import {statusLabel} from './labels';
 import { OperationalTable, type OperationalColumn } from './OperationalTable';
 
-const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Agendamentos','Descarga','Ocorrências','Tratamentos','Histórico'];
+const tabs=['Visão geral','Documentos','Volumes','Rastreamento','Prazos','Descarga','Ocorrências','Tratamentos','Histórico'];
 const tabIcons=[LayoutDashboard,FileText,Package,MapPin,Clock3,CalendarDays,Warehouse,TriangleAlert,ListChecks,History];
 const deadlineCriteria=[
  {bucket:'overdue',label:'Vencidos',reason:'vencidos',icon:TriangleAlert},
@@ -147,7 +147,6 @@ export function TripPage(){
    <Pager total={d.documents.total} page={page} size={d.documents.pageSize} set={n=>change('page',String(n))}/>
  </>}
  {tab==='Rastreamento'&&<><p>Previsões e posições conservam a referência da captura. Uma posição GPS não confirma uma chegada física.</p><Grid rows={d.tracking} cols={[[ 'Captura',x=>stamp(x.capturedAt)],['Última posição',x=>stamp(x.observedAt)],['Localização',x=>display(x.data?.location)],['Distância',x=>display(x.data?.distanceKm)],['Referência da distância',x=>display(x.data?.extra?.distanceScope)],['Previsão',x=>stamp(x.data?.extra?.eta)],['Referência da previsão',x=>display(x.data?.extra?.etaScope)]]}/><Link to={root+'apisul?q='+encodeURIComponent(trip)}>Conferir correspondência de rastreamento</Link></>}
- {tab==='Agendamentos'&&<><Grid empty="Nenhum agendamento vinculado a esta viagem." rows={d.appointments} cols={[[ 'Situação',x=>statusLabel(x.status)],['Início',x=>stamp(x.window_start)],['Fim',x=>stamp(x.window_end)],['Protocolo','protocol']]}/><Link to={root+'agendamento/calendario'}>Abrir central de agendamentos</Link></>}
  {tab==='Descarga'&&(session?<><dl className="ssa-facts">{[['Etapa',session.status],['Chegada confirmada',stamp(session.arrived_at)],['Início',stamp(session.started_at)],['Conclusão',stamp(session.finished_at)],['Liberação',stamp(session.released_at)],['Previstos',session.expected],['Registrados',session.confirmed]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{display(v)}</dd></div>)}</dl></>:<p>Não há chegada física confirmada nesta viagem.</p>)}
  {tab==='Descarga'&&d.unloadingHistory?.length>0&&<><h2>Conciliação Benner</h2><Grid rows={d.unloadingHistory} cols={[
   ['Referência',x=>stamp(x.reference_at)],['Iniciais','initial'],['Conciliados','conciliated'],['Restantes',x=>number(Math.max(0,x.initial-x.conciliated))],

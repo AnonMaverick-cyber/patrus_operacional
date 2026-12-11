@@ -7,7 +7,7 @@ import {Button,Field,useFeedback} from '../ui';
 import {Grid,Head,Pager,Result,stamp,dayLabel,useRead,useWrite,type Col} from './common';
 import {historicalBucket,statusLabel} from './labels';
 import {validDay} from './route-values';
-const kinds:Record<string,string>={documents:'Documentos e prazos',yard:'Viagens e descargas',appointments:'Agendamentos',treatments:'Tratamentos'};
+const kinds:Record<string,string>={documents:'Documentos e prazos',yard:'Viagens e descargas',treatments:'Tratamentos'};
 export function HistoryPage(){
  const {toast}=useFeedback();
  const {user}=usePortal(),[day,setDay]=useState(today()),[kind,setKind]=useState('documents'),[filter,setFilter]=useState(''),[page,setPage]=useState(1);
@@ -16,7 +16,6 @@ export function HistoryPage(){
  const observed=useRead('history/observations?'+new URLSearchParams({...period,page:String(historyPage)}),Boolean(period.from));
  const columns:Record<string,Col[]>={documents:[['Documento','number'],['Tipo','type'],['Status da base','status'],['Status local',r=>statusLabel(r.localStatus)],['Prazo',r=>dayLabel(r.due)],['Categoria',r=>historicalBucket(r.bucket)],['Volumes','volumes'],['Prioridade','priority'],['Filial atual','branch'],['Viagem','trip'],['Presença física','physical'],['Ocorrência','occurrence']],
   yard:[['Viagem','trip'],['Etapa',r=>statusLabel(r.status)],['Previstos','expected'],['Confirmados','confirmed'],['Chegada',r=>stamp(r.arrivedAt)],['Início',r=>stamp(r.startedAt)],['Conclusão',r=>stamp(r.finishedAt)]],
-  appointments:[['Situação',r=>statusLabel(r.status)],['Janela inicial',r=>stamp(r.windowStart)],['Janela final',r=>stamp(r.windowEnd)],['Documentos',r=>r.documents?.length||0]],
   treatments:[['Situação',r=>statusLabel(r.status)],['Providência','note'],['Próxima ação','nextAction'],['Prazo',r=>stamp(r.dueAt)],['Registrado',r=>stamp(r.createdAt)]]};
  return <><Head title="Histórico operacional" sub="Consulta de evidências preservadas, sem substituir o passado pelos dados atuais.">
  {can(user,'operational','export')&&<a className="btn secondary" href={'/api/ssa/reports/snapshot?format=xlsx&day='+day}>Exportar documentos do retrato</a>}

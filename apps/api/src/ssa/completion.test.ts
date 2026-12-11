@@ -11,8 +11,7 @@ if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname))throw Error('Teste 
 const schema='ssa_completion_'+randomUUID().replaceAll('-','');url.searchParams.set('schema',schema);process.env.DATABASE_URL=url.toString();
 const storage=await mkdtemp(path.join(tmpdir(),'patrus-evidence-test-'));process.env.STORAGE_PATH=storage;
 const {db,transaction}=await import('../db');
-const {extractAppointmentHints,appointmentSuggestions}=await import('./appointment-suggestions');
-const {assignees,treat,saveAppointment}=await import('./care');
+const {assignees,treat}=await import('./care');
 const {captureSnapshot,snapshotRecords}=await import('./history');
 const {dispatchAlert,saveAlertPolicy,operationalAlerts,withinAlertHours}=await import('./alerts');
 const {bahiaDay}=await import('./deadlines');
@@ -46,16 +45,6 @@ it('calcula ritmo real descontando pausas e não gera progresso ou ETA sem evid�
  expect(unloadingEstimate(s,now)).toMatchObject({volumesPerHour:40,activeSeconds:3600,estimatedFinish:new Date('2026-11-25T13:30:00Z'),yardMinutes:60});
  expect(unloadingEstimate({...s,status:'paused',paused_at:new Date('2026-11-25T11:30:00Z')},now).estimatedFinish).toBeNull();
  expect(unloadingEstimate({...s,confirmed:0},now).estimatedFinish).toBeNull();
-});
-it('sugere datas explícitas sem presumir ano, validar texto ambíguo ou confirmar agendamentos',async()=>{
- expect(extractAppointmentHints({BI:'Agendar 25/11 às 10h30'})[0]).toMatchObject({date:null,time:'10:30',requiresReview:true});
- expect(extractAppointmentHints({BI:'Agendado 31/02/2026 08:00'})[0].date).toBeNull();
- expect(extractAppointmentHints({BJ:'Entrega programada 25/11/2026 09:00'})[0].date).toBe('2026-11-25');
- expect((await appointmentSuggestions(actor.branchId)).items[0].id).toBe(doc);
- expect((await appointmentSuggestions(outsider.branchId)).total).toBe(0);
- expect(await db.$queryRaw<any[]>`SELECT id FROM ssa_appointments`).toHaveLength(0);
- await saveAppointment(actor,{documents:[doc],status:'needed'});
- expect((await appointmentSuggestions(actor.branchId)).total).toBe(0);
 });
 it('preserva retrato detalhado sem reconstruir o passado ou sobrescrever a primeira captura',async()=>{
  const day=bahiaDay();

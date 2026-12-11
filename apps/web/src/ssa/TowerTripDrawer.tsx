@@ -1,6 +1,5 @@
 import {useDocumentDetails} from './DocumentDetails';
 import {DocumentCards, DocumentDialog} from './DocumentDialog';
-import {appointmentStatus} from './appointment-status';
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {api} from '../api';
@@ -47,8 +46,6 @@ export function TowerTripDrawer({trip,query,close}:{trip:string;query:string;clo
     <p>{row.statusKey==='pendingFinalize'?'Finalização pendente na fonte.':row.statusKey==='finalized'?'Finalização confirmada pela fonte.':'Sem registro de finalização.'}</p>
     {!!row.reasons?.length&&<ul>{row.reasons.map((reason:string,index:number)=><li key={index}>{reason}</li>)}</ul>}
     {row.inconsistent&&<p className="notice">Identificadores divergentes na base. Confira a conciliação.</p>}
-    <h3>Agendamentos</h3>
-    <Grid rows={data.appointments} cols={[[ 'Situação',a=>appointmentStatus[a.status]||a.status],['Documentos desta viagem',a=>a.documents?.join(', ')],['Início',d=>stamp(d.window_start)],['Fim',d=>stamp(d.window_end)],['Protocolo','protocol']]}/>
     <h3>Descarga e conferência</h3>
     {data.session?<p>{row.status} · {data.session.confirmed} de {data.session.expected} volumes confirmados · chegada {stamp(data.session.arrived_at)}</p>:<p>Sem confirmação física registrada.</p>}
     <h3>Histórico operacional</h3>

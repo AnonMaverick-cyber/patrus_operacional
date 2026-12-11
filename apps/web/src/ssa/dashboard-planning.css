@@ -239,13 +239,6 @@
 .ops-tracked-fields dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: .875rem; }
 .ops-tracking-pages { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
 .ops-tracking-pages .button { min-height: 36px; font-size: 12px; }
-.ops-appointment-primary { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
-.ops-appointment-primary > svg { box-sizing: content-box; background: var(--accent-soft); color: var(--accent-text); padding: 12px; border-radius: 10px; }
-.ops-appointment-primary > span { display: grid; gap: 2px; }
-.ops-appointment-primary strong { font-size: 32px; line-height: 1.1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.ops-appointment-primary span > span { color: var(--muted); font-size: 12px; }
-.ops-appointment-secondary { display: grid; gap: 8px; padding: 6px 16px; font-size: 12px; color: var(--muted); }
-.ops-appointment-secondary a:hover { color: var(--accent-text); }
 .ops-segment { display: inline-flex; border: 1px solid var(--border); background: var(--soft); border-radius: 7px; padding: 3px; gap: 3px; margin: 0 16px 8px; }
 .ops-segment button { border: 0; padding: 5px 10px; min-height: 30px; font: inherit; font-size: 11px; background: transparent; color: var(--muted); border-radius: 5px; cursor: pointer; }
 .ops-segment button[aria-pressed=true] { background: var(--surface); color: var(--accent-text); box-shadow: var(--shadow); }
@@ -389,7 +382,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .ops-dashboard .ops-revealed { animation: ops-section-entry .32s ease-out; }
   @keyframes ops-section-entry { from { opacity: .65; transform: translateY(7px); } }
-  .ops-metric-copy strong, .ops-appointment-primary strong { animation: ops-number-in .4s ease-out; }
+  .ops-metric-copy strong { animation: ops-number-in .4s ease-out; }
   .ops-bar-track > i { transform-origin: left; animation: ops-bar-in .65s cubic-bezier(.2,.7,.2,1) both; transition: width .6s cubic-bezier(.2,.7,.2,1); }
   .ops-revealed .ops-deadline-track > i { animation: ops-column-in .65s cubic-bezier(.2,.7,.2,1) var(--bar-delay,0ms) both; transition: height .6s ease-out; }
   .ops-stage-bar > span { animation: ops-bar-in .65s ease-out both; transform-origin: left; transition: flex-grow .5s; }
@@ -757,15 +750,14 @@
 .ops-dashboard .ops-secondary-totals a { font-weight: 600; }
 .ops-dashboard .ops-tracking { --panel-ink: var(--info); }
 .ops-dashboard .ops-priorities, .ops-dashboard .ops-deadlines { --panel-ink: var(--accent-text); }
-.ops-dashboard .ops-appointments { --panel-ink: var(--warning); }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines) .ops-panel-title {
   background: linear-gradient(100deg, var(--surface),var(--surface) 78%);
   border-radius: inherit;
 }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title h2 {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines) .ops-panel-title h2 {
   font-size: clamp(1rem,.94rem + .35vw,1.25rem); font-weight: 750;
 }
-.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines,.ops-appointments) .ops-panel-title h2 > svg {
+.ops-dashboard :is(.ops-tracking,.ops-priorities,.ops-deadlines) .ops-panel-title h2 > svg {
   display: block; color: var(--panel-ink);
 }
 .ops-dashboard .ops-tracked-trip summary > svg:first-child,
@@ -773,15 +765,13 @@
 .ops-dashboard .ops-tracked-route strong, .ops-dashboard .ops-tracked-timing strong,
 .ops-dashboard .ops-priority-list strong { font-size: clamp(.9rem,.85rem + .2vw,1.05rem); }
 .ops-dashboard .ops-tracked-route > span:not(.ops-plates),
-.ops-dashboard .ops-tracked-timing > :is(small, span),
-.ops-dashboard .ops-appointment-primary span > span {
+.ops-dashboard .ops-tracked-timing > :is(small, span) {
   color: var(--ops-secondary-ink);
   font-size: max(.875rem, var(--ops-caption));
   line-height: 1.4;
 }
 .ops-dashboard .ops-tracked-route > span:not(.ops-plates) { white-space: normal; overflow-wrap: anywhere; }
 .ops-dashboard .ops-priority-list .ops-priority { font-size: .875rem; }
-.ops-dashboard .ops-appointment-primary strong { color: var(--panel-ink); }
 .ops-dashboard .ops-deadline-bars a > span:not(.ops-deadline-track) {
   font-size: clamp(.8125rem,.76rem + .23vw,.875rem); font-weight: 650;
 }
@@ -833,8 +823,7 @@
 .ops-trip-details .tower-arrival-label.arrived { color: var(--success); background: var(--success-soft); }
 .ops-trip-details .tower-location.conflict { color: var(--warning); }
 .ops-dashboard .ops-other-pending h3, .ops-dashboard .benner-participation h3 { font-size: var(--ops-label); font-weight: 750; }
-.ops-dashboard :is(.ops-other-pending a,.ops-appointment-secondary a,.ops-empty,.ops-outline-link) { font-size: var(--ops-label); }
-.ops-dashboard .ops-appointment-primary > svg { color: var(--warning); background: var(--warning-soft); }
+.ops-dashboard :is(.ops-other-pending a,.ops-empty,.ops-outline-link) { font-size: var(--ops-label); }
 .ops-dashboard .ops-empty { color: var(--ops-secondary-ink); }
 
 .ops-trips button.has-docs { border: 0; cursor: pointer; min-height: 32px; min-width: 32px; font: inherit; }
@@ -885,11 +874,6 @@
 .ops-support-side .ops-other-pending { border:0; }
 .ops-support-side .ops-other-pending a { color:var(--text); }
 .ops-support-side .ops-other-pending a:hover { color:var(--accent-text); }
-.ops-support-side .ops-appointment-primary { justify-content:space-between; }
-.ops-support-side .ops-appointment-primary > svg { padding:0; color:var(--muted); background:none; }
-.ops-support-side .ops-appointment-secondary { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.ops-support-side .ops-appointment-secondary a { display:grid; align-content:start; gap:3px; border-top:1px solid var(--border); padding-block:8px; }
-.ops-appointment-secondary strong { color:var(--text); font-size:1.12rem; font-variant-numeric:tabular-nums; }
 .ops-priorities { container-type:inline-size; }
 .ops-priorities .ops-priority-list { padding:8px 12px 0; }
 .ops-priority-list .priority-trip-card { grid-template-columns:minmax(0,1fr) auto; gap:6px 16px; align-items:center; }

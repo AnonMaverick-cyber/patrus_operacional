@@ -1,11 +1,10 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import { Response } from 'express';
 import { db } from '../db';
 import { can } from '../access';
 import { towerAccess } from './security';
-import { appointmentHistory,appointments,assignees,overridePriority,saveAppointment,treat,treatments } from './care';
+import { assignees,overridePriority,treat,treatments } from './care';
 import { manualMatch,positions,towerSync,tracking } from './tracking-service';
-import {appointmentSuggestions} from './appointment-suggestions';
 
 function permitted(req:any,permission:string,roles:string[]) {
   const actor=towerAccess(req,'create');
@@ -16,7 +15,6 @@ function permitted(req:any,permission:string,roles:string[]) {
 }
 const supervisors=['ADMIN','SUPERVISOR'];
 const operators=[...supervisors,'OPERATOR'];
-const schedulers=[...operators,'SCHEDULER'];
 const handlers=[...operators,'DISTRIBUTION','SCHEDULER'];
 export async function lastEvent(branch:string) {
   const [latest]=await db.$queryRaw<{cursor:string}[]>`SELECT concat(
@@ -71,11 +69,6 @@ function subscribe(branch: string, listener: CursorListener) {
 }
 @Controller('ssa')
 export class SsaOperationsController {
-  @Get('appointments') calendar(@Req() r:any,@Query() q:any){return appointments(towerAccess(r),q);}
-  @Get('appointments/:id/history') history(@Req() r:any,@Param('id') id:string){return appointmentHistory(towerAccess(r),id);}
-  @Get('appointment-suggestions') suggestions(@Req() r:any,@Query() q:any){return appointmentSuggestions(permitted(r,'schedule',schedulers).branchId,q);}
-  @Post('appointments') add(@Req() r:any,@Body() p:unknown,@Headers('idempotency-key') key:string){return saveAppointment(permitted(r,'schedule',schedulers),p,undefined,key);}
-  @Patch('appointments/:id') update(@Req() r:any,@Param('id') id:string,@Body() p:unknown,@Headers('idempotency-key') key:string){return saveAppointment(permitted(r,'schedule',schedulers),p,id,key);}
   @Get('treatments') treatments(@Req() r:any,@Query('documentId') id?:string){return treatments(towerAccess(r),id);}
   @Get('assignees') assignees(@Req() r:any,@Query('q') q?:string){return assignees(permitted(r,'treat',handlers),q);}
   @Post('treatments') treat(@Req() r:any,@Body() p:unknown){return treat(permitted(r,'treat',handlers),p);}

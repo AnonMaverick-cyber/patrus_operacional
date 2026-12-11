@@ -95,7 +95,6 @@ main {
 
 .table-scroll,
 .op-table-scroll,
-.appointment-calendar.month,
 .priority-board {
   max-width: 100%;
   overscroll-behavior-inline: contain;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { save } from '../api';
+import { api } from '../api';
 import { Button, Field, useFeedback } from '../ui';
 import { Grid, Pager, useWrite } from './common';
 
@@ -9,44 +9,50 @@ export const ruleLabel = (value:Classification) => labels[value];
 
 type Preview = {
   previewHash:string;
-  changes:{sourceUser:string; previousClassification:Classification; classification:Classification; previousReview:boolean}[];
+  changes:{sourceUser:string; previousClassification:Classification; classification:Classification; needsReview:boolean; previousReview:boolean}[];
   unchanged:number;
 };
 
-export function SchedulingRulesLegacy() {
-  const [text,setText] = useState('');
+export function SchedulingRulesWorkbook() {
+  const [file,setFile] = useState<File>();
   const [preview,setPreview] = useState<Preview>();
   const [loading,setLoading] = useState(false);
   const [page,setPage] = useState(1);
   const {busy,run} = useWrite();
   const {toast} = useFeedback();
-  const path = '/ssa/scheduling-rules/legacy';
+  async function upload(hash?:string) {
+    if (!file) throw new Error('Selecione uma planilha.');
+    const data = new FormData();
+    data.set('file',file);
+    if (hash) data.set('previewHash',hash);
+    return api('/ssa/scheduling-rules/workbook',{method:'POST',body:data});
+  }
   async function inspect() {
     setLoading(true);
     try {
-      setPreview(await save(path,{text}));
+      setPreview(await upload());
       setPage(1);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Falha ao conferir a planilha.',true);
     } finally { setLoading(false); }
   }
   return <details className="panel ssa-block">
-    <summary>Migrar controle SIM/NÃO da planilha</summary>
-    <Field label="Usuário alterou e Exibir" hint="Cole as duas colunas da tabela UsuariosAgendamento, com ou sem o cabeçalho.">
-      <textarea rows={5} value={text} disabled={busy || loading} onChange={e=>{setText(e.target.value);setPreview(undefined);}} />
+    <summary>Importar escolhas da aba USUARIOS</summary>
+    <Field label="Arquivo Excel (.xlsx)" hint="As colunas Usuário alterou e Exibir aceitam SIM, NÃO e PENDENTE.">
+      <input type="file" accept=".xlsx" disabled={busy || loading} onChange={e=>{setFile(e.target.files?.[0]);setPreview(undefined);}} />
     </Field>
-    <Button variant="ghost" busy={loading} disabled={busy || !text.trim()} onClick={()=>void inspect()}>Conferir prévia</Button>
+    <Button variant="ghost" busy={loading} disabled={busy || !file} onClick={()=>void inspect()}>Conferir prévia</Button>
     {preview && <>
       <p role="status">{preview.changes.length} alteração(ões) para aplicar · {preview.unchanged} sem alteração.</p>
       {!!preview.changes.length && <>
         <Grid rows={preview.changes.slice((page-1)*20,page*20)} cols={[
           ['Usuário da origem','sourceUser'], ['Anterior',r=>ruleLabel(r.previousClassification)],
-          ['Novo',r=>ruleLabel(r.classification)], ['Revisão',r=>r.previousReview?'Será concluída':'Concluída'],
+          ['Novo',r=>ruleLabel(r.classification)], ['Revisão',r=>r.needsReview?'Pendente':'Concluída'],
         ]}/>
         {preview.changes.length>20 && <Pager page={page} total={preview.changes.length} size={20} set={setPage}/>}
         <Button busy={busy} disabled={loading} onClick={()=>void run(async()=>{
-          await save(path,{text,previewHash:preview.previewHash});
-          setPreview(undefined);setText('');
+          await upload(preview.previewHash);
+          setPreview(undefined);
         },'Regras da planilha aplicadas.')}>Confirmar {preview.changes.length} alteração(ões)</Button>
       </>}
     </>}

@@ -46,7 +46,7 @@ beforeAll(async () => {
     VALUES (${branch.id}::uuid,'ana','Ana','SIM',false,1),(${branch.id}::uuid,'bia','Bia','NAO',false,1)`;
   const row = {G:'CT-e',E:'0001',F:'1',AE:'SSA',V:'2026-12-01T10:00:00',W:'2026-12-05',X:'2026-12-10T18:30:00',
     O:recipientTax,N:' =2+2',BL:' Ana ',AL:null};
-  identified = await document(branch.id,row,{key:accessKey});
+  identified = await document(branch.id,{...row,L:'Indústria do Norte',AJ:'0000712',BB:'V-123',S:'Salvador'},{key:accessKey});
   const programmed = await document(branch.id,{...row,G:'RPS',BL:'ANA',E:'0002',AL:'Anterior · Éntrega\u00a0\r\nPROGRÁMADA p/ amanhã'});
   const invalid = await document(branch.id,{...row,E:'0003',O:'04252011000111',J:recipientTax,Q:recipientTax,M:recipientTax,
     N:'Cliente Matriz',BL:'Bia',BM:'Ana',AL:'programada'});
@@ -217,4 +217,61 @@ it('exporta CSV e Excel com as mesmas colunas visíveis na ordem pedida e com os
   for(const columns of ['','id','accessKey','number,number'])
     await expect(exportSchedulingQueue(actor,{columns})).rejects.toThrow();
   expect((await page({batchId:randomUUID(),note:'Inexistente'})).total).toBe(0);
+});
+
+it('consulta a origem da NF, remetente, cidade e viagem com o controle da dinâmica', async () => {
+  for (const filter of [{q:'industria do norte'},{invoice:'0000712'},{q:'V-123'},{city:'Salvador',control:'LIBERADO'}]) {
+    const result = await page(filter);
+    expect(result.items.map(r=>r.id)).toEqual([identified]);
+    expect(result.items[0]).toMatchObject({invoice:'0000712',control:'LIBERADO',sender:'Indústria do Norte'});
+  }
+  expect((await page({control:'USUÁRIO NÃO LIBERADO'})).total).toBe(4);
+  expect((await page({control:'ENTREGA PROGRAMADA',programmed:'all'})).total).toBe(1);
+});
+
+it('aplica os três recortes da planilha na grade, nos totais e na exportação', async () => {
+  const prefix='preset-';
+  const base={E:prefix+'principal',G:'CT-e',AE:'SSA',AD:'Aguardando Distribuição',O:recipientTax,
+    BL:'Ana',AA:'12.50',AI:'2',S:'Simões Filho',R:'CENTRO',N:'Destino'};
+  const add=(name:string, overrides:Record<string,string|null>={}) =>
+    document(actor.branchId,{...base,E:prefix+name,...overrides});
+  await add('principal');
+  await add('unidade',{AE:'SALVADOR - SSA',AD:'Distribuído'});
+  await add('descarga',{AD:'Aguardando Descarregamento'});
+  await add('descarregando',{AD:'Em Descarregamento'});
+  await add('outra-filial',{AE:'Outra'});
+  await add('sem-vinculo',{O:null});
+  await add('sem-regra',{BL:'Bia'});
+  await add('programada',{AL:'Entrega programada'});
+  await add('outro-status',{AD:'Finalizado'});
+  for(const occurrence of ['Aguardando Agendamento','Avaria - Mercadoria descartada',
+    'Cliente Destino não Recebe Pedido Parcial','CT-e/RPS Retido devido Avaria - SYNC',
+    'Cancelado pelo Cliente - SYNC','Retido Devido Avaria',
+    'Entrega Prejudicada por Horário/Falta de Tempo Hábil','Avaria na origem']) {
+    await add('excluido',{AL:occurrence});
+  }
+  const main={preset:'dinamica',q:prefix};
+  const result=await page({...main,pageSize:1});
+  expect(result).toMatchObject({total:4,totalVolumes:8,totalFreight:50});
+  expect((await page({...main,logisticsStatus:['Distribuído','Em Descarregamento']})).total).toBe(2);
+  expect((await page({...main,excludeOccurrence:'Avaria na origem'})).total).toBe(4);
+  const exported=await exportSchedulingQueue(actor,{...main,columns:'number'});
+  expect(exported.split('\r\n')).toHaveLength(5);
+  expect(exported).not.toContain(prefix+'excluido');
+  const des=await page({preset:'dinamica-des',q:prefix});
+  expect(des.total).toBe(12);
+  expect(des.items.map(r=>r.number)).toContain(prefix+'programada');
+  expect((await page({preset:'dinamica-des',q:prefix,excludeOccurrence:'Aguardando Agendamento'})).total).toBe(11);
+
+  async function abbreviated(name:string,value:string|number,overrides:Record<string,string|null>={}) {
+    const id=await add(name,overrides);
+    const extra={'DESTINATARIO.':{value}};
+    await db.$executeRaw`UPDATE logistics_documents SET extra=${JSON.stringify(extra)}::jsonb WHERE id=${id}::uuid`;
+  }
+  await abbreviated('simoes',0,{AE:'Salvador - SSA',R:'Madre De Deus Centro',AL:'Entrega programada'});
+  await abbreviated('texto','0');
+  await abbreviated('bairro-fora',0,{R:'Centro não selecionado'});
+  await abbreviated('cidade-fora',0,{S:'Salvador'});
+  expect((await page({preset:'dinamica-2',q:prefix})).items.map(r=>r.number)).toEqual([prefix+'simoes']);
+  await expect(page({preset:'desconhecido'})).rejects.toThrow();
 });

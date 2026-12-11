@@ -11,13 +11,16 @@ type QueueItem = {
   id: string; type: 'CTE' | 'RPS' | 'OTHER' | 'UNKNOWN'; number: string | null; series: string | null;
   recipient: string | null; cnpj: string | null; customerId: string | null; customerName: string | null;
   customerStatus: string | null; match: 'identified' | 'missing' | 'invalid' | 'unregistered';
+  sender: string | null; issueBranch: string | null; district: string | null; city: string | null; invoice: string | null; currentTrip: string | null; driver: string | null; trailer2: string | null; trailer3: string | null; volumes: string | null; freight: string | null; control: string | null;
   occurrence: string | null; programmed: boolean; sourceUser: string | null; sourceUserRule: Classification;
   unit: string | null; issuedAt: string | null; dueAt: string | null; accessKey?: string | null;
   ownerId: string | null; ownerName: string | null; status: string | null; statusLabel: string | null; version: number;
 };
 type QueuePage = {
   items: QueueItem[]; sourceUsers: { name: string; count: number; classification: Classification }[];
+  logisticsStatuses: string[]; occurrences: string[];
   owners: { id: string; name: string }[]; statuses: string[]; statusLabels: Record<string,string>;
+  totalVolumes: number; totalFreight: number;
   indicators: Record<'total' | 'cte' | 'rps' | 'other' | 'unknown' | 'programmed' | 'identified' | 'unidentified', number>;
 };
 
@@ -25,6 +28,22 @@ export async function schedulingDocuments(tx: Tx, branch: string) {
   const active = sql`d.branch_id=${branch}::uuid AND d.active AND NOT d.missing AND NOT d.historical_only`;
   return sql`WITH documents AS (
     SELECT d.id,
+      nullif(trim(d.data->>'AD'),'') AS "logisticsStatus",
+      d.extra #> '{DESTINATARIO.,value}' AS "recipientPivotValue",
+      d.data->>'L' AS "sender",
+      d.data->>'C' AS "issueBranch",
+      d.data->>'R' AS "district",
+      d.data->>'S' AS "city",
+      d.data->>'AJ' AS "invoice",
+      d.data->>'BB' AS "currentTrip",
+      d.data->>'AY' AS "driver",
+      d.data->>'BG' AS "trailer2",
+      d.data->>'BH' AS "trailer3",
+      d.data->>'AI' AS "volumes",
+      d.data->>'AA' AS "freight",
+      CASE WHEN nullif(trim(d.data->>'E'),'') IS NULL THEN 'SEM DOCUMENTO'
+        WHEN ssa_scheduling_programmed(d.data->>'AL') THEN 'ENTREGA PROGRAMADA'
+        WHEN r.classification='SIM' THEN 'LIBERADO' ELSE 'USUÁRIO NÃO LIBERADO' END AS control,
       CASE upper(regexp_replace(d.data->>'G','[-[:space:]]','','g'))
         WHEN 'CTE' THEN 'CTE' WHEN 'RPS' THEN 'RPS'
         ELSE CASE WHEN nullif(trim(d.data->>'G'),'') IS NULL THEN 'UNKNOWN' ELSE 'OTHER' END END AS type,
@@ -55,7 +74,8 @@ export async function queueRelation(tx: Tx, actor: Actor, f: SchedulingFilters) 
 }
 
 function fields(f: SchedulingFilters) {
-  return sql`id,type,number,series,recipient,cnpj,"customerId","customerName","customerStatus",match,
+  return sql`"sender","issueBranch","district","city","invoice","currentTrip","driver","trailer2","trailer3","volumes","freight","control",
+    id,type,number,series,recipient,cnpj,"customerId","customerName","customerStatus",match,
     occurrence,programmed,"sourceUser","sourceUserRule",unit,"issuedAt","dueAt","ownerId","ownerName",status,"statusLabel",version
     ${f.includeAccessKey === '1' ? sql`, "accessKey"` : Prisma.empty}`;
 }
@@ -66,6 +86,8 @@ export async function listSchedulingQueue(actor: Actor, query: unknown) {
     const relation = await queueRelation(tx, actor, f);
     const [result] = await tx.$queryRaw<QueuePage[]>(sql`${relation}
       SELECT
+        (SELECT coalesce(sum(CASE WHEN volumes ~ '^[+-]?[0-9]+([.][0-9]+)?$' THEN volumes::numeric END),0)::float8 FROM filtered) AS "totalVolumes",
+        (SELECT coalesce(sum(CASE WHEN freight ~ '^[+-]?[0-9]+([.][0-9]+)?$' THEN freight::numeric END),0)::float8 FROM filtered) AS "totalFreight",
         (SELECT jsonb_build_object('total',count(*),'cte',count(*) FILTER (WHERE type='CTE'),
           'rps',count(*) FILTER (WHERE type='RPS'),'other',count(*) FILTER (WHERE type='OTHER'),
           'unknown',count(*) FILTER (WHERE type='UNKNOWN'),'programmed',count(*) FILTER (WHERE programmed),
@@ -77,6 +99,8 @@ export async function listSchedulingQueue(actor: Actor, query: unknown) {
           FROM documents WHERE "userKey" IS NOT NULL GROUP BY "userKey","sourceUserRule" ORDER BY name) opt) AS "sourceUsers",
         ARRAY(SELECT to_jsonb(opt) FROM (SELECT DISTINCT "ownerId" AS id,"ownerName" AS name FROM documents
           WHERE "ownerId" IS NOT NULL ORDER BY name,id) opt) AS owners,
+        ARRAY(SELECT DISTINCT "logisticsStatus" FROM documents WHERE "logisticsStatus" IS NOT NULL ORDER BY 1) AS "logisticsStatuses",
+        ARRAY(SELECT DISTINCT occurrence FROM documents WHERE occurrence IS NOT NULL ORDER BY 1) AS occurrences,
         ARRAY(SELECT DISTINCT status FROM documents WHERE status IS NOT NULL ORDER BY status) AS statuses,
         (SELECT jsonb_object_agg(key,label) FROM ssa_scheduling_status WHERE branch_id=${actor.branchId}::uuid) AS "statusLabels"`);
     return { ...result, total: result.indicators.total, page: f.page, pageSize: f.pageSize };
@@ -84,6 +108,7 @@ export async function listSchedulingQueue(actor: Actor, query: unknown) {
 }
 
 const csvFields: [keyof QueueItem, string][] = [
+  ['sender','Remetente'], ['issueBranch','Filial de emissão'], ['district','Bairro'], ['city','Cidade de destino'], ['invoice','Número NF'], ['currentTrip','Viagem atual'], ['driver','Motorista'], ['trailer2','Veículo 2'], ['trailer3','Veículo 3'], ['volumes','Volumes'], ['freight','Valor do frete'], ['control','Controle de agendamento'],
   ['type', 'Tipo'], ['number', 'Documento'], ['series', 'Série'], ['recipient', 'Destinatário'],
   ['cnpj', 'CNPJ do destinatário'], ['customerName', 'Cliente agendado'], ['match', 'Correspondência'],
   ['occurrence', 'Ocorrência operacional'], ['programmed', 'Entrega programada'], ['sourceUser', 'Usuário que alterou'],
@@ -105,7 +130,7 @@ async function schedulingExport(actor: Actor, query: unknown, format: 'csv'|'xls
   if (f.includeAccessKey === '1') available.push(['accessKey','Chave CT-e']);
   let columns = available;
   if (requested !== undefined) {
-    ensure(typeof requested === 'string' && requested.length <= 250, 'Seleção de colunas inválida.');
+    ensure(typeof requested === 'string' && requested.length <= 1024, 'Seleção de colunas inválida.');
     const keys = requested.split(',');
     ensure(new Set(keys).size === keys.length, 'Coluna repetida.');
     columns = keys.map(key => {
