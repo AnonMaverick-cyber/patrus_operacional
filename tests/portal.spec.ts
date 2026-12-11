@@ -531,6 +531,19 @@ test('Torre filtra distribuídos da FEC e exibe documentos e volumes por dia da 
  await expect(totals).toHaveCount(0);
 });
 
+test('Abrir rastreamento destaca o link e abre a tela da Apisul', async ({page}) => {
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto('/operacional/dashboard');
+  const link=page.getByRole('link',{name:'Abrir rastreamento',exact:true});
+  const background=await link.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await link.hover();
+  await expect(link).not.toHaveCSS('background-color',background);
+  await link.click();
+  await expect(page).toHaveURL(/\/operacional\/apisul$/);
+  await expect(page.getByRole('heading',{name:'Rastreamento Apisul',exact:true})).toBeVisible();
+  await expect(page.getByPlaceholder('Viagem, localização ou placa')).toBeVisible();
+});
+
 test('dashboard resume rastreamento e preserva detalhes, placas, mapa e paginação', async ({page}) => {
   const location='Rua Haeckel Ben-Hur Salvador, Contagem/MG/Brasil, via marginal sentido norte';
   const rows=Array.from({length:4},(_,index)=>({

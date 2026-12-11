@@ -503,7 +503,7 @@ function TrackingOverview({ q, page, setPage, trips }: { trips: Row[]; q: Return
       {showMap && <OfflineTrackingMap rows={d.rows} source={d.last?.source} capturedAt={d.last?.capturedAt}/>}
       {d.rows.length ? <ul className="ops-tracked-list" aria-label="Viagens rastreadas">{d.rows.map((row: Row) => <TrackedTrip key={row.id || row.trip} row={row} arrivedAt={row.match!=='conflict' ? arrivals.get(row.linkedTrip || row.trip) : undefined}/>)}</ul> : <div className="ops-empty">Nenhuma viagem rastreada nesta consulta.</div>}
       {(d.hasMore || page > 1) && <div className="ops-tracking-pages"><Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Viagens anteriores</Button><Button variant="secondary" disabled={!d.hasMore} onClick={() => setPage(page + 1)}>Próximas viagens</Button></div>}
-      <Link className="ops-panel-footer" to={root + 'apisul'}>Abrir rastreamento<ArrowRight size={15}/></Link>
+      <Link className="ops-tracking-link" to={root + 'apisul'}>Abrir rastreamento<ArrowRight size={15} aria-hidden="true"/></Link>
     </>}</Result>
   </section>;
 }
