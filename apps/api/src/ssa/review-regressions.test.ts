@@ -54,6 +54,27 @@ it('aplica filtros de veículos e não presume origem/destino de operações sem
  expect((await trips(actor.branchId,{filter:'released',vehicle:'TST3C45'})).total).toBe(1);
  for(const query of [{trailer:'INEXISTENTE'},{vehicle:'INEXISTENTE'},{origin:'FEC'},{destination:'SSA'}])expect((await trips(actor.branchId,{filter:'released',...query})).total).toBe(0);
 });
+it('consulta agendamentos em aberto da viagem e filtra as placas antes de paginar',async()=>{
+ const trip='2026/AGENDA-1';
+ await addDocument(trip,101,{AL:'Aguardando Agendamento',AJ:'90031',N:'Destinatário teste'});
+ await addDocument(trip,102,{AL:'Entrega Programada - 12/12 às 9h',BH:'TST3C45',G:'RPS'});
+ await addDocument(trip,103,{AL:'Conferência registrada',BH:'TST3C45'});
+ await addDocument(trip,104,{AL:'Entrega Programada',BH:'TST3C45',Y:day});
+ await addDocument('2026/AGENDA-2',105,{AL:'Aguardando Agendamento',BH:'TST3C45'});
+ const query={documentFilter:'appointment',documentSort:'number',pageSize:1};
+ const first=await tripDetail(actor,trip,query);
+ expect(first.documents.total).toBe(2);
+ expect(first.documents.items).toMatchObject([{number:'101',appointmentNote:'Aguardando Agendamento',
+  invoice:'90031',customer:'Destinatário teste',trailer1:'TST2B34',trailer2:null}]);
+ const second=await tripDetail(actor,trip,{...query,page:2});
+ expect(second.documents.items).toMatchObject([{number:'102',type:'RPS',trailer1:'TST2B34',
+  trailer2:'TST3C45',appointmentNote:'Entrega Programada - 12/12 às 9h'}]);
+ const trailer=await tripDetail(actor,trip,{...query,trailer:'TST3C45'});
+ expect(trailer.documents.total).toBe(1);
+ expect(trailer.documents.items.map(row=>row.number)).toEqual(['102']);
+ const invoice=await tripDetail(actor,trip,{...query,q:'90031'});
+ expect(invoice.documents.items.map(row=>row.number)).toEqual(['101']);
+});
 it('mantém nulos ao final nas duas direções e não cria P0 a partir de ETA desatualizada',async()=>{
  const asc=await trips(actor.branchId,{sort:'eta'}),desc=await trips(actor.branchId,{sort:'-eta'});
  expect(asc.items.slice(0,3).every(r=>r.eta!=null)).toBe(true);

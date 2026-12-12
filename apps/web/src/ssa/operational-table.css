@@ -1,12 +1,36 @@
 .op-table-tools{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;gap:12px;font-size:12px;color:var(--muted)}
 .op-table-scroll{max-height:65vh;overflow:auto;isolation:isolate;position:relative}.op-table-scroll table{table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%}.op-table-scroll th{position:sticky;top:0;z-index:4!important;background:var(--soft)!important;font-size:12px;padding:11px 10px;text-transform:none;border-bottom:1px solid var(--border)}.op-table-scroll td{font-size:12px;padding:11px 10px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;vertical-align:top}.op-table-scroll tfoot td{position:sticky;bottom:0;background:var(--surface);font-weight:700;border-top:2px solid var(--border)}.op-table-scroll .d1{background:var(--soft);color:var(--red);font-weight:700}.op-table-scroll th.d1{background:var(--red)!important;color:#fff}.op-sort{color:inherit;text-align:left;font-size:inherit;font-weight:700;padding:0;background:none;border:0;cursor:pointer}.op-resize{position:absolute;right:0;top:0;bottom:0;width:7px;cursor:col-resize;touch-action:none;background:transparent}.op-resize:hover{background:var(--red)}.op-column-settings{display:grid;gap:6px;margin:16px 0;max-height:55vh;overflow:auto}.op-column-settings>div{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:8px}.op-column-settings label{flex:1;display:flex;gap:8px}.op-column-settings button{background:var(--soft);border:1px solid var(--border);color:var(--text);padding:6px;border-radius:4px;cursor:pointer}.op-column-settings button[aria-pressed=true]{color:var(--red)}.op-mobile-records{display:none}.op-empty{padding:30px;text-align:center;color:var(--muted)}.op-drawer .modal-overlay{justify-content:flex-end;padding:0}.op-drawer .modal{height:100dvh;max-height:100dvh;width:min(1120px,94vw);max-width:none;border-radius:12px 0 0 12px}.op-drawer .modal-body{overflow:auto}.op-bulk{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:var(--soft);padding:16px;margin:20px 0;border-radius:10px}.op-bulk h3{grid-column:1/-1}.op-mobile-record dl>div{display:flex;justify-content:space-between;gap:16px;padding:8px;border-bottom:1px solid var(--border)}
+.op-table-scroll {
+  --op-cell-start: 10px;
+  --op-cell-end: 10px;
+}
+.op-table-scroll :is(th[scope="col"], td) {
+  padding-inline: var(--op-cell-start) var(--op-cell-end);
+  text-align: start;
+}
+.op-table-scroll :is(th, td).numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.op-table-scroll .op-sort { text-align: inherit; }
+.op-table-scroll.density-compact tbody td { padding-block: 6px; font-size: 11px; }
+.op-table-scroll.density-comfortable tbody td { padding-block: 16px; }
+.op-table-scroll tfoot td {
+  box-sizing: border-box;
+  height: 38px;
+  padding-block: 4px;
+  font-size: 11px;
+  line-height: 13px;
+  vertical-align: middle;
+}
+.op-table-scroll tfoot td strong { display: block; }
+
 @media(max-width:720px){.op-table-scroll{display:none}.op-mobile-records{display:grid;gap:10px;padding:10px}.op-mobile-record{padding:12px}.op-mobile-record summary{font-size:14px;font-weight:600}.op-mobile-record dt{color:var(--muted);font-size:12px}.op-mobile-record dd{font-size:13px;text-align:right}.op-column-settings label{font-size:12px}.op-bulk{grid-template-columns:1fr}.op-drawer .modal{width:100vw;border-radius:0}.op-table-tools{flex-wrap:wrap}}
 
 .priority-documents .op-table-scroll :is(th, td),
 .priority-documents .op-table-tools,
 .priority-documents .table-footer > span,
 .priority-documents .op-mobile-record :is(dt, dd) { font-size: .875rem; line-height: 1.45; }
-.priority-documents .op-table-scroll th { text-align: start; }
 .priority-documents .op-table-scroll td small { font-size: .8125rem; color: var(--muted); }
 .priority-documents .op-table-scroll td a { color: var(--info); font-weight: 650; text-decoration: underline; text-underline-offset: .16em; }
 .priority-document-badge { display: inline-block; padding: .15em .5em; border-radius: 5px; font-weight: 700; font-size: .875rem; color: var(--text); background: var(--soft); }

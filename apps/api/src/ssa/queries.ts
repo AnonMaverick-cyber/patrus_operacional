@@ -409,11 +409,12 @@ export async function tripDetail(actor:Actor,reference:string,q:any={}) {
   ensure(reference.length>0&&reference.length<=160,'Número da viagem inválido.');
   const b=actor.branchId;
   const latest=q.importScope==='latest';
+  const appointments=q.documentFilter==='appointment';
   const documentQuery={q:q.q,documentSort:q.documentSort,page:q.page,pageSize:q.pageSize,
-    deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference};
+    deadlineMode:q.deadlineMode,documentFilter:q.documentFilter,trip:reference,trailer:appointments?q.trailer:undefined};
   const [fleet,docs,sessions,events,tracking,treatments]=await Promise.all([
     trips(b,{trip:reference,pageSize:1,deadlineMode:q.deadlineMode,horizon:q.horizon||7,includeDistributed:'true',importScope:q.importScope}),
-    latest?null:documents(b,{...documentQuery,includeDelivered:'true'}),
+    latest?null:documents(b,{...documentQuery,includeDelivered:appointments?'false':'true'}),
     db.$queryRaw<any[]>`SELECT * FROM ssa_unloading WHERE branch_id=${b}::uuid AND trip=${reference}`,
     db.$queryRaw<any[]>`SELECT e.seq::text AS id,e.kind,e.created_at AS "createdAt",e.created_at AS "receivedAt",e.detail,u.name AS "userName",'Portal Operacional' AS source FROM ssa_events e JOIN users u ON u.id=e.user_id WHERE e.branch_id=${b}::uuid AND e.trip=${reference} ORDER BY e.seq DESC LIMIT 100`,
     db.$queryRaw<any[]>`SELECT e.captured_at AS "capturedAt",e.observed_at AS "observedAt",e.data FROM ssa_tracking_events e WHERE e.branch_id=${b}::uuid AND e.tracking_trip=${reference} ORDER BY e.id DESC LIMIT 50`,

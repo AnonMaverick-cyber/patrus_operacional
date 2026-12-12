@@ -27,10 +27,10 @@ function orderedDocuments(rows:Row[], order:string):Row[] {
   return entries.map(({row,invoices})=>({...row,invoice:invoices.join(', ')}));
 }
 
-export function PrintDocuments({query,documentRow,title,disabled}:{query?:URLSearchParams; documentRow?:Row; title:string; disabled?:boolean}) {
+export function PrintDocuments({query,documentRow,selectedRows,title,disabled}:{query?:URLSearchParams; documentRow?:Row; selectedRows?:Row[]; title:string; disabled?:boolean}) {
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [order,setOrder]=useState('invoice');
-  async function print(){
+  async function print(selection?:Row[]){
     const popup=window.open('','_blank');
     if(!popup){setError('Permita abrir a janela de impressão neste site.');return;}
     popup.opener=null;
@@ -39,8 +39,8 @@ export function PrintDocuments({query,documentRow,title,disabled}:{query?:URLSea
     doc.body.textContent='Preparando documentos para impressão…';
     setBusy(true);setError('');
     try{
-      const rows:Row[]=documentRow?[documentRow]:[];
-      if(!documentRow){
+      const rows:Row[]=documentRow?[documentRow]:selection??[];
+      if(!documentRow && !selection){
         const params=new URLSearchParams(query);
         params.set('pageSize','200');
         let total:number|undefined;
@@ -119,5 +119,7 @@ export function PrintDocuments({query,documentRow,title,disabled}:{query?:URLSea
       <option value="invoice">Número da NF (crescente)</option>
       <option value="sender">Remetente (A a Z)</option>
     </select></label>}
-    <Button type="button" variant="ghost" disabled={disabled||busy} onClick={()=>void print()}><Printer size={15}/>{busy?'Preparando…':documentRow?'Imprimir documento':'Imprimir lista'}</Button>{error&&<span role="alert">{error}</span>}</>;
+    <Button type="button" variant="ghost" disabled={disabled||busy} onClick={()=>void print()}><Printer size={15}/>{busy?'Preparando…':documentRow?'Imprimir documento':selectedRows?'Imprimir todos':'Imprimir lista'}</Button>
+    {selectedRows&&<Button type="button" variant="secondary" disabled={busy||!selectedRows.length} onClick={()=>void print(selectedRows)}><Printer size={15}/>Imprimir selecionados ({selectedRows.length})</Button>}
+    {error&&<span role="alert">{error}</span>}</>;
 }

@@ -1243,6 +1243,64 @@ test('detalhes de viagem com rota codificada se adaptam ao computador e ao celul
  }
 });
 
+test('viagem imprime todos ou a seleção de várias páginas em ordem de NF',async({page})=>{
+ const rows=[31,22,13].map(invoice=>({id:'doc-'+invoice,number:String(invoice),invoice:String(invoice),type:'CT-e'}));
+ await page.route('**/api/ssa/trips/TESTE-IMPRESSAO?**',route=>{
+   const second=new URL(route.request().url()).searchParams.get('page')==='2';
+   return route.fulfill({json:{trip:{trip:'TESTE-IMPRESSAO'},documents:{items:second?rows.slice(2):rows.slice(0,2),total:3,pageSize:2}}});
+ });
+ await page.route('**/api/ssa/documents?**',async route=>{
+   expect(new URL(route.request().url()).searchParams.get('trip')).toBe('TESTE-IMPRESSAO');
+   await route.fulfill({json:{items:rows,total:3}});
+ });
+ await page.goto('/operacional/viagens/TESTE-IMPRESSAO?tab=Documentos');
+ await page.getByRole('checkbox',{name:'Selecionar 31',exact:true}).check();
+ await page.getByRole('button',{name:'Próxima',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Selecionar esta página'}).check();
+ await page.evaluate(()=>{
+   const open=window.open.bind(window);
+   window.open=(...args)=>{const preview=open(...args);if(preview)preview.print=()=>{};return preview;};
+ });
+ for(const [label,invoices] of [['Imprimir selecionados (2)',['13','31']],['Imprimir todos',['13','22','31']]] as const){
+   const [preview]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:label,exact:true}).click()]);
+   await expect(preview.locator('tbody tr td:nth-child(2)')).toHaveText([...invoices]);
+   await preview.close();
+ }
+});
+
+test('aba Agendamentos consulta as placas e mantém a indicação visível no celular',async({page})=>{
+ const trip='2026/AGENDA-1';
+ const planned={id:'agenda-01',number:'RPS-01',type:'RPS',trailer1:'TST2B34',trailer2:'TST3C45',
+  appointmentNote:'Entrega Programada - 12/12 às 9h',invoice:'90031',customer:'Destinatário teste',volumes:3};
+ await page.route(/\/api\/ssa\/trips\/2026%2FAGENDA-1\?/i,route=>{
+  const query=new URL(route.request().url()).searchParams;
+  const items=query.get('documentFilter')==='appointment'&&!query.has('q')?[planned]:[];
+  return route.fulfill({json:{
+   trip:{trip,trailer1:'TST2B34',trailer2:'TST3C45'},
+   documents:{items,total:items.length,pageSize:40},events:[],tracking:[],treatments:[],
+  }});
+ });
+ await page.goto('/operacional/viagens/'+encodeURIComponent(trip));
+ const tabs=page.getByRole('navigation',{name:'Detalhes da viagem'});
+ await tabs.getByRole('button',{name:'Agendamentos',exact:true}).click();
+ const table=page.getByRole('region',{name:'Tabela operacional'});
+ await expect(table.getByRole('link',{name:'RPS-01'})).toHaveAttribute('href','/operacional/documentos/agenda-01');
+ for(const detail of ['90031','Destinatário teste','TST2B34 / TST3C45','Carreta da carga não identificada',planned.appointmentNote]){
+  await expect(table.getByText(detail,{exact:true})).toBeVisible();
+ }
+ await page.setViewportSize({width:320,height:740});
+ await expect(page.getByRole('combobox',{name:'Detalhes da viagem'})).toHaveValue('Agendamentos');
+ await expect(page.locator('.op-mobile-record').getByText(planned.appointmentNote,{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ const trailerRequest=page.waitForRequest(req=>new URL(req.url()).searchParams.get('trailer')==='TST3C45');
+ await page.getByRole('combobox',{name:'Filtrar por carreta'}).selectOption('TST3C45');
+ expect(new URL((await trailerRequest).url()).searchParams.get('documentFilter')).toBe('appointment');
+ await page.getByRole('searchbox').fill('sem resultados');
+ await page.getByRole('button',{name:'Pesquisar'}).click();
+ await expect(page.getByText('Nenhum agendamento encontrado para os filtros aplicados.')).toBeVisible();
+ await expect(page.getByRole('combobox',{name:'Filtrar por carreta'})).toHaveValue('TST3C45');
+});
+
 test('revisa uma solicitação por matrícula e atualiza a fila após aprovação', async ({ page }) => {
   const registration = randomUUID().slice(0,8);
   const email = registration + '@patrus.com.br';
@@ -1404,7 +1462,7 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  // Capture the printable document without sending the test to a physical printer.
  const cargo=modal.locator('.document-dialog-cargo');
  await expect(cargo.first()).toContainText('Agendamento: sim · Aguardando Agendamento');
- await expect(cargo.nth(1)).toContainText('Sem indicação de agendamento');
+ await expect(cargo.nth(1)).not.toContainText(/agendamento/i);
  await page.evaluate(()=>{
    const open=window.open.bind(window);
    window.open=(...args)=>{const preview=open(...args); if(preview)preview.print=()=>{};return preview;};

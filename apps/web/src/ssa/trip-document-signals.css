@@ -10,7 +10,6 @@
 .trip-document-signals svg { flex:none; }
 .trip-appointment-note { display:flex; align-items:center; gap:4px; width:fit-content; margin-block:4px; padding:3px 6px; border:1px solid currentColor; border-radius:4px; color:var(--info); background:var(--info-soft); font-weight:650; white-space:normal; }
 .trip-appointment-note svg { flex:none; }
-.appointment-absent { color:var(--text-muted, var(--text)); font-size:.8125rem; font-weight:500; white-space:normal; }
 .trip-document-signals b { padding:1px 4px; border-radius:4px; background:var(--surface); font-variant-numeric:tabular-nums; }
 .trip-document-signals button:hover { border-color:currentColor; text-decoration:underline; }
 .trip-document-signals button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }

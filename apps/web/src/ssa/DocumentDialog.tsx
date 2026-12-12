@@ -12,7 +12,7 @@ import './document-dialog.css';
 export function CargoAppointment({note}:{note?:string|null}) {
   return note
     ? <span className="trip-appointment-note"><CalendarDays size={14} aria-hidden="true"/>Agendamento: sim · {note}</span>
-    : <span className="appointment-absent">Sem indicação de agendamento</span>;
+    : null;
 }
 
 export function DocumentDialog({ title, subtitle, onClose, footer, children, className }: {
@@ -111,7 +111,7 @@ export function DocumentCards({ rows, notice, priority, renderNumber, onOpen, se
           doc.cargo || 'Tipo não informado',
           doc.volumes != null && `${number(doc.volumes)} ${Number(doc.volumes)===1 ? 'volume' : 'volumes'}`,
           doc.weight != null && `${number(doc.weight)} kg`,
-        ].filter(Boolean).join(' · ')}</dd><dd><CargoAppointment note={doc.appointmentNote}/></dd></div>
+        ].filter(Boolean).join(' · ')}</dd>{doc.appointmentNote && <dd><CargoAppointment note={doc.appointmentNote}/></dd>}</div>
       </dl>
       {facts.length > 0 && <details className="document-dialog-extra">
         <summary>Mais informações<ChevronDown size={16} aria-hidden="true"/></summary>
