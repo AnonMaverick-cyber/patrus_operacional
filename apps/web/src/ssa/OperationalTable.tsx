@@ -43,6 +43,7 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
   next.splice(next.indexOf(target),0,dragColumn);
   onConfiguration({...configuration,[from==='left'?'pinned':from==='right'?'rightPinned':'order']:next});
  };
+ const labelColumn=leaf.find(column=>column.id!=='select')?.id;
  const grouped=groups.some(g=>g.name),footers=[...(pageTotals&&showPageTotals?[{label:'Total desta página',values:pageTotals}]:[]),...(totals&&showQueryTotals?[{label:'Total geral da consulta',values:totals}]:[]),...(!pageTotals&&!totals&&showPageTotals?[{label:'Total desta página',values:null}]:[])];
  const mobileColumns=leaf.map(c=>columns.find(x=>x.id===c.id)).filter((c):c is OperationalColumn=>!!c),mobilePrimary=mobileColumns.find(c=>['trip','number'].includes(c.id))||mobileColumns[0],mobileStatus=mobileColumns.find(c=>['status','priority'].includes(c.id)&&c.id!==mobilePrimary?.id),mobileHighlights=mobileColumns.filter(c=>![mobilePrimary?.id,mobileStatus?.id,'actions'].includes(c.id)).filter(c=>!highlightIds||highlightIds.includes(c.id)).slice(0,4),mobileMore=mobileColumns.filter(c=>![mobilePrimary?.id,mobileStatus?.id,'actions',...mobileHighlights.map(x=>x.id)].includes(c.id));
  const groupToggle=(group:OperationalGroup)=><button type="button" className="tower-group-toggle" style={{'--group-tone':group.tone} as CSSProperties} aria-expanded={!grouping?.collapsed.includes(group.id)} onClick={()=>grouping?.onToggle(group.id)}><span aria-hidden="true">{grouping?.collapsed.includes(group.id)?"▸":"▾"}</span><strong>{group.label}</strong><small>{number(group.count)} viagens · {number(group.docs)} documentos · {number(group.volumes)} volumes</small></button>;
@@ -99,23 +100,23 @@ export function OperationalTable({rows,columns,sort,onSort,selection,onSelection
    {grouping?grouping.groups.map(group=><tbody key={group.id}>
     <tr className="tower-group-row"><th colSpan={leaf.length} scope="rowgroup">{groupToggle(group)}</th></tr>
     {group.totals&&<tr className="tower-group-subtotal" aria-label={'Subtotal de '+group.label}>
-     {leaf.map((column,index)=>{
+     {leaf.map(column=>{
       const config=columns.find(c=>c.id===column.id);
       const value=(config?.numeric||config?.total)?number(group.totals?.[column.id]??0):'';
       return <td key={column.id} style={sticky(column)} className={[config?.className,config?.numeric?'numeric':''].filter(Boolean).join(' ')}>
-       {index===0&&value===''?'Subtotal do grupo':value}
+       {column.id===labelColumn&&value===''?'Subtotal do grupo':value}
       </td>;
      })}
     </tr>}
     {!grouping.collapsed.includes(group.id)&&group.rows.map(row=>renderRow(table.getRow(row.id||row.trip)))}
    </tbody>):<tbody>{table.getRowModel().rows.map(renderRow)}</tbody>}
    <tfoot>{footers.map((footer,index)=><tr className={footer.values===totals&&totals?'op-query-footer':''} key={footer.label} aria-label={footer.label}>
-    {leaf.map((column,i)=>{
+    {leaf.map(column=>{
      const config=columns.find(x=>x.id===column.id);
      const value=(config?.numeric||config?.total)?number(footer.values?.[column.id]??rows.reduce((n,r)=>n+Number(config.value?config.value(r):r[column.id]||0),0)):'';
      const style={...sticky(column),bottom:configuration?.stickyFooter===false?undefined:(footers.length-index-1)*38,zIndex:column.getIsPinned()?6:3};
      return <td style={style} className={[config?.className,config?.numeric?'numeric':''].filter(Boolean).join(' ')} key={column.id}>
-      {i===0?<><span title={footer.label}>{footer.label}</span>{footer.values?.trips!==undefined&&<small>{number(footer.values.trips)} viagens</small>}{value!==''&&<strong>{value}</strong>}</>:value}
+      {column.id===labelColumn?<><span title={footer.label}>{footer.label}</span>{footer.values?.trips!==undefined&&<small>{number(footer.values.trips)} viagens</small>}{value!==''&&<strong>{value}</strong>}</>:value}
      </td>;
     })}
    </tr>)}</tfoot>

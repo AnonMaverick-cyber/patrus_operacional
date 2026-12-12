@@ -1,11 +1,33 @@
 import {inspectDialog} from './dialog-review';
 import { test, expect } from './dialog-review';
-import type {Page} from '@playwright/test';
+import type {Locator,Page} from '@playwright/test';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import * as XLS from '@e965/xlsx';
 import { headers as logisticsHeaders } from '../apps/api/src/ssa/import-reader';
 const stamp = Date.now().toString(36).toUpperCase();
+
+async function expectAlignedColumns(table:Locator){
+ const misaligned=await table.evaluate((element:HTMLTableElement)=>{
+  const headers=Array.from(element.tHead!.rows).at(-1)!.cells;
+  const cells=element.querySelector<HTMLTableRowElement>('tbody tr:not(.tower-group-row, .tower-group-subtotal)')!.cells;
+  const totals=Array.from(element.tFoot?.rows??[]);
+  return Array.from(headers).flatMap((header,index)=>{
+   const alignment=header.classList.contains('numeric')?'end':'start';
+   const headerStyle=getComputedStyle(header);
+   const sort=header.querySelector('.op-sort');
+   const column=[cells[index],...totals.map(row=>row.cells[index])];
+   const matches=column.every(cell=>{
+    const style=getComputedStyle(cell);
+    return style.textAlign===alignment&&style.paddingInlineStart===headerStyle.paddingInlineStart&&
+      style.paddingInlineEnd===headerStyle.paddingInlineEnd;
+   });
+   return matches&&headerStyle.textAlign===alignment&&(!sort||getComputedStyle(sort).textAlign===alignment)
+    ? [] : [header.textContent?.trim()];
+  });
+ });
+ expect(misaligned).toEqual([]);
+}
 
 for(const scenario of [
  {day:'2027-12-31',first:'Sexta-feira',firstDate:'31/12',next:'Sábado',nextDate:'01/01',nextIso:'2028-01-01',mondayBucket:'D+3'},
@@ -121,6 +143,7 @@ test('relação operacional: datas, totais, personalização salva, painel e exp
  await page.getByRole('button',{name:'Consulta de viagens',exact:true}).click();
  const tintedRows=matrix.locator('tr.op-tinted-row');
  await expect(tintedRows).toHaveCount(2);
+ await expectAlignedColumns(matrix.locator('table'));
  const fills=await tintedRows.evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('td'),cell=>getComputedStyle(cell).backgroundColor)));
  expect(new Set(fills[0]).size).toBe(1);
  expect(new Set(fills[1]).size).toBe(1);
@@ -1184,7 +1207,9 @@ test('detalhes de viagem com rota codificada se adaptam ao computador e ao celul
  await page.route(/\/api\/ssa\/trips\/2026%2F479545-11\?/i,route=>route.fulfill({json:{
    trip:{status:'Em descarregamento',line:'FEC → SSA',priority:'P0',docs:26,volumes:1191,
      buckets:{overdue:{docs:1},d1:{docs:1}},reasons:['1 documento(s) vencidos','1 documento(s) vencem amanhã','Ocorrência crítica']},
-   documents:{items:[],total:26,pageSize:30},
+   documents:{items:[{id:'DOC-01',number:'CTE-TESTE-01',type:'CT-e',invoice:'90001',
+     customer:'DESTINATÁRIO DE TESTE COM RAZÃO SOCIAL LONGA LTDA',volumes:121,physical:'Presença física sem confirmação'}],
+     total:26,pageSize:30},
    events:[],appointments:[],tracking:[],treatments:[],sources:{Documentos:'Benner'},
  }}));
  await page.route(url=>url.pathname==='/api/ssa/documents'&&url.searchParams.has('bucket'),route=>{
@@ -1234,8 +1259,22 @@ test('detalhes de viagem com rota codificada se adaptam ao computador e ao celul
    await search.getByRole('button',{name:'Pesquisar'}).click();
    await requested;
    await expect(page.locator('.trip-content > h2')).toHaveText('Documentos');
-   if(width===1440)await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:'Volumes',exact:true}).click();
-   else await section.selectOption('Volumes');
+   if(width===1440){
+     for(const name of ['Documentos','Prazos','Ocorrências','Volumes']){
+       await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name,exact:true}).click();
+       const table=page.locator('.trip-content .op-table-scroll table');
+       await expect(table.locator('tbody tr').first()).toBeVisible();
+       await expectAlignedColumns(table);
+     }
+     const headers=page.locator('.trip-content .op-table-scroll thead');
+     const recipient=await headers.getByRole('columnheader',{name:/^Destinatário/}).boundingBox();
+     const volumes=await headers.getByRole('columnheader',{name:/^Volumes/}).boundingBox();
+     expect(recipient!.width).toBeGreaterThan(2*volumes!.width);
+     const totals=page.getByRole('row',{name:'Total desta página',exact:true}).getByRole('cell');
+     await expect(totals.nth(0)).toBeEmpty();
+     await expect(totals.nth(1)).toHaveText('Total desta página');
+     await expect(totals.nth(3)).toHaveText('121');
+   }else await section.selectOption('Volumes');
    await expect(page.getByText('Volumes nos documentos encontrados')).toBeVisible();
    if(width===1440)await page.getByRole('navigation',{name:'Detalhes da viagem'}).getByRole('button',{name:'Visão geral',exact:true}).click();
    else await section.selectOption('Visão geral');
@@ -1285,6 +1324,7 @@ test('aba Agendamentos consulta as placas e mantém a indicação visível no ce
  await tabs.getByRole('button',{name:'Agendamentos',exact:true}).click();
  const table=page.getByRole('region',{name:'Tabela operacional'});
  await expect(table.getByRole('link',{name:'RPS-01'})).toHaveAttribute('href','/operacional/documentos/agenda-01');
+ await expectAlignedColumns(table.locator('table'));
  for(const detail of ['90031','Destinatário teste','TST2B34 / TST3C45','Carreta da carga não identificada',planned.appointmentNote]){
   await expect(table.getByText(detail,{exact:true})).toBeVisible();
  }
