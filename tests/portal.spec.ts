@@ -1388,7 +1388,7 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  // Long synthetic pages exercise the scroll container and pagination on a phone.
  await page.route('**/api/ssa/documents?**',async route=>{
    const pageNumber=Number(new URL(route.request().url()).searchParams.get('page'));
-   const items=Array.from({length:12},(_,i)=>({id:'DEMO-'+pageNumber+'-'+i,number:'DEMO-'+pageNumber+'-'+i,type:'RPS',status:'Em transferência',city:'Salvador',volumes:1,appointmentNote:i===0?'Aguardando Agendamento':null}));
+   const items=Array.from({length:12},(_,i)=>({id:'DEMO-'+pageNumber+'-'+i,number:'DEMO-'+pageNumber+'-'+i,type:'RPS',status:'Em transferência',city:'Salvador',volumes:1,appointmentNote:i===0?'Aguardando Agendamento':i===2?'Entrega Programada':null}));
    await route.fulfill({json:{items,total:24,pageSize:12}});
  });
  await page.route('**/api/ssa/documents/DEMO-*',route=>route.fulfill({json:{fields:[{column:'U',label:'Filial de entrega',value:'SSA'}]}}));
@@ -1411,13 +1411,14 @@ test('documentos da torre e do dashboard voltam à lista pelo mouse e teclado',a
  });
  const [printList]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir lista'}).click()]);
  await expect(printList.locator('tbody tr')).toHaveCount(24);
- await expect(printList.getByText('Agendamento · Aguardando Agendamento')).toHaveCount(2);
+ await expect(printList.getByText('Agendamento',{exact:true})).toHaveCount(2);
+ await expect(printList.getByText('Entrega programada',{exact:true})).toHaveCount(2);
  await expect(printList.locator('tbody tr').last()).toContainText('DEMO-2-11');
  await printList.close();
  const [printOne]=await Promise.all([page.waitForEvent('popup'),modal.getByRole('button',{name:'Imprimir documento',exact:true}).first().click()]);
- await expect(printOne.locator('tbody tr')).toHaveCount(1);
- await expect(printOne.getByText('Agendamento · Aguardando Agendamento')).toBeVisible();
- await expect(printOne.getByRole('columnheader',{name:'NF',exact:true})).toBeVisible();
+ await expect(printOne.locator('dl dd')).toHaveCount(7);
+ await expect(printOne.getByText('Agendamento',{exact:true})).toBeVisible();
+ await expect(printOne.getByText('NF',{exact:true})).toBeVisible();
  await printOne.close();
  await modal.getByRole('button',{name:'Próxima'}).click();
  const trigger=modal.getByRole('button',{name:'Ver detalhes de RPS DEMO-2-8',exact:true});
